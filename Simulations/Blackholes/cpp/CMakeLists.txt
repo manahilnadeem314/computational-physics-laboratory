@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.16)
+project(DopplerLobeKerrCPU LANGUAGES CXX)
+
+add_executable(doppler_kerr src/main.cpp)
+target_compile_features(doppler_kerr PRIVATE cxx_std_17)
+if(MSVC)
+  target_compile_options(doppler_kerr PRIVATE /O2 /W4)
+else()
+  target_compile_options(doppler_kerr PRIVATE -O3 -Wall -Wextra -Wpedantic)
+endif()
