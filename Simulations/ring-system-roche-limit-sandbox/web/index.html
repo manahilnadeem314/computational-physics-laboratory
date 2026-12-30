@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ring System and Roche Limit Sandbox</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&family=Montserrat:wght@100;200&display=swap"
+    rel="stylesheet"
+  />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            montserrat: ['"Montserrat"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    h1,
+    h2,
+    h3,
+    .heading-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.14em;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    canvas.orbit-panning {
+      cursor: grabbing;
+    }
+
+    .sharp-panel {
+      background-color: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 0px;
+    }
+
+    .sharp-control {
+      background-color: #050505;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 0px;
+    }
+
+    input[type='range'].sim-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.24);
+      height: 2px;
+      border-radius: 0px;
+      outline: none;
+    }
+
+    input[type='range'].sim-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 0px;
+      background: #f1f5f9;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+
+    input[type='range'].sim-slider::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 0px;
+      background: #f1f5f9;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sandboxCanvas" aria-label="Ring System and Roche Limit Sandbox"></canvas>
+
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-col gap-2 p-3 sm:p-4 md:flex-row md:items-start md:justify-between">
+    <div class="pointer-events-auto sharp-panel px-4 py-3">
+      <h1 class="text-lg sm:text-2xl uppercase text-slate-100">
+        Ring and Roche Sandbox
+      </h1>
+      <p class="mt-1 text-[11px] text-slate-400">
+        Click or tap to place a moon &bull; Shift+drag to tilt &bull; Scroll to zoom
+      </p>
+    </div>
+
+    <div class="pointer-events-auto flex items-center gap-4 sharp-panel px-4 py-2.5 text-xs font-mono text-slate-200">
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-slate-500">Roche Limit</span>
+        <span id="telemetryRoche" class="text-slate-200">0.0 R⊕</span>
+      </div>
+      <div class="h-6 w-px bg-white/15"></div>
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-slate-500">Moons</span>
+        <span id="telemetryMoons" class="text-slate-200">0</span>
+      </div>
+      <div class="h-6 w-px bg-white/15"></div>
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-slate-500">Ring Ice</span>
+        <span id="telemetryDebris" class="text-slate-200">0</span>
+      </div>
+    </div>
+  </header>
+
+  <aside class="fixed bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 z-20 flex justify-center pointer-events-none">
+    <section class="pointer-events-auto flex flex-wrap items-center justify-between gap-3 sm:gap-4 sharp-panel px-4 py-3 w-full max-w-3xl">
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="selectMoonType" class="text-[11px] text-slate-400">Moon</label>
+        <select
+          id="selectMoonType"
+          class="sharp-control px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-white/50"
+        >
+          <option value="cratered">Cratered Rock-Ice</option>
+          <option value="icy">Smooth Icy Moon</option>
+          <option value="banded">Banded Sub-Ice Moon</option>
+        </select>
+
+        <button
+          id="btnSpawnMoon"
+          type="button"
+          class="sharp-control px-3 py-1.5 text-xs text-slate-100 hover:bg-neutral-900 transition"
+        >
+          Place Moon
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2.5 min-w-[165px] flex-1 sm:flex-initial">
+        <label for="sliderTimeSpeed" class="text-[11px] text-slate-400 whitespace-nowrap">Speed</label>
+        <input
+          id="sliderTimeSpeed"
+          type="range"
+          min="0.1"
+          max="2.5"
+          step="0.05"
+          value="1.0"
+          class="sim-slider w-full"
+        />
+        <span id="valTimeSpeed" class="w-10 text-right font-mono text-xs text-slate-300">1.00x</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          id="btnPlayPause"
+          type="button"
+          class="sharp-control px-3 py-1.5 text-xs text-slate-200 hover:bg-neutral-900 transition"
+        >
+          <span id="playPauseIcon">||</span>
+          <span id="playPauseText">Pause</span>
+        </button>
+        <button
+          id="btnClearReset"
+          type="button"
+          class="sharp-control px-3 py-1.5 text-xs text-slate-300 hover:bg-neutral-900 hover:text-slate-100 transition"
+        >
+          Clear and Reset
+        </button>
+      </div>
+    </section>
+  </aside>
+
+  <div
+    id="sandboxToast"
+    role="status"
+    aria-live="polite"
+    class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-30 opacity-0 transition-opacity duration-300 sharp-panel px-3.5 py-2 text-xs text-slate-200"
+  ></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const canvas = document.getElementById('sandboxCanvas');
+      const ctx = canvas ? canvas.getContext('2d', { alpha: false }) : null;
+
+      const telemetryRoche = document.getElementById('telemetryRoche');
+      const telemetryMoons = document.getElementById('telemetryMoons');
+      const telemetryDebris = document.getElementById('telemetryDebris');
+
+      const selectMoonType = document.getElementById('selectMoonType');
+      const btnSpawnMoon = document.getElementById('btnSpawnMoon');
+      const sliderTimeSpeed = document.getElementById('sliderTimeSpeed');
+      const valTimeSpeed = document.getElementById('valTimeSpeed');
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseText = document.getElementById('playPauseText');
+      const btnClearReset = document.getElementById('btnClearReset');
+      const toastEl = document.getElementById('sandboxToast');
+
+      const MAX_DEBRIS = 900;
+      const GRAV_CONST = 145;
+      const FLUID_ROCHE_COEFF = 2.44;
+      const RIGID_ROCHE_COEFF = 1.26;
+
+      const state = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        dpr: 1,
+        isPlaying: true,
+        timeSpeed: 1.0,
+
+        tilt: 0.56,
+        targetTilt: 0.56,
+        zoom: 1.0,
+        targetZoom: 1.0,
+        minZoom: 0.55,
+        maxZoom: 2.3,
+
+        sun: {
+          dirX: -0.76,
+          dirY: -0.65,
+          pulsePhase: 0
+        },
+
+        giant: {
+          radius: 56,
+          mass: 1150,
+          density: 0.69,
+          spinAngle: 0
+        },
+
+        nextMoonType: 'cratered',
+
+        isPanning: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        pointerMovedDist: 0,
+        selectedMoonId: null,
+        moonCounter: 0
+      };
+
+      let bgStars = [];
+      let moons = [];
+      let debris = [];
+      let toastTimer = null;
+
+      function showToast(msg) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0');
+        toastEl.classList.add('opacity-100');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('opacity-100');
+          toastEl.classList.add('opacity-0');
+        }, 2000);
+      }
+
+      function getMoonProfile(type) {
+        if (type === 'icy') {
+          return {
+            label: 'Icy Moon',
+            mass: 13,
+            density: 0.92,
+            baseColor: '#cbd5e1',
+            craters: [
+              { ox: -0.25, oy: -0.15, r: 0.14, a: 0.14 },
+              { ox: 0.3, oy: 0.2, r: 0.11, a: 0.12 }
+            ]
+          };
+        }
+        if (type === 'banded') {
+          return {
+            label: 'Banded Moon',
+            mass: 16,
+            density: 1.05,
+            baseColor: '#b8ada0',
+            craters: [
+              { ox: 0.15, oy: -0.25, r: 0.15, a: 0.18 },
+              { ox: -0.28, oy: 0.22, r: 0.12, a: 0.16 }
+            ]
+          };
+        }
+        return {
+          label: 'Cratered Moon',
+          mass: 15,
+          density: 1.12,
+          baseColor: '#9ca3af',
+          craters: [
+            { ox: -0.28, oy: -0.22, r: 0.22, a: 0.28 },
+            { ox: 0.24, oy: -0.12, r: 0.16, a: 0.24 },
+            { ox: 0.05, oy: 0.26, r: 0.25, a: 0.26 },
+            { ox: -0.14, oy: 0.12, r: 0.12, a: 0.20 },
+            { ox: 0.34, oy: 0.22, r: 0.13, a: 0.22 }
+          ]
+        };
+      }
+
+      function computeRocheLimits(moonDensity = 1.0) {
+        const safeDensity = Math.max(0.3, moonDensity);
+        const densityRatio = Math.cbrt(state.giant.density / safeDensity);
+        const fluidLimit = state.giant.radius * FLUID_ROCHE_COEFF * densityRatio;
+        const rigidLimit = state.giant.radius * RIGID_ROCHE_COEFF * densityRatio;
+        return {
+          fluid: fluidLimit,
+          rigid: rigidLimit,
+          fluidInGiantRadii: fluidLimit / Math.max(1, state.giant.radius)
+        };
+      }
+
+      function initBackgroundStars() {
+        bgStars = [];
+        const count = 240;
+        for (let i = 0; i < count; i++) {
+          bgStars.push({
+            nx: Math.random(),
+            ny: Math.random(),
+            r: 0.45 + Math.random() * 1.25,
+            a: 0.2 + Math.random() * 0.6,
+            color: i % 6 === 0 ? '#dbeafe' : i % 8 === 0 ? '#fef3c7' : '#e2e8f0'
+          });
+        }
+      }
+
+      function resizeCanvas() {
+        if (!canvas || !ctx) return;
+        state.width = Math.max(1, window.innerWidth);
+        state.height = Math.max(1, window.innerHeight);
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      function getBaseScale() {
+        const minDim = Math.min(state.width, state.height);
+        return Math.max(0.56, minDim / 760) * state.zoom;
+      }
+
+      function worldToScreen(wx, wz) {
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.53;
+        const scale = getBaseScale();
+        const cosTilt = Math.cos(state.tilt);
+
+        return {
+          sx: cx + wx * scale,
+          sy: cy + wz * scale * cosTilt,
+          scale
+        };
+      }
+
+      function screenToWorld(sx, sy) {
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.53;
+        const scale = Math.max(0.01, getBaseScale());
+        const cosTilt = Math.max(0.25, Math.cos(state.tilt));
+
+        const wx = (sx - cx) / scale;
+        const wz = (sy - cy) / (scale * cosTilt);
+        const r = Math.hypot(wx, wz);
+        const angle = Math.atan2(wz, wx);
+
+        return { x: wx, z: wz, r, angle };
+      }
+
+      function createMoon({ type = 'cratered', orbitRadius = 155, angle = 0, velFactor = 1.0, name = null }) {
+        const profile = getMoonProfile(type);
+        state.moonCounter += 1;
+
+        const clampedR = Math.max(state.giant.radius + 16, orbitRadius);
+        const x = Math.cos(angle) * clampedR;
+        const z = Math.sin(angle) * clampedR;
+
+        const mu = GRAV_CONST * state.giant.mass;
+        const speed = Math.sqrt(mu / clampedR) * velFactor;
+
+        const vx = -Math.sin(angle) * speed;
+        const vz = Math.cos(angle) * speed;
+
+        const radius = Math.max(
+          4.8,
+          Math.min(13.5, 4.2 * Math.cbrt(profile.mass / profile.density))
+        );
+
+        return {
+          id: `moon_${state.moonCounter}`,
+          name: name || `${profile.label} ${state.moonCounter}`,
+          type,
+          profile,
+          x,
+          z,
+          vx,
+          vz,
+          mass: profile.mass,
+          density: profile.density,
+          radius,
+          stress: 0,
+          elongation: 0,
+          trail: []
+        };
+      }
+
+      function seedRingBand(innerR, outerR, count) {
+        const mu = GRAV_CONST * state.giant.mass;
+        const tones = ['#e2e8f0', '#cbd5e1', '#d6cfc2', '#94a3b8'];
+
+        for (let i = 0; i < count; i++) {
+          if (debris.length >= MAX_DEBRIS) break;
+          const r = innerR + Math.random() * (outerR - innerR);
+          const angle = Math.random() * Math.PI * 2;
+          const v = Math.sqrt(mu / r) * (0.99 + Math.random() * 0.02);
+
+          debris.push({
+            x: Math.cos(angle) * r,
+            z: Math.sin(angle) * r,
+            vx: -Math.sin(angle) * v,
+            vz: Math.cos(angle) * v,
+            size: 0.8 + Math.random() * 1.65,
+            alpha: 0.28 + Math.random() * 0.45,
+            color: tones[i % tones.length]
+          });
+        }
+      }
+
+      function disruptMoon(moon) {
+        const fragments = Math.min(95, Math.max(32, Math.round(moon.mass * 3.0)));
+        const rDist = Math.max(1, Math.hypot(moon.x, moon.z));
+        const rUx = moon.x / rDist;
+        const rUz = moon.z / rDist;
+        const tUx = -rUz;
+        const tUz = rUx;
+
+        const iceTones = ['#e2e8f0', '#cbd5e1', '#d6d3d1', '#bae6fd'];
+
+        for (let i = 0; i < fragments; i++) {
+          if (debris.length >= MAX_DEBRIS) {
+            debris.shift();
+          }
+
+          const spreadR = (Math.random() - 0.5) * moon.radius * 3.0;
+          const spreadT = (Math.random() - 0.5) * moon.radius * 4.5;
+          const dvR = (Math.random() - 0.5) * 2.5;
+          const dvT = (Math.random() - 0.5) * 3.8;
+
+          debris.push({
+            x: moon.x + rUx * spreadR + tUx * spreadT,
+            z: moon.z + rUz * spreadR + tUz * spreadT,
+            vx: moon.vx + rUx * dvR + tUx * dvT,
+            vz: moon.vz + rUz * dvR + tUz * dvT,
+            size: 0.85 + Math.random() * 1.85,
+            alpha: 0.4 + Math.random() * 0.45,
+            color: iceTones[i % iceTones.length]
+          });
+        }
+
+        showToast(`${moon.name} crossed the Roche limit and formed icy ring debris.`);
+      }
+
+      function resetSystem() {
+        moons = [];
+        debris = [];
+        state.selectedMoonId = null;
+        state.moonCounter = 0;
+
+        state.giant.radius = 56;
+        state.giant.mass = 1150;
+        state.giant.density = 0.69;
+
+        const roche = computeRocheLimits(1.0);
+        seedRingBand(roche.rigid * 1.06, roche.fluid * 1.12, 340);
+
+        const m1 = createMoon({
+          type: 'cratered',
+          orbitRadius: roche.fluid * 1.38,
+          angle: 0.55,
+          velFactor: 1.0,
+          name: 'Dione-class'
+        });
+        const m2 = createMoon({
+          type: 'icy',
+          orbitRadius: roche.fluid * 1.78,
+          angle: 2.8,
+          velFactor: 1.0,
+          name: 'Enceladus-class'
+        });
+
+        moons.push(m1, m2);
+        state.selectedMoonId = m1.id;
+      }
+
+      function stepPhysics(dt) {
+        const simDt = dt * state.timeSpeed;
+        if (simDt <= 0) return;
+
+        state.giant.spinAngle += simDt * 0.35;
+        state.sun.pulsePhase += dt * 1.4;
+
+        const mu = GRAV_CONST * state.giant.mass;
+        const toDisrupt = [];
+
+        for (let i = 0; i < moons.length; i++) {
+          const m = moons[i];
+          const r = Math.max(state.giant.radius * 0.85, Math.hypot(m.x, m.z));
+          const invR3 = 1 / (r * r * r);
+
+          const ax = -mu * m.x * invR3;
+          const az = -mu * m.z * invR3;
+
+          for (let k = 0; k < debris.length; k += 2) {
+            const p = debris[k];
+            const dx = p.x - m.x;
+            const dz = p.z - m.z;
+            const d2 = dx * dx + dz * dz + 36;
+            const d = Math.sqrt(d2);
+            if (d < 45) {
+              const pull = (GRAV_CONST * 0.08 * m.mass) / (d2 * d);
+              p.vx -= dx * pull * simDt;
+              p.vz -= dz * pull * simDt;
+            }
+          }
+
+          m.vx += ax * simDt;
+          m.vz += az * simDt;
+          m.x += m.vx * simDt;
+          m.z += m.vz * simDt;
+
+          m.trail.push({ x: m.x, z: m.z });
+          if (m.trail.length > 80) {
+            m.trail.shift();
+          }
+
+          const roche = computeRocheLimits(m.density);
+          const radialRatio = roche.fluid / Math.max(state.giant.radius + 2, r);
+          m.elongation = Math.min(0.55, Math.pow(Math.max(0, radialRatio * 0.55), 2.0));
+          m.stress = Math.pow(radialRatio, 1.85);
+
+          if (r <= state.giant.radius + m.radius * 0.5 || m.stress >= 1.05) {
+            toDisrupt.push(i);
+          }
+        }
+
+        for (let idx = toDisrupt.length - 1; idx >= 0; idx--) {
+          const i = toDisrupt[idx];
+          const moon = moons[i];
+          if (state.selectedMoonId === moon.id) {
+            state.selectedMoonId = null;
+          }
+          disruptMoon(moon);
+          moons.splice(i, 1);
+        }
+
+        for (let i = debris.length - 1; i >= 0; i--) {
+          const p = debris[i];
+          const r = Math.hypot(p.x, p.z);
+          if (r <= state.giant.radius + 1 || r > 560) {
+            debris.splice(i, 1);
+            continue;
+          }
+          const invR3 = 1 / (r * r * r);
+          p.vx += -mu * p.x * invR3 * simDt;
+          p.vz += -mu * p.z * invR3 * simDt;
+          p.x += p.vx * simDt;
+          p.z += p.vz * simDt;
+        }
+
+        updateTelemetry();
+      }
+
+      function updateTelemetry() {
+        const roche = computeRocheLimits(getMoonProfile(state.nextMoonType).density);
+        if (telemetryRoche) telemetryRoche.textContent = `${roche.fluidInGiantRadii.toFixed(2)} R⊕`;
+        if (telemetryMoons) telemetryMoons.textContent = `${moons.length}`;
+        if (telemetryDebris) telemetryDebris.textContent = `${debris.length}`;
+      }
+
+      function drawRadiantSun() {
+        if (!ctx) return;
+        const sunX = Math.max(76, state.width * 0.13);
+        const sunY = Math.max(96, state.height * 0.16);
+        const pulse = 1 + Math.sin(state.sun.pulsePhase) * 0.03;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        const outerCorona = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 175 * pulse);
+        outerCorona.addColorStop(0, 'rgba(255, 250, 225, 0.95)');
+        outerCorona.addColorStop(0.18, 'rgba(253, 230, 138, 0.42)');
+        outerCorona.addColorStop(0.5, 'rgba(245, 158, 11, 0.11)');
+        outerCorona.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = outerCorona;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 175 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        const rays = [
+          { len: 88, w: 1.4, a: 0.22 },
+          { len: 52, w: 1.0, a: 0.14 }
+        ];
+        for (let rIdx = 0; rIdx < rays.length; rIdx++) {
+          const ray = rays[rIdx];
+          for (let d = 0; d < 4; d++) {
+            const ang = (d * Math.PI) / 2 + rIdx * (Math.PI / 4);
+            const grad = ctx.createLinearGradient(
+              sunX - Math.cos(ang) * ray.len,
+              sunY - Math.sin(ang) * ray.len,
+              sunX + Math.cos(ang) * ray.len,
+              sunY + Math.sin(ang) * ray.len
+            );
+            grad.addColorStop(0, 'rgba(254, 243, 199, 0)');
+            grad.addColorStop(0.5, `rgba(255, 251, 235, ${ray.a})`);
+            grad.addColorStop(1, 'rgba(254, 243, 199, 0)');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = ray.w;
+            ctx.beginPath();
+            ctx.moveTo(sunX - Math.cos(ang) * ray.len, sunY - Math.sin(ang) * ray.len);
+            ctx.lineTo(sunX + Math.cos(ang) * ray.len, sunY + Math.sin(ang) * ray.len);
+            ctx.stroke();
+          }
+        }
+
+        const coreGrad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 18 * pulse);
+        coreGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        coreGrad.addColorStop(0.55, 'rgba(255, 251, 235, 0.96)');
+        coreGrad.addColorStop(1, 'rgba(253, 224, 71, 0.25)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 18 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawNaturalGasGiant(cx, cy, r) {
+        if (!ctx) return;
+        ctx.save();
+
+        const glow = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r * 1.32);
+        glow.addColorStop(0, 'rgba(253, 230, 138, 0.14)');
+        glow.addColorStop(1, 'rgba(253, 230, 138, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.32, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.clip();
+
+        const baseGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+        baseGrad.addColorStop(0, '#e7dcc8');
+        baseGrad.addColorStop(0.38, '#cfa972');
+        baseGrad.addColorStop(0.75, '#8c6239');
+        baseGrad.addColorStop(1, '#3b2818');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+        const bands = [
+          { y: -0.52, h: 0.12, c: 'rgba(120, 83, 49, 0.28)' },
+          { y: -0.26, h: 0.10, c: 'rgba(245, 236, 215, 0.22)' },
+          { y: 0.0, h: 0.14, c: 'rgba(146, 102, 58, 0.25)' },
+          { y: 0.28, h: 0.11, c: 'rgba(231, 214, 185, 0.18)' },
+          { y: 0.52, h: 0.14, c: 'rgba(84, 56, 32, 0.30)' }
+        ];
+
+        for (let i = 0; i < bands.length; i++) {
+          const b = bands[i];
+          const drift = Math.sin(state.giant.spinAngle + i * 1.1) * r * 0.04;
+          ctx.fillStyle = b.c;
+          ctx.fillRect(cx - r, cy + b.y * r + drift, r * 2, b.h * r);
+        }
+
+        const lightGrad = ctx.createRadialGradient(
+          cx - r * 0.42,
+          cy - r * 0.42,
+          r * 0.1,
+          cx,
+          cy,
+          r * 1.18
+        );
+        lightGrad.addColorStop(0, 'rgba(255, 250, 235, 0.22)');
+        lightGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.08)');
+        lightGrad.addColorStop(1, 'rgba(3, 6, 14, 0.82)');
+        ctx.fillStyle = lightGrad;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+        ctx.restore();
+      }
+
+      function drawRealisticMoon(moon, sx, sy, scale) {
+        if (!ctx) return;
+        const baseR = Math.max(5.2, moon.radius * scale);
+        const stretch = 1 + Math.min(0.5, moon.elongation);
+        const squeeze = 1 / Math.sqrt(stretch);
+        const radialAngle = Math.atan2(moon.z * Math.cos(state.tilt), moon.x);
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(radialAngle);
+
+        if (moon.id === state.selectedMoonId) {
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, baseR * stretch + 4, baseR * squeeze + 4, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseR * stretch, baseR * squeeze, 0, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.fillStyle = moon.profile.baseColor;
+        ctx.fillRect(-baseR * 2, -baseR * 2, baseR * 4, baseR * 4);
+
+        if (moon.type === 'banded') {
+          ctx.fillStyle = 'rgba(87, 78, 68, 0.26)';
+          ctx.fillRect(-baseR * 2, -baseR * 0.35, baseR * 4, baseR * 0.22);
+          ctx.fillRect(-baseR * 2, baseR * 0.18, baseR * 4, baseR * 0.2);
+        }
+
+        const craters = moon.profile.craters || [];
+        for (let c = 0; c < craters.length; c++) {
+          const cr = craters[c];
+          const cxCr = cr.ox * baseR * stretch;
+          const cyCr = cr.oy * baseR * squeeze;
+          const rCr = Math.max(1.1, cr.r * baseR);
+
+          ctx.fillStyle = `rgba(30, 41, 59, ${cr.a})`;
+          ctx.beginPath();
+          ctx.arc(cxCr, cyCr, rCr, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = `rgba(241, 245, 249, ${cr.a * 0.65})`;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(cxCr - rCr * 0.15, cyCr - rCr * 0.15, rCr * 0.9, -Math.PI * 0.8, Math.PI * 0.2);
+          ctx.stroke();
+        }
+
+        const litShade = ctx.createRadialGradient(
+          -baseR * 0.35,
+          -baseR * 0.35,
+          baseR * 0.1,
+          0,
+          0,
+          baseR * 1.25
+        );
+        litShade.addColorStop(0, 'rgba(255, 252, 240, 0.22)');
+        litShade.addColorStop(0.6, 'rgba(15, 23, 42, 0.15)');
+        litShade.addColorStop(1, 'rgba(2, 6, 15, 0.78)');
+        ctx.fillStyle = litShade;
+        ctx.fillRect(-baseR * 2, -baseR * 2, baseR * 4, baseR * 4);
+
+        ctx.restore();
+
+        ctx.save();
+        ctx.font = '400 10px "Inter", sans-serif';
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
+        ctx.textAlign = 'center';
+        ctx.fillText(moon.name, sx, sy - baseR * stretch - 6);
+        ctx.restore();
+      }
+
+      function render() {
+        if (!ctx) return;
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.53;
+        const scale = getBaseScale();
+        const cosTilt = Math.cos(state.tilt);
+
+        const bgGrad = ctx.createRadialGradient(
+          cx,
+          cy,
+          20,
+          cx,
+          cy,
+          Math.max(state.width, state.height) * 0.8
+        );
+        bgGrad.addColorStop(0, '#090d16');
+        bgGrad.addColorStop(0.6, '#04060c');
+        bgGrad.addColorStop(1, '#000000');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        for (let i = 0; i < bgStars.length; i++) {
+          const s = bgStars[i];
+          ctx.fillStyle = s.color;
+          ctx.globalAlpha = s.a;
+          ctx.beginPath();
+          ctx.arc(s.nx * state.width, s.ny * state.height, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        drawRadiantSun();
+
+        const roche = computeRocheLimits(getMoonProfile(state.nextMoonType).density);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, roche.fluid * scale, roche.fluid * scale * cosTilt, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.font = '400 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+        ctx.textAlign = 'left';
+        ctx.fillText(`ROCHE LIMIT (${roche.fluidInGiantRadii.toFixed(1)} R⊕)`, cx + roche.fluid * scale + 6, cy - 3);
+        ctx.restore();
+
+        for (let i = 0; i < moons.length; i++) {
+          const m = moons[i];
+          if (m.trail.length < 2) continue;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          for (let t = 0; t < m.trail.length; t++) {
+            const pt = worldToScreen(m.trail[t].x, m.trail[t].z);
+            if (t === 0) ctx.moveTo(pt.sx, pt.sy);
+            else ctx.lineTo(pt.sx, pt.sy);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const drawables = [];
+        for (let i = 0; i < debris.length; i++) {
+          const p = debris[i];
+          const sp = worldToScreen(p.x, p.z);
+          drawables.push({
+            kind: 'debris',
+            wz: p.z,
+            sx: sp.sx,
+            sy: sp.sy,
+            r: Math.max(0.7, p.size * scale),
+            alpha: p.alpha,
+            color: p.color
+          });
+        }
+        for (let i = 0; i < moons.length; i++) {
+          const m = moons[i];
+          const sp = worldToScreen(m.x, m.z);
+          drawables.push({
+            kind: 'moon',
+            wz: m.z,
+            sx: sp.sx,
+            sy: sp.sy,
+            scale: sp.scale,
+            moon: m
+          });
+        }
+        drawables.sort((a, b) => a.wz - b.wz);
+
+        for (let i = 0; i < drawables.length; i++) {
+          const item = drawables[i];
+          if (item.wz >= 0) break;
+          if (item.kind === 'debris') {
+            ctx.fillStyle = item.color;
+            ctx.globalAlpha = item.alpha;
+            ctx.beginPath();
+            ctx.arc(item.sx, item.sy, item.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          } else {
+            drawRealisticMoon(item.moon, item.sx, item.sy, item.scale);
+          }
+        }
+
+        drawNaturalGasGiant(cx, cy, state.giant.radius * scale);
+
+        for (let i = 0; i < drawables.length; i++) {
+          const item = drawables[i];
+          if (item.wz < 0) continue;
+          if (item.kind === 'debris') {
+            ctx.fillStyle = item.color;
+            ctx.globalAlpha = item.alpha;
+            ctx.beginPath();
+            ctx.arc(item.sx, item.sy, item.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          } else {
+            drawRealisticMoon(item.moon, item.sx, item.sy, item.scale);
+          }
+        }
+      }
+
+      let lastTs = 0;
+      function loop(ts) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+        lastTs = ts;
+
+        state.tilt += (state.targetTilt - state.tilt) * 0.14;
+        state.zoom += (state.targetZoom - state.zoom) * 0.14;
+
+        if (state.isPlaying) {
+          stepPhysics(dt);
+        } else {
+          updateTelemetry();
+        }
+
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      function spawnMoonAtWorld(wx, wz) {
+        const r = Math.max(state.giant.radius + 16, Math.hypot(wx, wz));
+        const angle = Math.atan2(wz, wx);
+        const moon = createMoon({
+          type: state.nextMoonType,
+          orbitRadius: r,
+          angle,
+          velFactor: 1.0
+        });
+        moons.push(moon);
+        state.selectedMoonId = moon.id;
+        showToast(`Placed ${moon.name}`);
+      }
+
+      function bindEvents() {
+        window.addEventListener('resize', resizeCanvas);
+
+        if (selectMoonType) {
+          selectMoonType.addEventListener('change', (e) => {
+            state.nextMoonType = e.target.value;
+            updateTelemetry();
+          });
+        }
+
+        if (btnSpawnMoon) {
+          btnSpawnMoon.addEventListener('click', () => {
+            const roche = computeRocheLimits(getMoonProfile(state.nextMoonType).density);
+            const orbitR = roche.fluid * (0.85 + Math.random() * 0.85);
+            const ang = Math.random() * Math.PI * 2;
+            spawnMoonAtWorld(Math.cos(ang) * orbitR, Math.sin(ang) * orbitR);
+          });
+        }
+
+        if (sliderTimeSpeed) {
+          sliderTimeSpeed.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (Number.isFinite(val)) {
+              state.timeSpeed = val;
+              if (valTimeSpeed) valTimeSpeed.textContent = `${state.timeSpeed.toFixed(2)}x`;
+            }
+          });
+        }
+
+        if (btnPlayPause) {
+          btnPlayPause.addEventListener('click', () => {
+            state.isPlaying = !state.isPlaying;
+            if (playPauseIcon) playPauseIcon.innerHTML = state.isPlaying ? '||' : '&#9654;';
+            if (playPauseText) playPauseText.textContent = state.isPlaying ? 'Pause' : 'Play';
+          });
+        }
+
+        if (btnClearReset) {
+          btnClearReset.addEventListener('click', () => {
+            resetSystem();
+            updateTelemetry();
+            showToast('System reset');
+          });
+        }
+
+        if (canvas) {
+          canvas.addEventListener('pointerdown', (e) => {
+            state.lastPointerX = e.clientX;
+            state.lastPointerY = e.clientY;
+            state.pointerMovedDist = 0;
+
+            if (e.shiftKey || e.button === 2) {
+              state.isPanning = true;
+              canvas.classList.add('orbit-panning');
+            }
+          });
+
+          canvas.addEventListener('pointermove', (e) => {
+            if (state.isPanning) {
+              const dy = e.clientY - state.lastPointerY;
+              state.lastPointerY = e.clientY;
+              state.targetTilt = Math.max(0.14, Math.min(1.24, state.targetTilt + dy * 0.006));
+              return;
+            }
+            state.pointerMovedDist += Math.hypot(
+              e.clientX - state.lastPointerX,
+              e.clientY - state.lastPointerY
+            );
+            state.lastPointerX = e.clientX;
+            state.lastPointerY = e.clientY;
+          });
+
+          canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+          canvas.addEventListener(
+            'wheel',
+            (e) => {
+              e.preventDefault();
+              const factor = e.deltaY < 0 ? 1.12 : 0.89;
+              state.targetZoom = Math.max(state.minZoom, Math.min(state.maxZoom, state.targetZoom * factor));
+            },
+            { passive: false }
+          );
+        }
+
+        window.addEventListener('pointerup', (e) => {
+          if (state.isPanning) {
+            state.isPanning = false;
+            if (canvas) canvas.classList.remove('orbit-panning');
+            return;
+          }
+
+          if (canvas && e.target === canvas && state.pointerMovedDist < 8 && e.button === 0) {
+            const scale = getBaseScale();
+            for (let i = moons.length - 1; i >= 0; i--) {
+              const m = moons[i];
+              const sp = worldToScreen(m.x, m.z);
+              if (Math.hypot(e.clientX - sp.sx, e.clientY - sp.sy) <= Math.max(12, m.radius * scale + 6)) {
+                state.selectedMoonId = m.id;
+                showToast(`Selected ${m.name}`);
+                return;
+              }
+            }
+
+            const wPos = screenToWorld(e.clientX, e.clientY);
+            spawnMoonAtWorld(wPos.x, wPos.z);
+          }
+        });
+      }
+
+      window.addEventListener('load', () => {
+        try {
+          resizeCanvas();
+          initBackgroundStars();
+          bindEvents();
+          resetSystem();
+          updateTelemetry();
+          requestAnimationFrame(loop);
+        } catch (err) {
+          showToast('Failed to initialize sandbox');
+          console.error(err);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
