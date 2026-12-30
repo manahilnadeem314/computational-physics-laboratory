@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Keplerian Elliptical Orbit Simulator</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; overflow:hidden; background:#020206; color:#fff; font-family:Segoe UI,Arial,sans-serif; }
+  canvas { display:block; width:100vw; height:100vh; }
+  .panel {
+    position:absolute; top:18px; left:18px; width:min(340px,calc(100vw - 36px));
+    padding:16px 19px; background:rgba(8,8,16,.82); border:1px solid rgba(255,255,255,.15);
+    border-radius:8px; backdrop-filter:blur(8px); pointer-events:none;
+  }
+  h1 { margin:0 0 8px; font-size:17px; font-weight:600; color:#e5ecff; }
+  p { margin:4px 0; color:#aab3cc; font-size:12px; line-height:1.45; }
+  .readout { margin-top:10px; padding-top:9px; border-top:1px solid rgba(255,255,255,.12); }
+  .readout strong { color:#fff; font-weight:600; }
+  .tag { color:#c8d4ee; }
+  @media(max-width:600px){ .panel{top:10px;left:10px;padding:12px;width:calc(100vw - 20px)} }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>True Elliptical Keplerian Orbits</h1>
+  <p>Planets move faster near perihelion and slower near aphelion.</p>
+  <p>Orbital periods follow Kepler's third law; each ellipse places the Sun at one focus.</p>
+  <p class="tag">Planetary eccentricities are visually exaggerated. Distances and sizes are not to scale.</p>
+  <div class="readout">
+    <p><strong>Model:</strong> Kepler equation solver</p>
+    <p id="status">One central star · eight planets · two small-body belts</p>
+  </div>
+</div>
+<canvas id="spaceCanvas"></canvas>
+<script>
+const canvas = document.getElementById('spaceCanvas');
+const ctx = canvas.getContext('2d');
+let width=0,height=0,dpr=1;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  width=window.innerWidth;height=window.innerHeight;
+  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);resize();
+
+const planets = [
+ {name:"Mercury",radius:4,a:55,e:0.206*2.5,period:0.24,color:"#9e9e9e"},
+ {name:"Venus",radius:7,a:80,e:0.007*3,e0:0.007,period:0.615,color:"#e3bb76"},
+ {name:"Earth",radius:8,a:110,e:0.016*3,period:1,color:"#4ba3e3"},
+ {name:"Mars",radius:6,a:140,e:0.093*3,period:1.881,color:"#cf593c"},
+ {name:"Jupiter",radius:17,a:235,e:0.048*3,period:11.86,color:"#d4a373"},
+ {name:"Saturn",radius:14,a:290,e:0.054*3,period:29.46,color:"#eae2b7"},
+ {name:"Uranus",radius:11,a:345,e:0.047*3,period:84.01,color:"#a8dadc"},
+ {name:"Neptune",radius:10,a:395,e:0.009*3,period:164.8,color:"#457b9d"}
+];
+planets[0].e0=0.206; planets[1].e0=0.007; planets[2].e0=0.016;
+planets[3].e0=0.093; planets[4].e0=0.048; planets[5].e0=0.054;
+planets[6].e0=0.047; planets[7].e0=0.009;
+
+// Solve E - e sin(E) = M using Newton iteration.
+function eccentricAnomaly(M,e){
+  let E = e < 0.8 ? M : Math.PI;
+  for(let i=0;i<8;i++){
+    const f=E-e*Math.sin(E)-M;
+    const fp=1-e*Math.cos(E);
+    E-=f/fp;
+  }
+  return E;
+}
+function position(body,t){
+  const e=body.e, M=(body.phase + t*(2*Math.PI/body.period))%(2*Math.PI);
+  const E=eccentricAnomaly(M,e);
+  // Coordinates relative to the Sun at the ellipse's focus.
+  const x=body.a*(Math.cos(E)-e);
+  const y=body.a*Math.sqrt(1-e*e)*Math.sin(E);
+  return {x,y,E};
+}
+const stars=Array.from({length:500},()=>({x:Math.random(),y:Math.random(),s:Math.random()*1.35+.2,a:Math.random()*.55+.2}));
+const asteroids=Array.from({length:600},()=>({
+ a:165+Math.random()*45,e:.05+Math.random()*.15,phase:Math.random()*Math.PI*2,
+ period:Math.pow((165+Math.random()*45)/110,1.5)*1.0,size:Math.random()*1.1+.3
+}));
+const kuiper=Array.from({length:900},()=>({
+ a:425+Math.random()*80,e:.05+Math.random()*.25,phase:Math.random()*Math.PI*2,
+ period:Math.pow((425+Math.random()*80)/110,1.5)*1.0,size:Math.random()*1.2+.35,
+ color:Math.random()>.5?"#9bc4f2":"#7b91ab"
+}));
+planets.forEach(p=>p.phase=Math.random()*Math.PI*2);
+let previous=performance.now(),simTime=0;
+function draw(now){
+ const dt=Math.min((now-previous)/1000,.05);previous=now;simTime+=dt*.22;
+ ctx.fillStyle="#020207";ctx.fillRect(0,0,width,height);
+ stars.forEach(s=>{ctx.fillStyle=`rgba(255,255,255,${s.a})`;ctx.fillRect(s.x*width,s.y*height,s.s,s.s)});
+ const scale=Math.min(width,height)/1050;
+ ctx.save();ctx.translate(width/2,height/2);ctx.scale(scale,scale);
+ // Orbit tracks: Sun is at the left-hand focus of each ellipse.
+ planets.forEach(p=>{
+   ctx.beginPath();ctx.ellipse(-p.a*p.e,0,p.a,p.a*Math.sqrt(1-p.e*p.e),0,0,Math.PI*2);
+   ctx.strokeStyle="rgba(220,230,255,.10)";ctx.lineWidth=1;ctx.stroke();
+ });
+ // Dust belts are represented by independently orbiting small bodies.
+ function drawBelt(items,colorMode){
+   items.forEach(o=>{
+     const q=position(o,simTime);
+     ctx.fillStyle=colorMode?o.color:"rgba(170,160,150,.65)";
+     ctx.fillRect(q.x,q.y,o.size,o.size);
+   });
+ }
+ drawBelt(asteroids,false);drawBelt(kuiper,true);
+ // Sun
+ ctx.beginPath();ctx.arc(0,0,22,0,Math.PI*2);
+ ctx.fillStyle="#ffcc00";ctx.shadowBlur=32;ctx.shadowColor="#ff9900";ctx.fill();ctx.shadowBlur=0;
+ planets.forEach(p=>{
+   const q=position(p,simTime);
+   ctx.beginPath();ctx.arc(q.x,q.y,p.radius,0,Math.PI*2);ctx.fillStyle=p.color;ctx.fill();
+   if(p.name==="Saturn"){
+     ctx.save();ctx.translate(q.x,q.y);ctx.rotate(Math.PI/7);
+     ctx.beginPath();ctx.ellipse(0,0,p.radius*1.8,p.radius*.48,0,0,Math.PI*2);
+     ctx.strokeStyle="rgba(234,226,183,.55)";ctx.lineWidth=3;ctx.stroke();ctx.restore();
+   }
+ });
+ ctx.restore();requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
