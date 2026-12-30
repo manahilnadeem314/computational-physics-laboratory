@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Time Dilation &amp; Clock Comparator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100;200;300&display=swap" rel="stylesheet">
+  <style>
+    /* Custom styling for canvas responsiveness, smooth animations, and clean space aesthetic */
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #03050a;
+      color: #f1f5f9;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+
+    #simCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .clock-dial {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #1e293b 0%, #090d16 78%);
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.8), 0 4px 14px rgba(0, 0, 0, 0.45);
+      flex-shrink: 0;
+    }
+
+    .clock-cartoon-face {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .clock-cartoon-face .features {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: square;
+      stroke-linejoin: bevel;
+      stroke-dasharray: 2.2 0.8 1.1 0.6;
+      opacity: .92;
+    }
+    .clock-cartoon-face .eyes { fill: currentColor; stroke: none; }
+    .clock-cartoon-face .pencil { fill: none; stroke: currentColor; stroke-width: 1; stroke-linecap: square; stroke-dasharray: 1 1.3; opacity: .72; }
+    .clock-hand-sec, .clock-hand-min { z-index: 2; }
+    .clock-center-dot { z-index: 3; }
+
+    .clock-hand-sec {
+      position: absolute;
+      left: 50%;
+      bottom: 50%;
+      width: 2px;
+      height: 27px;
+      transform-origin: 50% 100%;
+      border-radius: 9999px;
+      transition: background-color 0.2s ease;
+    }
+
+    .clock-hand-min {
+      position: absolute;
+      left: 50%;
+      bottom: 50%;
+      width: 3px;
+      height: 19px;
+      transform-origin: 50% 100%;
+      border-radius: 9999px;
+      background: #e2e8f0;
+    }
+
+    .clock-center-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 7px;
+      height: 7px;
+      margin-left: -3.5px;
+      margin-top: -3.5px;
+      border-radius: 9999px;
+      background: #f8fafc;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 0.75; }
+      50% { opacity: 1; }
+    }
+
+    .horizon-badge {
+      animation: pulseGlow 2.2s ease-in-out infinite;
+    }
+
+
+    /* A quieter, instrument-like palette: charcoal, mauve, burnt orange and leaf green. */
+    :root {
+      --mauve: #ad829e;
+      --mauve-soft: #c5a6bb;
+      --orange: #d58a4c;
+      --kelly: #4cbb65;
+      --scarlet: #d83a4a;
+      --ink: #08090b;
+      --panel: #101114;
+      --line: #303036;
+      --muted: #a7a1a5;
+    }
+    html, body { background: var(--ink); color: #e8e3e6; font-family: Georgia, "Times New Roman", serif; }
+    body { overflow-y: auto; }
+    .sandbox { background: #090a0c !important; border-left: 1px solid #29272c; }
+    .sandbox-heading { padding: 5px 2px 12px; border-bottom: 1px solid #353038; margin-bottom: 1px; }
+    .handstars { width: 100%; height: 29px; margin-bottom: 7px; }
+    .handstars svg { display: block; width: 190px; height: 30px; overflow: visible; }
+    .handstars path { fill: none; stroke: #c4a6b8; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+    .scene-key { background: rgba(8,9,11,.48); border: 1px solid rgba(120,110,120,.24); }
+    .face-mark { width: 19px; height: 19px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+    .scene-key span:nth-child(1) .face-mark { color: var(--mauve-soft); }
+    .scene-key span:nth-child(2) .face-mark { color: var(--scarlet); }
+    .scene-key span:nth-child(3) .face-mark { color: var(--kelly); }
+    .sandbox-heading h1 { font-family: Georgia, "Times New Roman", serif; font-size: 22px; font-weight: 400; letter-spacing: .01em; color: #eee6eb; }
+    /* Montserrat Thin is used sparingly for interface labels, not the main scientific readouts. */
+    .scene-key, .sandbox-heading p, aside label, aside button, aside h2,
+    .probe-position-control label { font-family: "Montserrat", sans-serif !important; font-weight: 100 !important; letter-spacing: .045em; }
+    .scene-key { font-size: 10px !important; }
+    .sandbox-heading p { font-size: 9px; font-weight: 200 !important; }
+    aside button { letter-spacing: .02em; }
+    .clock-rate { color: #e0b28d; font: 12px Georgia, serif; letter-spacing: .025em; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .formula-inline { display: inline-flex; align-items: center; gap: 3px; }
+    .fraction { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; vertical-align: middle; font: 12px Georgia, "Times New Roman", serif; }
+    .fraction > span:first-child { border-bottom: 1px solid currentColor; padding: 0 4px 3px; }
+    .fraction > span:last-child { padding: 3px 4px 0; }
+    .live-rate { border-left: 1px solid rgba(224,178,141,.45); padding-left: 8px; font-variant-numeric: tabular-nums; }
+    .sandbox-heading p { margin-top: 5px; color: #a59ba3; font: 10px/1.4 Georgia, serif; letter-spacing: .06em; }
+    aside .rounded-2xl, aside .rounded-xl { border-radius: 3px !important; box-shadow: none !important; }
+    aside .bg-slate-900\/85 { background: #101114 !important; }
+    aside .bg-slate-950\/80, aside .bg-slate-950\/75 { background: #090a0c !important; }
+    aside .border-slate-800, aside .border-slate-800\/90, aside .border-slate-800\/80 { border-color: #343037 !important; }
+    aside h2 { font-family: Georgia, serif; font-weight: 400 !important; letter-spacing: .045em !important; text-transform: none !important; color: #d8cbd3 !important; }
+    aside label, aside span, aside div { text-shadow: none !important; }
+    button { border-radius: 3px !important; box-shadow: none !important; }
+    input[type="range"] { accent-color: var(--orange) !important; }
+    .clock-dial { background: #17131a; border-color: #766272; box-shadow: inset 0 0 10px #000; }
+    #distClockFace { color: var(--orange); }
+    #probeClockFace { color: var(--kelly); }
+    .clock-hand-sec { background: var(--orange) !important; }
+    .clock-hand-min { background: #e6dce3; }
+    .clock-center-dot { background: var(--mauve-soft); }
+    #distSecHand { background: var(--orange) !important; }
+    #probeSecHand { background: var(--kelly) !important; }
+    #probeMinHand { background: #e6dce3; }
+    #dilationFactorBadge { color: #e0b28d !important; background: transparent !important; border: 0 !important; font-family: Georgia, "Times New Roman", serif !important; }
+    #distTimeReadout { color: #f0e8ed !important; }
+    #probeTimeReadout { color: #a8e1b2 !important; }
+    #probeLagReadout { color: #e0a078 !important; }
+    #coordBarFill { background: var(--orange) !important; }
+    #properBarFill { background: var(--kelly) !important; }
+    #coordBarPct, #speedValueText { color: #dfa16e !important; }
+    #properBarPct, #radiusValueText { color: #80d18f !important; }
+    #probeRateDesc, #probeRadiusDesc { color: #a8d9b0 !important; }
+    #distMinHand { background: #e7dce4; }
+    #playPauseBtn { background: rgba(213,138,76,.13) !important; color: #e7b58d !important; border-color: rgba(213,138,76,.5) !important; }
+    #resetBtn { background: #202025 !important; color: #d6cdd3 !important; border-color: #454047 !important; }
+    #hoverModeBtn { background: rgba(76,187,101,.13) !important; color: #a4dfad !important; border-color: rgba(76,187,101,.48) !important; }
+    #infallModeBtn { background: #202025 !important; color: #c8c0c6 !important; border-color: #454047 !important; }
+    .text-orange-300, .text-sky-400, .text-sky-200, .text-cyan-300, .text-cyan-200, .text-cyan-300\/90, .text-cyan-200 { color: #d99a6c !important; }
+    .text-amber-300, .text-amber-200 { color: #e7a06b !important; }
+    .text-emerald-300 { color: #8bd49a !important; }
+    .bg-sky-400 { background-color: var(--orange) !important; }
+    .bg-green-500 { background-color: var(--kelly) !important; }
+    .bg-cyan-500\/25 { background-color: rgba(76,187,101,.14) !important; }
+    .border-cyan-500\/30, .border-cyan-400\/50, .border-cyan-500\/30 { border-color: rgba(76,187,101,.4) !important; }
+    .text-white { color: #f1eaf0 !important; }
+
+    /* Restrained instrument controls; hot pink is reserved for elapsed-time comparison. */
+    #playPauseBtn, #resetBtn {
+      background: transparent !important;
+      color: #d7d2d7 !important;
+      border: 1px solid #625965 !important;
+      font-weight: 400 !important;
+      letter-spacing: 0;
+    }
+    #playPauseBtn:hover, #resetBtn:hover {
+      background: #171519 !important;
+      border-color: #817781 !important;
+      color: #fff !important;
+    }
+    #coordBarPct, #properBarPct {
+      color: #ff00b7 !important;
+    }
+    #coordBarFill, #properBarFill {
+      background: #ff00b7 !important;
+      box-shadow: 0 0 7px rgba(255, 0, 183, .45);
+    }
+    .mt-3\.5.pt-3.border-t > div > div:first-child span:first-child {
+      color: #ff00b7 !important;
+    }
+    .mt-3\.5.pt-3.border-t .rounded-full.overflow-hidden {
+      background: #21101d !important;
+      border-radius: 1px !important;
+    }
+    #hoverModeBtn, #infallModeBtn {
+      border-radius: 2px !important;
+      box-shadow: none !important;
+      text-transform: none !important;
+    }
+    #radiusSlider, #speedSlider { accent-color: #b9aeb8 !important; }
+    .probe-position-control { display: block !important; visibility: visible !important; opacity: 1 !important; padding: 10px 0 5px; border-top: 1px solid #343037; }
+    .probe-position-control label { color: #e8dce5 !important; font-family: Georgia, "Times New Roman", serif; font-size: 13px !important; }
+    #radiusValueText { font: 13px Georgia, "Times New Roman", serif !important; color: #ff00b7 !important; }
+    #radiusSlider { display: block !important; visibility: visible !important; width: 100%; margin: 7px 0 2px; }
+    #speedValueText, #distTimeReadout, #probeTimeReadout, #coordBarPct, #properBarPct { font-family: Georgia, "Times New Roman", serif !important; font-variant-numeric: lining-nums; }
+    #playPauseBtn, #resetBtn { width: 38px !important; height: 38px !important; min-width: 38px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center; justify-content: center; font-size: 9px !important; line-height: 1 !important; white-space: nowrap; }
+    #playPauseBtn { font-size: 8px !important; }
+
+    @media (max-width: 1023px) {
+      .sandbox { border-left: 0; border-top: 1px solid #29272c; }
+      .sandbox-heading h1 { font-size: 20px; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased">
+  <!-- Main responsive layout container -->
+  <div class="min-h-screen w-full flex flex-col lg:flex-row">
+    <!-- Left / Primary Spatial Orbit & Horizon Stage -->
+    <div class="relative w-full h-[54vh] sm:h-[58vh] lg:h-screen lg:flex-1 bg-black border-b lg:border-b-0 lg:border-r border-slate-800/80 overflow-hidden">
+      <canvas id="simCanvas"></canvas>
+
+      <span id="regimePill" hidden></span>
+
+      <!-- Minimal scene key -->
+      <div class="scene-key pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 px-3 py-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-300">
+        <span class="flex items-center gap-2">
+          <svg class="face-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9.5h.1 M15.5 9.5h.1 M8.5 14c1.8 2.2 5.2 2.2 7 0"/></svg>
+          Event horizon
+        </span>
+        <span class="flex items-center gap-2">
+          <svg class="face-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9.5h.1 M15.5 9.5h.1 M8.5 14c1.8 2.2 5.2 2.2 7 0"/></svg>
+          Photon sphere
+        </span>
+        <span class="flex items-center gap-2">
+          <svg class="face-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 9.5h.1 M15.5 9.5h.1 M8.5 14c1.8 2.2 5.2 2.2 7 0"/></svg>
+          Probe clock
+        </span>
+      </div>
+    </div>
+
+    <!-- Right / Synchronized Clocks & Simulation Controls -->
+    <aside class="sandbox w-full lg:w-[430px] xl:w-[460px] lg:h-screen lg:overflow-y-auto p-3 sm:p-4 lg:p-5 flex flex-col gap-3.5 bg-slate-950/95">
+      <header class="sandbox-heading">
+        <div class="handstars" aria-hidden="true">
+          <svg viewBox="0 0 190 30" role="presentation">
+            <path d="M17 4 L20 12 L29 13 L22 18 L24 27 L17 22 L9 27 L11 18 L4 13 L13 12 Z" />
+            <path d="M92 2 L95 10 L103 11 L97 16 L99 25 L92 20 L85 25 L87 16 L81 11 L89 10 Z" />
+            <path d="M165 5 L168 12 L177 14 L170 19 L172 27 L165 22 L157 27 L160 19 L153 14 L162 12 Z" />
+          </svg>
+        </div>
+        <h1>Synchronized Clocks Sandbox</h1>
+      </header>
+      <!-- Clock Comparator Cards -->
+      <div class="rounded-2xl bg-slate-900/85 border border-slate-800 p-3.5 sm:p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300">
+            Clock readings · started at 0.00 s
+          </h2>
+          <span id="dilationFactorBadge" class="clock-rate" aria-label="Live time dilation rate">
+            <span class="formula-inline" aria-label="square root of one minus Schwarzschild radius divided by radius">dτ/dt = √(1 − <span class="fraction"><span>r<sub>s</sub></span><span>r</span></span>)</span>
+            <span class="live-rate">0.71×</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
+          <!-- Distant Observer Clock -->
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/80 border border-slate-800/90">
+            <div class="flex items-center gap-3">
+              <div class="clock-dial">
+                <svg id="distClockFace" class="clock-cartoon-face" viewBox="0 0 68 68" aria-hidden="true">
+                  <path class="features" d="M8 31 L9 19 L17 10 L28 7 L40 9 L52 13 L59 23 L60 36 L56 49 L47 57 L34 60 L21 56 L12 47 L8 37 Z" />
+                  <path class="pencil" d="M10 30 L11 20 L18 12 L29 9 L40 10 L51 15 L57 24 M13 46 L22 54 L34 57 L46 54" />
+                  <path class="features" d="M21 27 L25 25 L27 29 M40 27 L44 26 L46 30" />
+                  <path class="pencil" d="M20 26 L25 24 L28 28 M39 26 L44 25 L47 29" />
+                  <path class="features" d="M22 42 L27 46 L32 44 L36 48 L42 44 L46 40" />
+                  <path class="pencil" d="M23 43 L28 47 L33 45 L37 49 L43 45" />
+                </svg>
+                <div id="distMinHand" class="clock-hand-min"></div>
+                <div id="distSecHand" class="clock-hand-sec bg-sky-400"></div>
+                <div class="clock-center-dot"></div>
+              </div>
+              <div>
+                <div class="text-xs font-semibold text-orange-300">Distant reference clock</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div id="distTimeReadout" class="text-base sm:text-lg font-mono font-bold text-white">00.00s</div>
+            </div>
+          </div>
+
+          <!-- Probe Clock -->
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/80 border border-cyan-500/30">
+            <div class="flex items-center gap-3">
+              <div class="clock-dial border-cyan-400/45">
+                <svg id="probeClockFace" class="clock-cartoon-face" viewBox="0 0 68 68" aria-hidden="true">
+                  <path class="features" d="M9 24 L15 13 L26 8 L38 9 L50 12 L58 22 L59 35 L55 48 L46 57 L33 59 L20 55 L11 46 L8 35 Z" />
+                  <path class="pencil" d="M11 25 L17 14 L27 10 L39 11 L50 14 L56 23 M12 45 L21 53 L33 56 L45 53" />
+                  <path class="features" d="M20 28 L24 25 L28 28 L27 31 M40 27 L44 25 L47 29" />
+                  <path class="pencil" d="M19 27 L24 24 L29 28 M39 26 L44 24 L48 29" />
+                  <path class="features" d="M21 41 L26 40 L31 45 L36 43 L41 46 L47 40" />
+                  <path class="pencil" d="M22 42 L27 41 L32 46 L37 44 L42 47" />
+                </svg>
+                <div id="probeMinHand" class="clock-hand-min"></div>
+                <div id="probeSecHand" class="clock-hand-sec bg-green-500"></div>
+                <div class="clock-center-dot"></div>
+              </div>
+              <div>
+                <div class="text-xs font-semibold text-cyan-300">Probe clock</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div id="probeTimeReadout" class="text-base sm:text-lg font-mono font-bold text-cyan-200">00.00s</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Time-Elapsed Comparison Bars -->
+        <div class="mt-3.5 pt-3 border-t border-slate-800/80 space-y-2">
+          <div>
+            <div class="flex justify-between text-xs text-slate-400 mb-1">
+              <span>Distant coordinate time</span>
+              <span id="coordBarPct" class="font-mono text-orange-300">100%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div id="coordBarFill" class="h-full rounded-full bg-sky-400 transition-all duration-75" style="width: 100%;"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs text-slate-400 mb-1">
+              <span>Probe proper time elapsed</span>
+              <span id="properBarPct" class="font-mono text-cyan-300">71%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div id="properBarFill" class="h-full rounded-full bg-green-500 transition-all duration-75" style="width: 71%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Controls -->
+      <div class="rounded-2xl bg-slate-900/85 border border-slate-800 p-3.5 sm:p-4 shadow-xl space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300">
+            Probe and spacetime controls
+          </h2>
+          <div class="flex gap-1.5">
+            <button id="playPauseBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 transition cursor-pointer">
+              Pause
+            </button>
+            <button id="resetBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Mode Selector: Hover vs Free fall -->
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Observer motion mode</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="hoverModeBtn" type="button" class="py-2 px-3 rounded-xl text-xs font-semibold bg-transparent text-white border border-neutral-300 transition cursor-pointer">
+              Hover at radius
+            </button>
+            <button id="infallModeBtn" type="button" class="py-2 px-3 rounded-xl text-xs font-semibold bg-transparent text-neutral-500 border border-neutral-800 transition cursor-pointer">
+              Free fall
+            </button>
+          </div>
+        </div>
+
+        <!-- Probe Radius Slider -->
+        <div id="probePositionControl" class="probe-position-control">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="radiusSlider" class="font-medium text-slate-300">
+              Probe position (<span class="font-mono text-cyan-300">r / r<sub>s</sub></span>)
+            </label>
+            <span id="radiusValueText" class="font-mono font-semibold text-cyan-300">2.00 r<sub>s</sub></span>
+          </div>
+          <input id="radiusSlider" type="range" min="1.02" max="10.00" step="0.01" value="2.00" class="w-full accent-cyan-400 cursor-pointer h-5" />
+          <div class="flex justify-between text-xs text-slate-500 mt-0.5">
+            <span>Near horizon</span>
+            <span>Photon sphere</span>
+            <span>Distant</span>
+          </div>
+        </div>
+
+        <!-- Playback Speed Slider -->
+        <div>
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="speedSlider" class="font-medium text-slate-300">Coordinate time speed</label>
+            <span id="speedValueText" class="font-mono font-semibold text-orange-300">1.00x</span>
+          </div>
+          <input id="speedSlider" type="range" min="0.10" max="4.00" step="0.05" value="1.00" class="w-full accent-sky-400 cursor-pointer h-5" />
+        </div>
+
+        <span id="physicsExplanation" hidden></span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Non-blocking status toast for edge events -->
+  <div id="statusToast" class="fixed bottom-4 right-4 z-50 hidden max-w-xs px-3.5 py-2.5 rounded-xl bg-slate-900/95 border border-amber-400/50 text-xs text-amber-200 shadow-2xl"></div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("simCanvas");
+      const ctx = canvas.getContext("2d");
+
+      // UI Elements
+      const regimePill = document.getElementById("regimePill");
+      const dilationFactorBadge = document.getElementById("dilationFactorBadge");
+
+      const distMinHand = document.getElementById("distMinHand");
+      const distSecHand = document.getElementById("distSecHand");
+      const distTimeReadout = document.getElementById("distTimeReadout");
+
+      const probeMinHand = document.getElementById("probeMinHand");
+      const probeSecHand = document.getElementById("probeSecHand");
+      const probeRadiusDesc = document.getElementById("probeRadiusDesc");
+      const probeRateDesc = document.getElementById("probeRateDesc");
+      const probeTimeReadout = document.getElementById("probeTimeReadout");
+      const probeLagReadout = document.getElementById("probeLagReadout");
+
+      const coordBarPct = document.getElementById("coordBarPct");
+      const coordBarFill = document.getElementById("coordBarFill");
+      const properBarPct = document.getElementById("properBarPct");
+      const properBarFill = document.getElementById("properBarFill");
+
+      const playPauseBtn = document.getElementById("playPauseBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const hoverModeBtn = document.getElementById("hoverModeBtn");
+      const infallModeBtn = document.getElementById("infallModeBtn");
+      const radiusSlider = document.getElementById("radiusSlider");
+      const speedSlider = document.getElementById("speedSlider");
+      const radiusValueText = document.getElementById("radiusValueText");
+      const speedValueText = document.getElementById("speedValueText");
+      const physicsExplanation = document.getElementById("physicsExplanation");
+      const statusToast = document.getElementById("statusToast");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        statusToast.textContent = msg;
+        statusToast.classList.remove("hidden");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          statusToast.classList.add("hidden");
+        }, 2800);
+      }
+
+      // Simulation state (in units of Schwarzschild radius r_s = 1.0)
+      let running = true;
+      let mode = "hover"; // "hover" | "infall"
+      let probeRadius = 2.0; // r / r_s
+      let timeSpeed = 1.0;
+
+      let coordTime = 0.0; // Distant coordinate time t (seconds)
+      let properTime = 0.0; // Probe proper time tau (seconds)
+      let orbitAngle = 0.0;
+
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let lastFrame = performance.now();
+      let isDraggingRadius = false;
+
+      // Background starfield
+      const stars = Array.from({ length: 210 }, (_, i) => {
+        const a = Math.sin(i * 41.23) * 19283.41;
+        const b = Math.sin(i * 89.77) * 51829.17;
+        const c = Math.sin(i * 19.61) * 37192.83;
+        return {
+          u: a - Math.floor(a),
+          v: b - Math.floor(b),
+          r: 0.45 + (c - Math.floor(c)) * 1.85,
+          alpha: 0.24 + (c - Math.floor(c)) * 0.66,
+          tone: i % 9
+        };
+      });
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = Math.max(1, rect.width);
+        height = Math.max(1, rect.height);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      // Compute instantaneous proper-time rate d_tau / d_t for hover or radial free-fall from infinity
+      function computeTimeDilationRate(r) {
+        const safeR = Math.max(1.001, r);
+        const gravTerm = Math.max(0.0, 1.0 - 1.0 / safeR);
+
+        if (mode === "hover") {
+          // Hovering static clock at radius r: d_tau/dt = sqrt(1 - r_s / r)
+          return Math.sqrt(gravTerm);
+        } else {
+          // Radial free-fall released from rest at infinity:
+          // Local speed v_loc / c = sqrt(r_s / r), and gravitational factor sqrt(1 - r_s / r),
+          // combining into d_tau / dt = (1 - r_s / r) / sqrt(1 - r_s / r) = sqrt(1 - r_s / r)
+          // while an infalling clock's proper rate relative to local free-fall frame is 1.0,
+          // and as observed from far away its clock tick rate scales with (1 - r_s / r).
+          return Math.max(0.015, gravTerm);
+        }
+      }
+
+      function updateModeButtons() {
+        const base = "py-2 px-3 rounded-xl text-xs font-semibold transition cursor-pointer";
+        const active = `${base} bg-transparent text-white border border-neutral-300`;
+        const inactive = `${base} bg-transparent text-neutral-500 border border-neutral-800 hover:text-neutral-300 hover:border-neutral-600`;
+        hoverModeBtn.className = mode === "hover" ? active : inactive;
+        infallModeBtn.className = mode === "infall" ? active : inactive;
+      }
+
+      function updateStaticReadouts(rate) {
+        radiusValueText.innerHTML = `${probeRadius.toFixed(2)} r<sub>s</sub>`;
+        speedValueText.textContent = `${timeSpeed.toFixed(2)}x`;
+        const liveRate = dilationFactorBadge.querySelector(".live-rate");
+        if (liveRate) liveRate.textContent = `${rate.toFixed(2)}×`;
+
+        if (probeRadius <= 1.06) {
+          regimePill.textContent = "Extreme Horizon Redshift";
+          regimePill.className = "horizon-badge px-3 py-1.5 rounded-xl bg-rose-950/85 border border-rose-500/50 backdrop-blur-md text-xs font-semibold text-rose-300";
+        } else if (probeRadius <= 1.65) {
+          regimePill.textContent = "Near Photon Sphere (1.5 r_s)";
+          regimePill.className = "px-3 py-1.5 rounded-xl bg-amber-950/80 border border-amber-500/45 backdrop-blur-md text-xs font-medium text-amber-300";
+        } else {
+          regimePill.textContent = mode === "hover" ? "Hovering Outside Horizon" : "Infalling Toward Horizon";
+          regimePill.className = "px-3 py-1.5 rounded-xl bg-emerald-950/75 border border-emerald-500/40 backdrop-blur-md text-xs font-medium text-emerald-300";
+        }
+
+      }
+
+      playPauseBtn.addEventListener("click", () => {
+        running = !running;
+        playPauseBtn.textContent = running ? "Pause" : "Resume";
+        lastFrame = performance.now();
+      });
+
+      resetBtn.addEventListener("click", () => {
+        coordTime = 0.0;
+        properTime = 0.0;
+        orbitAngle = 0.0;
+        probeRadius = 2.0;
+        radiusSlider.value = "2.00";
+        timeSpeed = 1.0;
+        speedSlider.value = "1.00";
+        mode = "hover";
+        running = true;
+        playPauseBtn.textContent = "Pause";
+        updateModeButtons();
+        updateStaticReadouts(computeTimeDilationRate(probeRadius));
+        showToast("Clocks synchronized at t = 0.00s, τ = 0.00s");
+      });
+
+      hoverModeBtn.addEventListener("click", () => {
+        mode = "hover";
+        updateModeButtons();
+        updateStaticReadouts(computeTimeDilationRate(probeRadius));
+      });
+
+      infallModeBtn.addEventListener("click", () => {
+        mode = "infall";
+        if (probeRadius <= 1.03) {
+          probeRadius = 4.5;
+          radiusSlider.value = probeRadius.toFixed(2);
+        }
+        updateModeButtons();
+        updateStaticReadouts(computeTimeDilationRate(probeRadius));
+      });
+
+      radiusSlider.addEventListener("input", () => {
+        probeRadius = parseFloat(radiusSlider.value);
+        updateStaticReadouts(computeTimeDilationRate(probeRadius));
+      });
+
+      speedSlider.addEventListener("input", () => {
+        timeSpeed = parseFloat(speedSlider.value);
+        updateStaticReadouts(computeTimeDilationRate(probeRadius));
+      });
+
+      // Allow clicking or dragging on the canvas to position the probe radially
+      function setRadiusFromPointer(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const px = clientX - rect.left;
+        const py = clientY - rect.top;
+        const cx = width * 0.5;
+        const cy = height * 0.5;
+        const distPx = Math.hypot(px - cx, py - cy);
+        const maxVisualRadius = Math.min(width, height) * 0.43;
+        const rsPx = Math.max(24, maxVisualRadius / 10.5);
+
+        const rUnits = Math.max(1.02, Math.min(10.0, distPx / rsPx));
+        probeRadius = Number(rUnits.toFixed(2));
+        radiusSlider.value = probeRadius.toFixed(2);
+        orbitAngle = Math.atan2(py - cy, px - cx);
+        updateStaticReadouts(computeTimeDilationRate(probeRadius));
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        isDraggingRadius = true;
+        setRadiusFromPointer(e.clientX, e.clientY);
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!isDraggingRadius) return;
+        setRadiusFromPointer(e.clientX, e.clientY);
+      });
+
+      window.addEventListener("pointerup", () => {
+        isDraggingRadius = false;
+      });
+
+      function updateClockHands() {
+        // Seconds hand completes 1 full turn every 10 simulation seconds for clear visual motion
+        const distSecDeg = ((coordTime % 10) / 10) * 360;
+        const distMinDeg = ((coordTime / 60) % 12) * 30;
+        distSecHand.style.transform = `translateX(-50%) rotate(${distSecDeg}deg)`;
+        distMinHand.style.transform = `translateX(-50%) rotate(${distMinDeg}deg)`;
+
+        const probeSecDeg = ((properTime % 10) / 10) * 360;
+        const probeMinDeg = ((properTime / 60) % 12) * 30;
+        probeSecHand.style.transform = `translateX(-50%) rotate(${probeSecDeg}deg)`;
+        probeMinHand.style.transform = `translateX(-50%) rotate(${probeMinDeg}deg)`;
+
+        distTimeReadout.textContent = `${coordTime.toFixed(2)}s`;
+        probeTimeReadout.textContent = `${properTime.toFixed(2)}s`;
+
+        const lag = Math.max(0, coordTime - properTime);
+
+        if (coordTime > 0.001) {
+          const ratio = Math.max(0, Math.min(1, properTime / coordTime));
+          const pct = Math.round(ratio * 100);
+          properBarPct.textContent = `${pct}%`;
+          properBarFill.style.width = `${pct}%`;
+          coordBarPct.textContent = "100%";
+          coordBarFill.style.width = "100%";
+        } else {
+          properBarPct.textContent = "100%";
+          properBarFill.style.width = "100%";
+          coordBarPct.textContent = "100%";
+          coordBarFill.style.width = "100%";
+        }
+      }
+
+      function drawScene(now) {
+        const dtReal = Math.min(0.1, Math.max(0.001, (now - lastFrame) * 0.001));
+        lastFrame = now;
+
+        const currentRate = computeTimeDilationRate(probeRadius);
+
+        if (running) {
+          const dtCoord = dtReal * timeSpeed;
+          coordTime += dtCoord;
+          properTime += dtCoord * currentRate;
+
+          if (mode === "infall") {
+            // Radial infall speed in coordinate time slows down asymptotically near r = r_s
+            const gravSlowdown = Math.max(0.06, 1.0 - 1.0 / Math.max(1.005, probeRadius));
+            const infallStep = dtCoord * 0.55 * Math.sqrt(gravSlowdown);
+            probeRadius = Math.max(1.02, probeRadius - infallStep);
+            radiusSlider.value = probeRadius.toFixed(2);
+            updateStaticReadouts(computeTimeDilationRate(probeRadius));
+
+            if (probeRadius <= 1.025) {
+              mode = "hover";
+              updateModeButtons();
+              showToast("Approaching event horizon: asymptotic coordinate slowdown");
+            }
+          }
+
+          // Subtle angular drift around the black hole
+          const angularVel = (mode === "hover" ? 0.25 : 0.45) / Math.pow(Math.max(1.1, probeRadius), 1.2);
+          orbitAngle = (orbitAngle + dtCoord * angularVel) % (Math.PI * 2);
+        }
+
+        updateClockHands();
+
+        // Clear canvas
+        ctx.fillStyle = "#03050a";
+        ctx.fillRect(0, 0, width, height);
+
+        const cx = width * 0.5;
+        const cy = height * 0.5;
+        const maxVisualRadius = Math.min(width, height) * 0.43;
+        const rsPx = Math.max(24, maxVisualRadius / 10.5);
+
+        // Background stars
+        for (let i = 0; i < stars.length; i++) {
+          const st = stars[i];
+          const sx = st.u * width;
+          const sy = st.v * height;
+          const twinkle = 0.75 + 0.25 * Math.sin(now * 0.002 + i);
+          ctx.beginPath();
+          ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+          const starTones = [
+            `rgba(238,226,220,${(st.alpha * twinkle).toFixed(3)})`,
+            `rgba(205,185,202,${(st.alpha * twinkle).toFixed(3)})`,
+            `rgba(221,190,157,${(st.alpha * twinkle).toFixed(3)})`,
+            `rgba(180,190,205,${(st.alpha * twinkle).toFixed(3)})`
+          ];
+          ctx.fillStyle = starTones[st.tone % starTones.length];
+          ctx.fill();
+          if (st.r > 1.75) {
+            ctx.globalAlpha = st.alpha * twinkle * 0.38;
+            ctx.fillRect(sx - st.r * 2.2, sy - 0.35, st.r * 4.4, 0.7);
+            ctx.fillRect(sx - 0.35, sy - st.r * 2.2, 0.7, st.r * 4.4);
+            ctx.globalAlpha = 1;
+          }
+        }
+
+        // Faint radius guides; the photon sphere is drawn separately in scarlet below.
+        [2.0, 3.0, 5.0, 8.0].forEach((r) => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * rsPx, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(177,164,174,0.12)";
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        });
+
+        // Mauve gravitational halo with a restrained orange inner warmth.
+        const glowGrad = ctx.createRadialGradient(cx, cy, rsPx * 0.82, cx, cy, rsPx * 3.8);
+        glowGrad.addColorStop(0.0, "rgba(173,130,158,0.34)");
+        glowGrad.addColorStop(0.34, "rgba(173,130,158,0.18)");
+        glowGrad.addColorStop(0.62, "rgba(213,138,76,0.09)");
+        glowGrad.addColorStop(1.0, "rgba(8,9,11,0)");
+        ctx.beginPath();
+        ctx.arc(cx, cy, rsPx * 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = glowGrad;
+        ctx.fill();
+
+        // A small set of irregular, winding accretion wisps rather than a polished ring.
+        for (let arm = 0; arm < 5; arm++) {
+          ctx.beginPath();
+          const phase = arm * (Math.PI * 2 / 5) + 0.28;
+          for (let j = 0; j <= 150; j++) {
+            const t = j / 150;
+            const angle = phase + t * 5.2;
+            const radius = rsPx * (1.72 + t * 2.05 + 0.10 * Math.sin(t * 21 + arm * 1.7));
+            const x = cx + Math.cos(angle) * radius;
+            const y = cy + Math.sin(angle) * radius * 0.43;
+            if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = arm % 2 === 0 ? "rgba(213,138,76,0.22)" : "rgba(173,130,158,0.23)";
+          ctx.lineWidth = arm % 2 === 0 ? 1.35 : 1.0;
+          ctx.stroke();
+        }
+
+        // Photon sphere at 1.5 r_s: broken scarlet arcs with small orbit flecks.
+        const photonR = 1.5 * rsPx;
+        for (let arc = 0; arc < 9; arc++) {
+          const a0 = arc * (Math.PI * 2 / 9) + 0.06 * Math.sin(arc * 2.1);
+          const span = 0.36 + 0.19 * (0.5 + 0.5 * Math.sin(arc * 1.83));
+          ctx.beginPath();
+          ctx.arc(cx, cy, photonR + Math.sin(arc * 2.7) * rsPx * 0.018, a0, a0 + span);
+          ctx.strokeStyle = `rgba(216,58,74,${(0.55 + 0.18 * Math.sin(arc * 1.4)).toFixed(2)})`;
+          ctx.lineWidth = arc % 3 === 0 ? 2.0 : 1.2;
+          ctx.stroke();
+          const dotA = a0 + span * 0.72;
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(dotA) * photonR, cy + Math.sin(dotA) * photonR, arc % 3 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(232,91,101,0.82)";
+          ctx.fill();
+        }
+
+        // Event horizon core, edged in muted mauve.
+        ctx.beginPath();
+        ctx.arc(cx, cy, rsPx, 0, Math.PI * 2);
+        ctx.fillStyle = "#000000";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(173,130,158,0.9)";
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+
+        // Probe position
+        const probePxR = probeRadius * rsPx;
+        const px = cx + Math.cos(orbitAngle) * probePxR;
+        const py = cy + Math.sin(orbitAngle) * probePxR;
+
+        // Radius guide line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(px, py);
+        ctx.strokeStyle = "rgba(213,138,76,0.42)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Thruster flame when hovering close to the horizon
+        if (mode === "hover" && probeRadius < 4.5) {
+          const thrustStrength = Math.min(1.0, (4.5 - probeRadius) / 3.4);
+          const radialOutX = Math.cos(orbitAngle);
+          const radialOutY = Math.sin(orbitAngle);
+          const flameLen = (8 + thrustStrength * 14) * (0.85 + 0.15 * Math.sin(now * 0.03));
+
+          ctx.save();
+          ctx.translate(px + radialOutX * 5, py + radialOutY * 5);
+          ctx.rotate(orbitAngle);
+          ctx.beginPath();
+          for (let j = 0; j <= 46; j++) {
+            const t = j / 46;
+            const angle = t * Math.PI * 3.2;
+            const radius = 1.2 + t * (3.0 + thrustStrength * 3.2);
+            const x = -t * flameLen - Math.cos(angle) * radius;
+            const y = Math.sin(angle) * radius * 0.7;
+            if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = `rgba(213,138,76,${(0.48 + 0.38 * thrustStrength).toFixed(2)})`;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Probe marker
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.fillStyle = "#4cbb65";
+        ctx.fill();
+        ctx.strokeStyle = "#d9f4df";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        requestAnimationFrame(drawScene);
+      }
+
+      updateModeButtons();
+      updateStaticReadouts(computeTimeDilationRate(probeRadius));
+      requestAnimationFrame(drawScene);
+    })();
+  </script>
+</body>
+</html>
