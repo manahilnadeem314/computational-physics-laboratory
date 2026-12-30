@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quark Star Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100;200;300;400&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #02040a;
+    color: #e4eeff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .header {
+    position: fixed;
+    top: 28px;
+    left: 34px;
+    pointer-events: none;
+  }
+  .title {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 100;
+    font-size: 32px;
+    letter-spacing: 0.24em;
+    color: #e8f1ff;
+  }
+  .panel {
+    position: fixed;
+    top: 28px;
+    right: 34px;
+    width: 270px;
+    background: rgba(6, 10, 20, 0.90);
+    border: 1px solid #3b7cff;
+    padding: 18px 20px;
+  }
+  .control-row { margin-bottom: 16px; }
+  .control-row:last-child { margin-bottom: 0; }
+  .label-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #c2d4f5;
+    margin-bottom: 7px;
+  }
+  .label-left { display: flex; align-items: center; gap: 8px; }
+  .tri {
+    width: 0; height: 0;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 7px solid #ffffff;
+    display: inline-block;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 2px;
+    background: #1f2e4d;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 10px;
+    height: 10px;
+    background: #ffffff;
+    cursor: pointer;
+  }
+  .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+  button {
+    flex: 1;
+    background: transparent;
+    border: 1px solid #2b4270;
+    color: #e4eeff;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 7px 0;
+    cursor: pointer;
+  }
+  button:hover { border-color: #3b7cff; color: #ffffff; }
+</style>
+</head>
+<body>
+<canvas id="sim"></canvas>
+<div class="header">
+  <div class="title">QUARK STAR</div>
+</div>
+<div class="panel">
+  <div class="control-row">
+    <div class="label-line">
+      <span class="label-left"><span class="tri"></span>Spin Speed</span>
+      <span id="val-rot">0.45</span>
+    </div>
+    <input id="ctrl-rot" type="range" min="0" max="2.0" step="0.02" value="0.45" />
+  </div>
+  <div class="control-row">
+    <div class="label-line">
+      <span class="label-left"><span class="tri"></span>Plasma Pulse</span>
+      <span id="val-pulse">1.15</span>
+    </div>
+    <input id="ctrl-pulse" type="range" min="0.2" max="2.0" step="0.05" value="1.15" />
+  </div>
+  <div class="control-row">
+    <div class="label-line">
+      <span class="label-left"><span class="tri"></span>Corona Glow</span>
+      <span id="val-corona">1.10</span>
+    </div>
+    <input id="ctrl-corona" type="range" min="0.3" max="1.8" step="0.05" value="1.10" />
+  </div>
+  <div class="control-row">
+    <div class="label-line">
+      <span class="label-left"><span class="tri"></span>Axial Tilt</span>
+      <span id="val-tilt">12°</span>
+    </div>
+    <input id="ctrl-tilt" type="range" min="-0.75" max="0.75" step="0.01" value="0.21" />
+  </div>
+  <div class="btn-row">
+    <button id="btn-pause">Pause</button>
+    <button id="btn-reset">Reset</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('sim');
+const ctx = canvas.getContext('2d');
+
+const buf = document.createElement('canvas');
+const RES = 380;
+buf.width = RES;
+buf.height = RES;
+const bctx = buf.getContext('2d');
+const imgData = bctx.createImageData(RES, RES);
+const data = imgData.data;
+
+let stars = [];
+let wisps = [];
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  stars = Array.from({ length: 220 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: Math.random() * 1.3 + 0.3,
+    a: Math.random() * 0.7 + 0.2
+  }));
+  wisps = Array.from({ length: 38 }, () => ({
+    a: Math.random() * Math.PI * 2,
+    dist: 0.78 + Math.random() * 0.55,
+    rad: 24 + Math.random() * 48,
+    spd: (Math.random() - 0.5) * 0.12
+  }));
+}
+window.addEventListener('resize', resize);
+resize();
+
+function hash2d(ix, iy) {
+  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+function noise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2d(ix, iy);
+  const b = hash2d(ix + 1, iy);
+  const c = hash2d(ix, iy + 1);
+  const d = hash2d(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function fbm(x, y, octaves) {
+  let v = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    v += amp * noise(x * freq, y * freq);
+    freq *= 2.08;
+    amp *= 0.5;
+  }
+  return v;
+}
+
+let rotLon = 0;
+let timeSec = 0;
+let rotSpeed = 0.45;
+let pulseIntensity = 1.15;
+let coronaIntensity = 1.10;
+let tilt = 0.21;
+let paused = false;
+
+const elRot = document.getElementById('ctrl-rot');
+const elPulse = document.getElementById('ctrl-pulse');
+const elCorona = document.getElementById('ctrl-corona');
+const elTilt = document.getElementById('ctrl-tilt');
+const btnPause = document.getElementById('btn-pause');
+const btnReset = document.getElementById('btn-reset');
+
+elRot.oninput = () => { rotSpeed = +elRot.value; document.getElementById('val-rot').textContent = rotSpeed.toFixed(2); };
+elPulse.oninput = () => { pulseIntensity = +elPulse.value; document.getElementById('val-pulse').textContent = pulseIntensity.toFixed(2); };
+elCorona.oninput = () => { coronaIntensity = +elCorona.value; document.getElementById('val-corona').textContent = coronaIntensity.toFixed(2); };
+elTilt.oninput = () => { tilt = +elTilt.value; document.getElementById('val-tilt').textContent = Math.round(tilt * 180 / Math.PI) + '°'; };
+btnPause.onclick = () => { paused = !paused; btnPause.textContent = paused ? 'Resume' : 'Pause'; };
+btnReset.onclick = () => {
+  rotSpeed = 0.45; elRot.value = 0.45; document.getElementById('val-rot').textContent = '0.45';
+  pulseIntensity = 1.15; elPulse.value = 1.15; document.getElementById('val-pulse').textContent = '1.15';
+  coronaIntensity = 1.10; elCorona.value = 1.10; document.getElementById('val-corona').textContent = '1.10';
+  tilt = 0.21; elTilt.value = 0.21; document.getElementById('val-tilt').textContent = '12°';
+};
+
+let last = performance.now();
+function render(now) {
+  const dt = (now - last) / 1000;
+  last = now;
+  if (!paused) {
+    rotLon += rotSpeed * dt;
+    timeSec += dt;
+  }
+
+  const ct = Math.cos(tilt), st = Math.sin(tilt);
+  const inv = 2 / RES;
+  const sphereR = 0.76; // Leave margin inside buffer for fuzzy corona spikes
+
+  for (let py = 0; py < RES; py++) {
+    const gy = (py * inv - 1) / sphereR;
+    for (let px = 0; px < RES; px++) {
+      const gx = (px * inv - 1) / sphereR;
+      const r2 = gx * gx + gy * gy;
+      const idx = (py * RES + px) * 4;
+      const dist = Math.sqrt(r2);
+
+      if (dist > 1.32) {
+        data[idx + 3] = 0;
+        continue;
+      }
+
+      if (dist > 1.0) {
+        // Fuzzy radiating corona tendrils outside limb
+        const ang = Math.atan2(gy, gx);
+        const rayNoise = fbm(Math.cos(ang) * 7.5 + timeSec * 0.4, Math.sin(ang) * 7.5 - timeSec * 0.3, 3);
+        const falloff = Math.max(0, 1 - (dist - 1.0) / (0.24 + rayNoise * 0.14));
+        const alpha = Math.pow(falloff, 2.1) * (0.45 + 0.55 * rayNoise) * coronaIntensity;
+        data[idx]     = Math.min(255, (55 + 65 * rayNoise) * alpha);
+        data[idx + 1] = Math.min(255, (115 + 95 * rayNoise) * alpha);
+        data[idx + 2] = 255;
+        data[idx + 3] = Math.min(255, alpha * 235);
+        continue;
+      }
+
+      const gz = Math.sqrt(Math.max(0, 1 - r2));
+      const x = gx;
+      const y = gy * ct - gz * st;
+      const z = gy * st + gz * ct;
+
+      const lat = Math.asin(Math.max(-1, Math.min(1, y)));
+      const lon = Math.atan2(x, z) + rotLon;
+
+      const u = lon * 3.0;
+      const v = lat * 3.0;
+
+      // Fine quark-gluon surface granulation + glowing plasma filaments
+      const gran1 = fbm(u * 6.5, v * 6.5, 3);
+      const gran2 = fbm(u * 14.0 + timeSec * 0.35, v * 14.0 - timeSec * 0.25, 2);
+      const veinField = fbm(u * 2.4 + gran1 * 1.3, v * 2.4 - gran1 * 1.1, 4);
+      const ridge = 1.0 - Math.abs(veinField - 0.5) * 2.0;
+      const filament = Math.pow(Math.max(0, ridge), 5.5) * pulseIntensity;
+
+      const grainSpark = Math.pow(gran1 * 0.6 + gran2 * 0.4, 2.2) * 0.65;
+      const limbGlow = Math.pow(1.0 - gz, 1.8) * 0.45 * coronaIntensity;
+
+      const intensity = 0.42 + grainSpark + filament * 1.15 + limbGlow;
+      const r = Math.min(1, 0.14 * intensity + filament * 0.52 + limbGlow * 0.25);
+      const g = Math.min(1, 0.34 * intensity + filament * 0.68 + limbGlow * 0.45);
+      const b = Math.min(1, 0.88 * intensity + filament * 0.45 + 0.12);
+
+      data[idx]     = r * 255;
+      data[idx + 1] = g * 255;
+      data[idx + 2] = b * 255;
+      data[idx + 3] = 255;
+    }
+  }
+
+  bctx.putImageData(imgData, 0, 0);
+
+  ctx.fillStyle = '#02040a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (const s of stars) {
+    ctx.fillStyle = `rgba(220, 232, 255, ${s.a})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const size = Math.min(canvas.width, canvas.height) * 0.88;
+  const cx = canvas.width * 0.47;
+  const cy = canvas.height * 0.5;
+
+  // Ambient cosmic dust wisps around the quark star
+  for (const w of wisps) {
+    if (!paused) w.a += w.spd * dt;
+    const wx = cx + Math.cos(w.a) * size * 0.46 * w.dist;
+    const wy = cy + Math.sin(w.a) * size * 0.46 * w.dist;
+    const wg = ctx.createRadialGradient(wx, wy, 2, wx, wy, w.rad);
+    wg.addColorStop(0, `rgba(65, 115, 235, ${0.09 * coronaIntensity})`);
+    wg.addColorStop(1, 'rgba(2, 4, 10, 0)');
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.arc(wx, wy, w.rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.drawImage(buf, cx - size * 0.5, cy - size * 0.5, size, size);
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
