@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mercury 3D Simulation - Cratered Surface and Terminator View</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100;200;300;400&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      border-radius: 0px !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050608;
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      color: #e6e8ec;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Sharp range sliders in Montserrat Thin */
+    input[type="range"].mercury-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 0px;
+      background: rgba(255, 255, 255, 0.16);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].mercury-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 0px;
+      background: #e2e6ed;
+      border: 1px solid #12151b;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    input[type="range"].mercury-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+      background: #ffffff;
+    }
+
+    input[type="range"].mercury-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 0px;
+      background: #e2e6ed;
+      border: 1px solid #12151b;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+      cursor: pointer;
+    }
+
+    /* Sharp flat panels */
+    .hud-panel {
+      background: rgba(12, 14, 19, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 0px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+
+    .hud-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .hud-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .hud-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 0px;
+    }
+
+    /* Loading screen */
+    #loading-overlay {
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    #loading-overlay.hidden-fade {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-viewport 3D Canvas -->
+  <div id="canvas-wrap">
+    <canvas id="mercury-canvas"></canvas>
+  </div>
+
+  <!-- Surface Loading Overlay -->
+  <div id="loading-overlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#06070a]/95 px-6 text-center">
+    <div class="w-full max-w-sm border border-white/15 bg-[#10131a]/90 p-6 shadow-2xl">
+      <div class="mb-2 text-xs uppercase tracking-widest text-slate-400">Mercury Surface</div>
+      <h2 class="mb-4 text-lg font-thin text-white">Building Cratered Globe</h2>
+      <div class="mb-2 h-1.5 w-full overflow-hidden bg-white/10">
+        <div id="gen-progress-bar" class="h-full w-0 bg-slate-200 transition-all duration-150"></div>
+      </div>
+      <p id="gen-status-text" class="text-xs text-slate-400">Creating craters, bright streaks, and surface height...</p>
+    </div>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-start justify-between gap-3 p-3 sm:p-4">
+    <div class="pointer-events-auto px-1 py-1">
+      <h1 class="text-2xl sm:text-3xl font-thin tracking-widest text-white">MERCURY</h1>
+    </div>
+
+    <!-- Top Right Buttons -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      <button
+        id="btn-pan-mode"
+        type="button"
+        title="Switch between turning and panning the view"
+        class="hud-panel flex items-center gap-1.5 px-3 py-2.5 text-xs font-thin text-slate-200 hover:bg-white/10 transition cursor-pointer"
+      >
+        <svg class="h-4 w-4 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+          <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" />
+        </svg>
+        <span>Pan View</span>
+      </button>
+
+      <button
+        id="btn-toggle-hud"
+        type="button"
+        class="hud-panel flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-thin text-white hover:bg-white/10 transition cursor-pointer"
+      >
+        <svg id="hud-eye-icon" class="h-4 w-4 text-slate-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+          <path d="M12 3v18M3 12h18" />
+        </svg>
+        <span id="hud-toggle-label">Hide Panel</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Panel Container -->
+  <div id="hud-container" class="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4 pt-20 sm:pt-20 pb-4">
+    <div class="flex flex-1 items-start justify-between gap-3 overflow-hidden">
+      <!-- Left Panel: Light, Motion and View Controls -->
+      <aside class="pointer-events-auto hud-panel hud-scroll w-full max-w-[320px] max-h-full overflow-y-auto p-4 space-y-4">
+        <!-- Light Style Switcher -->
+        <div>
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400">Light Look</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 bg-black/40 p-1 border border-white/10">
+            <button
+              id="mode-reference"
+              type="button"
+              class="bg-slate-200 px-2.5 py-1.5 text-xs font-thin text-slate-950 transition cursor-pointer"
+            >
+              Photo Match
+            </button>
+            <button
+              id="mode-high-contrast"
+              type="button"
+              class="px-2.5 py-1.5 text-xs font-thin text-slate-300 hover:text-white transition cursor-pointer"
+            >
+              Strong Shadows
+            </button>
+          </div>
+        </div>
+
+        <!-- Sun Angle Slider -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="sun-angle-slider" class="text-slate-200">Sun Angle</label>
+            <span id="sun-angle-value" class="text-[11px] text-slate-300">90°</span>
+          </div>
+          <input id="sun-angle-slider" type="range" min="-180" max="180" step="1" value="90" class="mercury-slider" />
+          <div class="flex justify-between text-[10px] text-slate-500">
+            <span>-180°</span>
+            <span>Day and Night Edge</span>
+            <span>+180°</span>
+          </div>
+        </div>
+
+        <!-- Crater Height Slider -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="bump-intensity-slider" class="text-slate-200">Crater Depth</label>
+            <span id="bump-intensity-value" class="text-[11px] text-slate-300">1.35x</span>
+          </div>
+          <input id="bump-intensity-slider" type="range" min="0" max="3.0" step="0.05" value="1.35" class="mercury-slider" />
+        </div>
+
+        <!-- Spin Speed Slider -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="rotation-speed-slider" class="text-slate-200">Spin Speed</label>
+            <span id="rotation-speed-value" class="text-[11px] text-slate-300">0.25x</span>
+          </div>
+          <input id="rotation-speed-slider" type="range" min="0" max="3" step="0.05" value="0.25" class="mercury-slider" />
+        </div>
+
+        <!-- Spin and Tilt Toggles -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button
+            id="btn-toggle-spin"
+            type="button"
+            class="flex items-center justify-center border border-white/15 bg-white/10 px-3 py-2 text-xs font-thin text-white hover:bg-white/15 transition cursor-pointer"
+          >
+            <span id="spin-btn-text">Spinning</span>
+          </button>
+
+          <button
+            id="btn-toggle-tilt"
+            type="button"
+            class="flex items-center justify-center gap-1.5 border border-white/15 bg-white/5 px-3 py-2 text-xs font-thin text-slate-200 hover:bg-white/10 transition cursor-pointer"
+          >
+            <span id="tilt-btn-text">Tilt: 0.03°</span>
+          </button>
+        </div>
+
+        <!-- View Angles -->
+        <div class="border-t border-white/10 pt-3">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400">Quick Views</span>
+            <button id="btn-reset-view" type="button" class="text-[11px] text-slate-400 hover:text-white transition cursor-pointer">
+              Reset
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button data-preset="full" type="button" class="camera-preset-btn border border-white/15 bg-white/5 px-2.5 py-2 text-left text-xs font-thin text-slate-200 hover:bg-white/15 transition cursor-pointer">
+              Whole Planet
+            </button>
+            <button data-preset="terminator" type="button" class="camera-preset-btn border border-white/15 bg-white/5 px-2.5 py-2 text-left text-xs font-thin text-slate-200 hover:bg-white/15 transition cursor-pointer">
+              Shadow Line
+            </button>
+            <button data-preset="dayside" type="button" class="camera-preset-btn border border-white/15 bg-white/5 px-2.5 py-2 text-left text-xs font-thin text-slate-200 hover:bg-white/15 transition cursor-pointer">
+              Sunny Side
+            </button>
+            <button data-preset="north" type="button" class="camera-preset-btn border border-white/15 bg-white/5 px-2.5 py-2 text-left text-xs font-thin text-slate-200 hover:bg-white/15 transition cursor-pointer">
+              North Craters
+            </button>
+            <button data-preset="south" type="button" class="camera-preset-btn col-span-2 border border-white/15 bg-white/5 px-2.5 py-2 text-left text-xs font-thin text-slate-200 hover:bg-white/15 transition cursor-pointer">
+              South Craters
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Panel: Simple Mercury Facts and Surface Preview -->
+      <aside class="pointer-events-auto hud-panel hud-scroll hidden md:block w-full max-w-[300px] max-h-full overflow-y-auto p-4 space-y-4">
+        <div>
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400">About Mercury</h2>
+            <span class="text-[11px] text-slate-400">Closest to Sun</span>
+          </div>
+          <div class="mt-2.5 grid grid-cols-2 gap-2">
+            <div class="border border-white/10 bg-black/35 p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Size</div>
+              <div class="mt-0.5 text-xs font-thin text-white">2,439.7 km radius</div>
+              <div class="text-[10px] text-slate-500">Smallest planet</div>
+            </div>
+            <div class="border border-white/10 bg-black/35 p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Year Length</div>
+              <div class="mt-0.5 text-xs font-thin text-white">88 Earth days</div>
+              <div class="text-[10px] text-slate-500">Fast trip around Sun</div>
+            </div>
+            <div class="border border-white/10 bg-black/35 p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Day Spin</div>
+              <div class="mt-0.5 text-xs font-thin text-white">58.6 Earth days</div>
+              <div class="text-[10px] text-slate-500">Slow turn on axis</div>
+            </div>
+            <div class="border border-white/10 bg-black/35 p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Gravity</div>
+              <div class="mt-0.5 text-xs font-thin text-white">3.7 m/s²</div>
+              <div class="text-[10px] text-slate-500">About 38% of Earth</div>
+            </div>
+          </div>
+          <div class="mt-2 border border-white/10 bg-black/35 p-2.5">
+            <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400">
+              <span>Temperatures</span>
+              <span class="text-slate-300">Almost no air</span>
+            </div>
+            <div class="mt-1 flex items-center justify-between text-xs font-thin">
+              <span class="text-sky-300">-180 °C <span class="text-[10px] text-slate-400">night</span></span>
+              <span class="text-amber-200">+430 °C <span class="text-[10px] text-slate-400">day</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Surface Preview -->
+        <div class="border-t border-white/10 pt-3">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400">Surface Notes</span>
+            <span class="text-[10px] text-slate-400">Grey Rock</span>
+          </div>
+          <div class="flex items-start gap-3 border border-white/10 bg-black/45 p-2.5">
+            <canvas id="ref-preview-canvas" width="84" height="84" class="h-20 w-20 shrink-0 border border-white/15 bg-black"></canvas>
+            <div class="space-y-1 text-[11px] leading-relaxed text-slate-300">
+              <p class="text-white">Craters and Bright Rays</p>
+              <p class="text-slate-400">
+                Grey rock covered in old craters, long bright streaks from impacts, darker patches, and low cliffs.
+              </p>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Status Message -->
+  <div id="status-toast" class="pointer-events-none fixed bottom-4 left-1/2 z-30 -translate-x-1/2 border border-white/15 bg-[#12161f]/90 px-4 py-1.5 text-xs font-thin text-slate-200 opacity-0 shadow-lg transition-opacity duration-300">
+    Ready
+  </div>
+
+  <script>
+    /**
+     * MERCURY 3D PLANET VIEW
+     * Shows a 3D grey cratered Mercury based on the reference image,
+     * with simple controls for light angle, crater depth, spin speed, and view angles.
+     */
+
+    (function () {
+      "use strict";
+
+      // -----------------------------------------------------------------------
+      // STATE
+      // -----------------------------------------------------------------------
+      const state = {
+        lightingMode: "reference", // 'reference' | 'high-contrast'
+        sunAngleDeg: 90,
+        bumpIntensity: 1.35,
+        rotationSpeed: 0.25,
+        spinEnabled: true,
+        tiltEnabled: true,
+        panMode: false,
+        hudVisible: true,
+        activePreset: "full"
+      };
+
+      // DOM Elements
+      const canvas = document.getElementById("mercury-canvas");
+      const refPreviewCanvas = document.getElementById("ref-preview-canvas");
+      const loadingOverlay = document.getElementById("loading-overlay");
+      const genProgressBar = document.getElementById("gen-progress-bar");
+      const genStatusText = document.getElementById("gen-status-text");
+      const statusToast = document.getElementById("status-toast");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        if (!statusToast) return;
+        statusToast.textContent = msg;
+        statusToast.classList.remove("opacity-0");
+        statusToast.classList.add("opacity-100");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          statusToast.classList.remove("opacity-100");
+          statusToast.classList.add("opacity-0");
+        }, 1800);
+      }
+
+      // -----------------------------------------------------------------------
+      // NOISE AND SURFACE TEXTURE BUILDER
+      // -----------------------------------------------------------------------
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function hash3(ix, iy, iz, seed) {
+        let n = ix * 374761393 + iy * 668265263 + iz * 2147483647 + seed * 1597334677;
+        n = (n ^ (n >>> 13)) * 1274126177;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+      }
+
+      function smoothstep(t) {
+        return t * t * (3 - 2 * t);
+      }
+
+      // 3D value noise with seamless wrap/3D sphere continuity (no equirectangular seam!)
+      function noise3D(x, y, z, seed) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const iz = Math.floor(z);
+
+        const fx = smoothstep(x - ix);
+        const fy = smoothstep(y - iy);
+        const fz = smoothstep(z - iz);
+
+        const c000 = hash3(ix, iy, iz, seed);
+        const c100 = hash3(ix + 1, iy, iz, seed);
+        const c010 = hash3(ix, iy + 1, iz, seed);
+        const c110 = hash3(ix + 1, iy + 1, iz, seed);
+        const c001 = hash3(ix, iy, iz + 1, seed);
+        const c101 = hash3(ix + 1, iy, iz + 1, seed);
+        const c011 = hash3(ix, iy + 1, iz + 1, seed);
+        const c111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+
+        const x00 = c000 + (c100 - c000) * fx;
+        const x10 = c010 + (c110 - c010) * fx;
+        const x01 = c001 + (c101 - c001) * fx;
+        const x11 = c011 + (c111 - c011) * fx;
+
+        const y0 = x00 + (x10 - x00) * fy;
+        const y1 = x01 + (x11 - x01) * fy;
+
+        return y0 + (y1 - y0) * fz;
+      }
+
+      function fbm3D(x, y, z, octaves, seed, lacunarity = 2.05, gain = 0.5) {
+        let sum = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        let norm = 0;
+        for (let i = 0; i < octaves; i++) {
+          sum += amp * noise3D(x * freq, y * freq, z * freq, seed + i * 31);
+          norm += amp;
+          freq *= lacunarity;
+          amp *= gain;
+        }
+        return sum / norm;
+      }
+
+      // Ridged multifractal noise for lobate scarps and wrinkle ridges
+      function ridged3D(x, y, z, octaves, seed) {
+        let sum = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        let norm = 0;
+        for (let i = 0; i < octaves; i++) {
+          const n = noise3D(x * freq, y * freq, z * freq, seed + i * 57);
+          const ridge = 1.0 - Math.abs(n * 2.0 - 1.0);
+          sum += amp * ridge * ridge;
+          norm += amp;
+          freq *= 2.12;
+          amp *= 0.5;
+        }
+        return sum / norm;
+      }
+
+      // -----------------------------------------------------------------------
+      // PROCEDURAL MERCURY SURFACE GENERATOR (EQUIRECTANGULAR ALBEDO + BUMP)
+      // -----------------------------------------------------------------------
+      function generateMercuryTextures(onProgress) {
+        // High-resolution equirectangular canvas sized cleanly for responsive performance
+        const width = 1024;
+        const height = 512;
+
+        const albedoCanvas = document.createElement("canvas");
+        albedoCanvas.width = width;
+        albedoCanvas.height = height;
+        const albedoCtx = albedoCanvas.getContext("2d");
+        const albedoImg = albedoCtx.createImageData(width, height);
+        const albedoData = albedoImg.data;
+
+        const bumpCanvas = document.createElement("canvas");
+        bumpCanvas.width = width;
+        bumpCanvas.height = height;
+        const bumpCtx = bumpCanvas.getContext("2d");
+        const bumpImg = bumpCtx.createImageData(width, height);
+        const bumpData = bumpImg.data;
+
+        const rng = mulberry32(20260409);
+
+        // Generate multi-scale 3D unit-sphere impact craters
+        // Each crater has a unit vector direction, angular radius, depth, rim height, and optional bright rays
+        const craters = [];
+
+        // 1. Large multi-ring / ancient basins (e.g., Caloris-like / Rembrandt-like basins)
+        for (let i = 0; i < 14; i++) {
+          const u = rng() * 2 - 1;
+          const theta = rng() * Math.PI * 2;
+          const s = Math.sqrt(Math.max(0, 1 - u * u));
+          craters.push({
+            dx: s * Math.cos(theta),
+            dy: u,
+            dz: s * Math.sin(theta),
+            radius: 0.16 + rng() * 0.22,
+            depth: 0.22 + rng() * 0.14,
+            rimHeight: 0.14 + rng() * 0.1,
+            rayCount: rng() > 0.65 ? Math.floor(6 + rng() * 8) : 0,
+            rayStrength: 0.12 + rng() * 0.14,
+            raySeed: rng() * Math.PI * 2,
+            isSmoothFloor: rng() > 0.45
+          });
+        }
+
+        // 2. Medium craters (prominent circular rims & ejecta halos)
+        for (let i = 0; i < 120; i++) {
+          const u = rng() * 2 - 1;
+          const theta = rng() * Math.PI * 2;
+          const s = Math.sqrt(Math.max(0, 1 - u * u));
+          const hasRays = rng() > 0.84;
+          craters.push({
+            dx: s * Math.cos(theta),
+            dy: u,
+            dz: s * Math.sin(theta),
+            radius: 0.032 + Math.pow(rng(), 2.1) * 0.11,
+            depth: 0.28 + rng() * 0.22,
+            rimHeight: 0.18 + rng() * 0.16,
+            rayCount: hasRays ? Math.floor(5 + rng() * 10) : 0,
+            rayStrength: hasRays ? 0.22 + rng() * 0.28 : 0,
+            raySeed: rng() * Math.PI * 2,
+            isSmoothFloor: false
+          });
+        }
+
+        // 3. Dense small & fresh bright-ray craters matching Mercury's heavily cratered look
+        for (let i = 0; i < 520; i++) {
+          const u = rng() * 2 - 1;
+          const theta = rng() * Math.PI * 2;
+          const s = Math.sqrt(Math.max(0, 1 - u * u));
+          const isFreshBright = rng() > 0.88;
+          craters.push({
+            dx: s * Math.cos(theta),
+            dy: u,
+            dz: s * Math.sin(theta),
+            radius: 0.008 + Math.pow(rng(), 2.6) * 0.032,
+            depth: 0.25 + rng() * 0.25,
+            rimHeight: 0.2 + rng() * 0.18,
+            rayCount: isFreshBright ? Math.floor(6 + rng() * 8) : 0,
+            rayStrength: isFreshBright ? 0.35 + rng() * 0.35 : 0,
+            raySeed: rng() * Math.PI * 2,
+            isFreshBright
+          });
+        }
+
+        // Precompute tangent basis vectors for ray craters to avoid pole singularities
+        for (let c = 0; c < craters.length; c++) {
+          const cr = craters[c];
+          if (cr.rayCount > 0) {
+            const refVec = Math.abs(cr.dy) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+            // t1 = normalize(cross(refVec, d))
+            let tx = refVec[1] * cr.dz - refVec[2] * cr.dy;
+            let ty = refVec[2] * cr.dx - refVec[0] * cr.dz;
+            let tz = refVec[0] * cr.dy - refVec[1] * cr.dx;
+            const tLen = Math.hypot(tx, ty, tz) || 1;
+            tx /= tLen;
+            ty /= tLen;
+            tz /= tLen;
+            // t2 = cross(d, t1)
+            const bx = cr.dy * tz - cr.dz * ty;
+            const by = cr.dz * tx - cr.dx * tz;
+            const bz = cr.dx * ty - cr.dy * tx;
+            cr.tx = tx;
+            cr.ty = ty;
+            cr.tz = tz;
+            cr.bx = bx;
+            cr.by = by;
+            cr.bz = bz;
+          }
+        }
+
+        // Render row by row so progress UI updates smoothly
+        let y = 0;
+        return new Promise((resolve) => {
+          function processBatch() {
+            const batchEnd = Math.min(height, y + 32);
+            for (; y < batchEnd; y++) {
+              const v = (y + 0.5) / height;
+              const phi = v * Math.PI; // 0 (north pole) to PI (south pole)
+              const sinPhi = Math.sin(phi);
+              const cosPhi = Math.cos(phi);
+
+              for (let x = 0; x < width; x++) {
+                const u = (x + 0.5) / width;
+                const theta = u * Math.PI * 2; // 0 to 2*PI around Y
+
+                // Unit sphere 3D point (matches Three.js SphereGeometry UV mapping closely)
+                const px = -sinPhi * Math.cos(theta);
+                const py = cosPhi;
+                const pz = sinPhi * Math.sin(theta);
+
+                // Base geological provinces: smooth plains vs low-albedo terrain vs highlands
+                const provinceNoise = fbm3D(px * 2.1 + 4.2, py * 2.1 - 1.7, pz * 2.1 + 8.3, 4, 101);
+                const smoothPlainMask = smoothstep(Math.max(0, Math.min(1, (provinceNoise - 0.46) / 0.26)));
+
+                // Subtle dark "low-reflectance material" (LRM) patches typical of Mercury
+                const lrmNoise = fbm3D(px * 4.5 - 3.1, py * 4.5 + 2.4, pz * 4.5 - 5.6, 4, 202);
+                const darkPatch = Math.max(0, 0.56 - lrmNoise) * 1.4;
+
+                // Lobate scarps & tectonic ridges (compressional thrust faults)
+                const warp = fbm3D(px * 3.2, py * 3.2, pz * 3.2, 3, 303) * 0.35;
+                const scarpRidge = ridged3D(px * 3.8 + warp, py * 3.8 - warp, pz * 3.8 + warp, 4, 404);
+                const scarpRelief = Math.pow(Math.max(0, scarpRidge - 0.58) / 0.42, 1.8) * 0.24 * (1.0 - smoothPlainMask * 0.65);
+
+                // Fine micro-regolith grain
+                const microGrain = fbm3D(px * 28.0, py * 28.0, pz * 28.0, 3, 505);
+
+                // Accumulate height & ejecta ray brightness across craters
+                let heightVal = 0.52
+                  + (provinceNoise - 0.5) * 0.14
+                  + scarpRelief
+                  + (microGrain - 0.5) * (0.09 - smoothPlainMask * 0.045);
+
+                let albedoVal = 0.46
+                  + (provinceNoise - 0.5) * 0.12
+                  + smoothPlainMask * 0.05
+                  - darkPatch * 0.22
+                  + (microGrain - 0.5) * 0.08;
+
+                let rayBoost = 0;
+
+                for (let c = 0; c < craters.length; c++) {
+                  const cr = craters[c];
+                  // Dot product for angular distance on unit sphere
+                  const dot = Math.max(-1, Math.min(1, px * cr.dx + py * cr.dy + pz * cr.dz));
+                  const angDist = Math.acos(dot);
+
+                  // Bright radial ejecta rays extending beyond crater rim
+                  if (cr.rayCount > 0 && angDist > cr.radius * 0.7 && angDist < cr.radius * 6.5) {
+                    const rx = px - cr.dx * dot;
+                    const ry = py - cr.dy * dot;
+                    const rz = pz - cr.dz * dot;
+                    const uCoord = rx * cr.tx + ry * cr.ty + rz * cr.tz;
+                    const vCoord = rx * cr.bx + ry * cr.by + rz * cr.bz;
+                    const angle = Math.atan2(vCoord, uCoord);
+
+                    const rayWave = Math.cos(angle * cr.rayCount + cr.raySeed + Math.sin(angle * 3.0 + cr.raySeed) * 0.6);
+                    const rayMask = Math.pow(Math.max(0, rayWave), 5.0);
+                    const radialFade = Math.max(0, 1.0 - (angDist - cr.radius * 0.7) / (cr.radius * 5.8));
+                    const inFade = Math.min(1.0, (angDist - cr.radius * 0.7) / (cr.radius * 0.4));
+                    rayBoost += rayMask * radialFade * inFade * cr.rayStrength;
+                  }
+
+                  // Crater bowl & raised rim profile
+                  if (angDist < cr.radius * 1.45) {
+                    const rNorm = angDist / cr.radius;
+                    const damp = smoothPlainMask && !cr.isFreshBright ? 0.55 : 1.0;
+
+                    if (rNorm < 1.0) {
+                      // Parabolic/flat-floored interior bowl
+                      const bowl = 1.0 - rNorm * rNorm;
+                      const floorFactor = cr.isSmoothFloor ? Math.min(1.0, bowl * 1.5) : bowl;
+                      heightVal -= floorFactor * cr.depth * damp;
+                      // Slightly darker or neutral floor with subtle central peak on larger craters
+                      const centralPeak = cr.radius > 0.06 ? Math.exp(-rNorm * rNorm * 28.0) * cr.depth * 0.35 : 0;
+                      heightVal += centralPeak * damp;
+                      albedoVal -= floorFactor * 0.045 * damp;
+                    } else {
+                      // Raised crater rim peaking around rNorm = 1.05..1.12
+                      const rimT = (rNorm - 1.0) / 0.45;
+                      const rimProfile = Math.sin(rimT * Math.PI);
+                      heightVal += rimProfile * cr.rimHeight * damp;
+                      albedoVal += rimProfile * 0.065 * damp;
+                    }
+                  }
+                }
+
+                // Combine rays into bright ejecta streaks matching reference photo
+                albedoVal += Math.min(0.42, rayBoost);
+                heightVal += Math.min(0.08, rayBoost * 0.14);
+
+                // Clamp normalized values
+                albedoVal = Math.max(0.08, Math.min(0.96, albedoVal));
+                heightVal = Math.max(0.0, Math.min(1.0, heightVal));
+
+                // Cool neutral/slate-gray tone matching Mercury's grayscale reference image
+                // Slight cool blue-slate tint in shadows/midtones, crisp neutral gray on bright ejecta
+                const rByte = Math.round(albedoVal * 255 * 0.985);
+                const gByte = Math.round(albedoVal * 255 * 1.0);
+                const bByte = Math.round(albedoVal * 255 * 1.025);
+
+                const idx = (y * width + x) * 4;
+                albedoData[idx] = Math.min(255, rByte);
+                albedoData[idx + 1] = Math.min(255, gByte);
+                albedoData[idx + 2] = Math.min(255, bByte);
+                albedoData[idx + 3] = 255;
+
+                const hByte = Math.round(heightVal * 255);
+                bumpData[idx] = hByte;
+                bumpData[idx + 1] = hByte;
+                bumpData[idx + 2] = hByte;
+                bumpData[idx + 3] = 255;
+              }
+            }
+
+            if (onProgress) {
+              onProgress(y / height);
+            }
+
+            if (y < height) {
+              requestAnimationFrame(processBatch);
+            } else {
+              albedoCtx.putImageData(albedoImg, 0, 0);
+              bumpCtx.putImageData(bumpImg, 0, 0);
+
+              // Draw compact reference inset preview
+              if (refPreviewCanvas) {
+                const pCtx = refPreviewCanvas.getContext("2d");
+                pCtx.clearRect(0, 0, refPreviewCanvas.width, refPreviewCanvas.height);
+                pCtx.drawImage(albedoCanvas, 0, 0, refPreviewCanvas.width, refPreviewCanvas.height);
+                // Add subtle spherical shading vignette inside preview thumbnail
+                const grad = pCtx.createRadialGradient(
+                  refPreviewCanvas.width * 0.35,
+                  refPreviewCanvas.height * 0.35,
+                  refPreviewCanvas.width * 0.08,
+                  refPreviewCanvas.width * 0.5,
+                  refPreviewCanvas.height * 0.5,
+                  refPreviewCanvas.width * 0.55
+                );
+                grad.addColorStop(0, "rgba(255,255,255,0.08)");
+                grad.addColorStop(0.75, "rgba(0,0,0,0.22)");
+                grad.addColorStop(1, "rgba(0,0,0,0.85)");
+                pCtx.fillStyle = grad;
+                pCtx.fillRect(0, 0, refPreviewCanvas.width, refPreviewCanvas.height);
+              }
+
+              const albedoTex = new THREE.CanvasTexture(albedoCanvas);
+              albedoTex.wrapS = THREE.RepeatWrapping;
+              albedoTex.wrapT = THREE.ClampToEdgeWrapping;
+              albedoTex.anisotropy = 8;
+              albedoTex.needsUpdate = true;
+
+              const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+              bumpTex.wrapS = THREE.RepeatWrapping;
+              bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+              bumpTex.anisotropy = 8;
+              bumpTex.needsUpdate = true;
+
+              resolve({ albedoTex, bumpTex });
+            }
+          }
+
+          requestAnimationFrame(processBatch);
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE, LIGHTING, STARS AND CAMERA
+      // -----------------------------------------------------------------------
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        powerPreference: "high-performance"
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050608);
+
+      const camera = new THREE.PerspectiveCamera(
+        42,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        200
+      );
+
+      // Subtle starfield in background
+      function createStarfield() {
+        const starCount = 1600;
+        const positions = new Float32Array(starCount * 3);
+        const colors = new Float32Array(starCount * 3);
+        const rng = mulberry32(9090);
+
+        for (let i = 0; i < starCount; i++) {
+          const u = rng() * 2 - 1;
+          const theta = rng() * Math.PI * 2;
+          const r = 65 + rng() * 45;
+          const s = Math.sqrt(Math.max(0, 1 - u * u));
+
+          positions[i * 3] = r * s * Math.cos(theta);
+          positions[i * 3 + 1] = r * u;
+          positions[i * 3 + 2] = r * s * Math.sin(theta);
+
+          const brightness = 0.35 + Math.pow(rng(), 2.2) * 0.65;
+          const tint = 0.92 + rng() * 0.12;
+          colors[i * 3] = Math.min(1, brightness * 0.96);
+          colors[i * 3 + 1] = Math.min(1, brightness * 0.98);
+          colors[i * 3 + 2] = Math.min(1, brightness * tint);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+        const mat = new THREE.PointsMaterial({
+          size: 0.24,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.85,
+          sizeAttenuation: true
+        });
+
+        return new THREE.Points(geo, mat);
+      }
+
+      const starfield = createStarfield();
+      scene.add(starfield);
+
+      // Planet pivot group for axial tilt
+      const tiltGroup = new THREE.Group();
+      scene.add(tiltGroup);
+
+      // Mercury sphere geometry & material
+      const MERCURY_RADIUS = 2.2;
+      const sphereGeo = new THREE.SphereGeometry(MERCURY_RADIUS, 128, 96);
+
+      const mercuryMat = new THREE.MeshStandardMaterial({
+        color: 0xd8dce3,
+        roughness: 0.92,
+        metalness: 0.03,
+        bumpScale: 0.045 * state.bumpIntensity
+      });
+
+      const mercuryMesh = new THREE.Mesh(sphereGeo, mercuryMat);
+      tiltGroup.add(mercuryMesh);
+
+      // Lighting setup: Directional sunlight + subtle ambient/fill for nightside & relief
+      const sunLight = new THREE.DirectionalLight(0xffffff, 2.45);
+      scene.add(sunLight);
+
+      const ambientLight = new THREE.AmbientLight(0x8a92a0, 0.22);
+      scene.add(ambientLight);
+
+      const rimFillLight = new THREE.DirectionalLight(0x9aa6b8, 0.14);
+      scene.add(rimFillLight);
+
+      function updateSunPosition() {
+        const rad = THREE.MathUtils.degToRad(state.sunAngleDeg);
+        const dist = 18;
+        sunLight.position.set(
+          Math.sin(rad) * dist,
+          2.2,
+          Math.cos(rad) * dist
+        );
+        rimFillLight.position.set(
+          -Math.sin(rad) * dist,
+          -1.5,
+          -Math.cos(rad) * dist
+        );
+      }
+
+      function applyLightingMode() {
+        if (state.lightingMode === "reference") {
+          // Matches cool neutral grayscale reference image look
+          mercuryMat.color.setHex(0xd8dce3);
+          mercuryMat.roughness = 0.92;
+          mercuryMat.metalness = 0.03;
+          sunLight.color.setHex(0xf8fafc);
+          sunLight.intensity = 2.35;
+          ambientLight.color.setHex(0x8892a2);
+          ambientLight.intensity = 0.24;
+          rimFillLight.intensity = 0.12;
+          renderer.toneMappingExposure = 1.02;
+        } else {
+          // Strong Shadows: sharper directional grazing emphasis and deeper shadow troughs
+          mercuryMat.color.setHex(0xe5e7eb);
+          mercuryMat.roughness = 0.85;
+          mercuryMat.metalness = 0.06;
+          sunLight.color.setHex(0xffffff);
+          sunLight.intensity = 3.15;
+          ambientLight.color.setHex(0x4b5563);
+          ambientLight.intensity = 0.11;
+          rimFillLight.intensity = 0.05;
+          renderer.toneMappingExposure = 1.12;
+        }
+        mercuryMat.bumpScale = 0.042 * state.bumpIntensity;
+        mercuryMat.needsUpdate = true;
+      }
+
+      function applyAxialTilt() {
+        // Mercury's actual axial tilt is ~0.034 deg; toggle allows inspecting upright vs slight demonstration tilt
+        const tiltDeg = state.tiltEnabled ? 0.034 : 0.0;
+        tiltGroup.rotation.z = THREE.MathUtils.degToRad(tiltDeg);
+      }
+
+      updateSunPosition();
+      applyLightingMode();
+      applyAxialTilt();
+
+      // -----------------------------------------------------------------------
+      // CAMERA CONTROLS (MOUSE AND TOUCH)
+      // -----------------------------------------------------------------------
+      // CUSTOM ORBIT, ZOOM & PAN CAMERA CONTROLLER (MOUSE + TOUCH)
+      // -----------------------------------------------------------------------
+      const camState = {
+        theta: 0.35,         // Horizontal angle
+        phi: Math.PI * 0.48, // Polar angle from +Y
+        distance: 6.4,
+        targetTheta: 0.35,
+        targetPhi: Math.PI * 0.48,
+        targetDistance: 6.4,
+        panOffset: new THREE.Vector3(0, 0, 0),
+        targetPanOffset: new THREE.Vector3(0, 0, 0),
+        isDragging: false,
+        dragAction: "orbit", // 'orbit' | 'pan'
+        lastX: 0,
+        lastY: 0,
+        pinchDist: null
+      };
+
+      const CAMERA_PRESETS = {
+        full: { theta: 0.35, phi: Math.PI * 0.48, distance: 6.4, pan: [0, 0, 0], label: "Whole Planet" },
+        terminator: {
+          // Align camera ~90 deg from current sun angle so terminator runs cleanly across view
+          get theta() {
+            return THREE.MathUtils.degToRad(state.sunAngleDeg) + Math.PI * 0.48;
+          },
+          phi: Math.PI * 0.5,
+          distance: 5.5,
+          pan: [0, 0, 0],
+          label: "Shadow Line"
+        },
+        dayside: {
+          get theta() {
+            return THREE.MathUtils.degToRad(state.sunAngleDeg);
+          },
+          phi: Math.PI * 0.49,
+          distance: 5.8,
+          pan: [0, 0, 0],
+          label: "Sunny Side"
+        },
+        north: { theta: 0.2, phi: 0.36, distance: 5.7, pan: [0, 0, 0], label: "North Craters" },
+        south: { theta: -0.25, phi: Math.PI - 0.36, distance: 5.7, pan: [0, 0, 0], label: "South Craters" }
+      };
+
+      function applyCameraPreset(name, announce = true) {
+        const preset = CAMERA_PRESETS[name];
+        if (!preset) return;
+        state.activePreset = name;
+        camState.targetTheta = typeof preset.theta === "function" ? preset.theta() : preset.theta;
+        camState.targetPhi = preset.phi;
+        camState.targetDistance = preset.distance;
+        camState.targetPanOffset.set(preset.pan[0], preset.pan[1], preset.pan[2]);
+        if (announce) {
+          showToast(`View: ${preset.label}`);
+        }
+      }
+
+      function updateCameraTransform(dt) {
+        const lerpFactor = 1 - Math.exp(-8.5 * Math.min(dt, 0.05));
+        camState.theta += (camState.targetTheta - camState.theta) * lerpFactor;
+        camState.phi += (camState.targetPhi - camState.phi) * lerpFactor;
+        camState.distance += (camState.targetDistance - camState.distance) * lerpFactor;
+        camState.panOffset.lerp(camState.targetPanOffset, lerpFactor);
+
+        const clampedPhi = Math.max(0.12, Math.min(Math.PI - 0.12, camState.phi));
+        const sinPhi = Math.sin(clampedPhi);
+        const cosPhi = Math.cos(clampedPhi);
+
+        const x = camState.distance * sinPhi * Math.sin(camState.theta) + camState.panOffset.x;
+        const y = camState.distance * cosPhi + camState.panOffset.y;
+        const z = camState.distance * sinPhi * Math.cos(camState.theta) + camState.panOffset.z;
+
+        camera.position.set(x, y, z);
+        camera.lookAt(camState.panOffset);
+      }
+
+      // Pointer & Touch event handlers on canvas
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      canvas.addEventListener("pointerdown", (e) => {
+        camState.isDragging = true;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        const isRightOrMiddle = e.button === 2 || e.button === 1;
+        camState.dragAction = state.panMode || isRightOrMiddle ? "pan" : "orbit";
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!camState.isDragging) return;
+        const dx = e.clientX - camState.lastX;
+        const dy = e.clientY - camState.lastY;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+
+        if (camState.dragAction === "orbit") {
+          const rotSpeed = 0.0058;
+          camState.targetTheta -= dx * rotSpeed;
+          camState.targetPhi = Math.max(0.12, Math.min(Math.PI - 0.12, camState.targetPhi - dy * rotSpeed));
+        } else {
+          // Pan along camera right and up vectors scaled by distance
+          const panScale = camState.distance * 0.0014;
+          const forward = new THREE.Vector3();
+          camera.getWorldDirection(forward);
+          const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+          const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+
+          camState.targetPanOffset.addScaledVector(right, -dx * panScale);
+          camState.targetPanOffset.addScaledVector(up, dy * panScale);
+
+          // Keep pan within reasonable bounds around Mercury
+          camState.targetPanOffset.clampLength(0, 3.5);
+        }
+      });
+
+      function endDrag(e) {
+        if (camState.isDragging) {
+          camState.isDragging = false;
+          try {
+            canvas.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+      }
+
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+
+      canvas.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          const zoomFactor = 1 + e.deltaY * 0.0011;
+          camState.targetDistance = Math.max(3.1, Math.min(16.0, camState.targetDistance * zoomFactor));
+        },
+        { passive: false }
+      );
+
+      // Two-finger pinch zoom & touch pan support
+      canvas.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            camState.pinchDist = Math.hypot(dx, dy);
+          }
+        },
+        { passive: true }
+      );
+
+      canvas.addEventListener(
+        "touchmove",
+        (e) => {
+          if (e.touches.length === 2 && camState.pinchDist !== null) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const newDist = Math.hypot(dx, dy);
+            if (newDist > 10) {
+              const ratio = camState.pinchDist / newDist;
+              camState.targetDistance = Math.max(3.1, Math.min(16.0, camState.targetDistance * ratio));
+              camState.pinchDist = newDist;
+            }
+          }
+        },
+        { passive: true }
+      );
+
+      canvas.addEventListener("touchend", () => {
+        camState.pinchDist = null;
+      });
+
+      // -----------------------------------------------------------------------
+      // CONTROLS
+      // -----------------------------------------------------------------------
+      const modeRefBtn = document.getElementById("mode-reference");
+      const modeHighBtn = document.getElementById("mode-high-contrast");
+
+      function syncLightingButtons() {
+        if (state.lightingMode === "reference") {
+          modeRefBtn.className = "bg-slate-200 px-2.5 py-1.5 text-xs font-thin text-slate-950 transition cursor-pointer";
+          modeHighBtn.className = "px-2.5 py-1.5 text-xs font-thin text-slate-300 hover:text-white transition cursor-pointer";
+        } else {
+          modeHighBtn.className = "bg-slate-200 px-2.5 py-1.5 text-xs font-thin text-slate-950 transition cursor-pointer";
+          modeRefBtn.className = "px-2.5 py-1.5 text-xs font-thin text-slate-300 hover:text-white transition cursor-pointer";
+        }
+      }
+
+      modeRefBtn.addEventListener("click", () => {
+        state.lightingMode = "reference";
+        syncLightingButtons();
+        applyLightingMode();
+        showToast("Light: Photo Match");
+      });
+
+      modeHighBtn.addEventListener("click", () => {
+        state.lightingMode = "high-contrast";
+        syncLightingButtons();
+        applyLightingMode();
+        showToast("Light: Strong Shadows");
+      });
+
+      // Sun angle slider
+      const sunSlider = document.getElementById("sun-angle-slider");
+      const sunValueEl = document.getElementById("sun-angle-value");
+      sunSlider.addEventListener("input", (e) => {
+        state.sunAngleDeg = parseFloat(e.target.value);
+        sunValueEl.textContent = `${state.sunAngleDeg > 0 ? "+" : ""}${state.sunAngleDeg}°`;
+        updateSunPosition();
+      });
+
+      // Bump / relief intensity slider
+      const bumpSlider = document.getElementById("bump-intensity-slider");
+      const bumpValueEl = document.getElementById("bump-intensity-value");
+      bumpSlider.addEventListener("input", (e) => {
+        state.bumpIntensity = parseFloat(e.target.value);
+        bumpValueEl.textContent = `${state.bumpIntensity.toFixed(2)}x`;
+        mercuryMat.bumpScale = 0.042 * state.bumpIntensity;
+      });
+
+      // Rotation speed slider
+      const rotSlider = document.getElementById("rotation-speed-slider");
+      const rotValueEl = document.getElementById("rotation-speed-value");
+      rotSlider.addEventListener("input", (e) => {
+        state.rotationSpeed = parseFloat(e.target.value);
+        rotValueEl.textContent = `${state.rotationSpeed.toFixed(2)}x`;
+        if (state.rotationSpeed > 0 && !state.spinEnabled) {
+          state.spinEnabled = true;
+          syncSpinButton();
+        }
+      });
+
+      // Spin toggle
+      const spinBtn = document.getElementById("btn-toggle-spin");
+      const spinText = document.getElementById("spin-btn-text");
+
+      function syncSpinButton() {
+        if (state.spinEnabled) {
+          spinText.textContent = "Spinning";
+          spinBtn.classList.add("bg-white/10");
+          spinBtn.classList.remove("bg-white/5");
+        } else {
+          spinText.textContent = "Paused";
+          spinBtn.classList.add("bg-white/5");
+          spinBtn.classList.remove("bg-white/10");
+        }
+      }
+
+      spinBtn.addEventListener("click", () => {
+        state.spinEnabled = !state.spinEnabled;
+        syncSpinButton();
+        showToast(state.spinEnabled ? "Spin resumed" : "Spin paused");
+      });
+
+      // Axial tilt toggle
+      const tiltBtn = document.getElementById("btn-toggle-tilt");
+      const tiltText = document.getElementById("tilt-btn-text");
+      tiltBtn.addEventListener("click", () => {
+        state.tiltEnabled = !state.tiltEnabled;
+        applyAxialTilt();
+        tiltText.textContent = state.tiltEnabled ? "Tilt: 0.03°" : "Tilt: 0.00°";
+        showToast(state.tiltEnabled ? "Tilt set to 0.03°" : "Tilt set to 0.00°");
+      });
+
+      // Camera preset buttons
+      document.querySelectorAll(".camera-preset-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const presetKey = btn.getAttribute("data-preset");
+          applyCameraPreset(presetKey, true);
+        });
+      });
+
+      document.getElementById("btn-reset-view").addEventListener("click", () => {
+        applyCameraPreset("full", true);
+      });
+
+      // Pan mode toggle button
+      const panBtn = document.getElementById("btn-pan-mode");
+      panBtn.addEventListener("click", () => {
+        state.panMode = !state.panMode;
+        if (state.panMode) {
+          panBtn.classList.remove("bg-white/10");
+          panBtn.classList.add("bg-slate-200", "text-slate-950");
+          showToast("Pan View on - drag to shift");
+        } else {
+          panBtn.classList.remove("bg-slate-200", "text-slate-950");
+          panBtn.classList.add("text-slate-200");
+          showToast("Turn View on - drag to rotate");
+        }
+      });
+
+      // Collapsible HUD toggle
+      const hudContainer = document.getElementById("hud-container");
+      const toggleHudBtn = document.getElementById("btn-toggle-hud");
+      const hudToggleLabel = document.getElementById("hud-toggle-label");
+
+      toggleHudBtn.addEventListener("click", () => {
+        state.hudVisible = !state.hudVisible;
+        if (state.hudVisible) {
+          hudContainer.classList.remove("hidden");
+          hudToggleLabel.textContent = "Hide Panel";
+        } else {
+          hudContainer.classList.add("hidden");
+          hudToggleLabel.textContent = "Show Panel";
+        }
+      });
+
+      // Responsive window resize handler
+      window.addEventListener("resize", () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      });
+
+      // -----------------------------------------------------------------------
+      // STARTUP AND ANIMATION LOOP
+      // -----------------------------------------------------------------------
+      let lastTime = performance.now();
+      let animStarted = false;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.1, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (state.spinEnabled && state.rotationSpeed > 0) {
+          mercuryMesh.rotation.y += dt * 0.14 * state.rotationSpeed;
+        }
+
+        updateCameraTransform(dt);
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("load", () => {
+        generateMercuryTextures((progress) => {
+          const pct = Math.round(progress * 100);
+          if (genProgressBar) genProgressBar.style.width = `${pct}%`;
+          if (genStatusText) {
+            genStatusText.textContent = `Creating craters, bright streaks, and surface height (${pct}%)...`;
+          }
+        })
+          .then(({ albedoTex, bumpTex }) => {
+            mercuryMat.map = albedoTex;
+            mercuryMat.bumpMap = bumpTex;
+            mercuryMat.needsUpdate = true;
+
+            if (genProgressBar) genProgressBar.style.width = "100%";
+            setTimeout(() => {
+              loadingOverlay.classList.add("hidden-fade");
+              showToast("Mercury view ready");
+            }, 220);
+
+            if (!animStarted) {
+              animStarted = true;
+              lastTime = performance.now();
+              requestAnimationFrame(animate);
+            }
+          })
+          .catch((err) => {
+            console.error("Error generating Mercury textures:", err);
+            if (genStatusText) {
+              genStatusText.textContent = "Could not finish building the surface texture.";
+            }
+          });
+      });
+    })();
+  </script>
+</body>
+</html>
