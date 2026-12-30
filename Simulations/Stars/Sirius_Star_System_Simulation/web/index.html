@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sirius Star System Simulation</title>
+
+  <!-- Google Fonts: Montserrat 100 (Thin) for headings, Inter & JetBrains Mono for UI/telemetry -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500&family=Montserrat:wght@100;200&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            montserrat: ['"Montserrat"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #eef6ff;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Enforce Montserrat Thin (100) for all headings */
+    h1,
+    h2,
+    h3,
+    .heading-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.08em;
+    }
+
+    #canvasMount {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      background-color: #000000;
+    }
+
+    #canvasMount canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #canvasMount canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Sharp squared ice-blue / sapphire range slider styling */
+    input[type='range'].sirius-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #262626;
+      height: 2px;
+      border-radius: 0;
+      outline: none;
+    }
+
+    input[type='range'].sirius-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 0;
+      background: #e5e5e5;
+      border: 1px solid #000000;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    input[type='range'].sirius-slider::-webkit-slider-thumb:hover {
+      background: #bae6fd;
+    }
+
+    input[type='range'].sirius-slider::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 0;
+      background: #e5e5e5;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-Viewport Interactive 3D WebGL Mount -->
+  <div id="canvasMount" aria-label="Interactive 3D Sirius Star System Simulation"></div>
+
+  <!-- Sharp Squared Hover Tooltip -->
+  <div
+    id="hoverTooltip"
+    class="pointer-events-none fixed z-30 hidden rounded-none border border-neutral-700 bg-black px-2.5 py-1 text-xs text-neutral-100"
+  ></div>
+
+  <!-- Sharp Squared Fallback / Error Banner -->
+  <div
+    id="fallbackNotice"
+    class="pointer-events-none fixed bottom-4 left-4 z-30 hidden max-w-md rounded-none border border-neutral-700 bg-black px-3.5 py-2 text-xs text-neutral-200"
+  ></div>
+
+  <!-- HUD Wrapper -->
+  <div class="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 md:flex-row md:items-start">
+    <!-- Top-Left Calm Observational Title -->
+    <header class="pointer-events-auto max-w-xs rounded-none border border-neutral-800 bg-black px-4 py-3.5">
+      <h1 class="text-xl sm:text-2xl text-neutral-100">
+        Sirius
+      </h1>
+      <p class="mt-1 text-xs text-neutral-400">
+        Observed from Earth &middot; ~8.6 ly
+      </p>
+      <p class="mt-2 text-xs leading-relaxed text-neutral-500">
+        Drag to look around, scroll to zoom, and click a star to read notes.
+      </p>
+    </header>
+
+    <!-- Right-Hand Simple Observational Panel -->
+    <aside
+      aria-label="Sirius observations and controls"
+      class="pointer-events-auto mt-4 md:mt-0 w-full md:w-72 rounded-none border border-neutral-800 bg-black p-4 text-neutral-200"
+    >
+      <div class="border-b border-neutral-800 pb-3">
+        <div class="text-xs text-neutral-400">Star</div>
+        <h2 id="inspectTitle" class="mt-0.5 text-lg text-neutral-100">
+          Sirius A
+        </h2>
+        <p id="inspectMeta" class="mt-0.5 font-mono text-xs text-neutral-400">
+          A1V &middot; <span id="readoutTemp">9,940 K</span> &middot; 50.1 yr orbit
+        </p>
+      </div>
+
+      <div class="border-b border-neutral-800 py-3.5">
+        <div class="text-xs text-neutral-400">Notes</div>
+        <p id="inspectDesc" class="mt-1.5 text-xs leading-relaxed text-neutral-300">
+          Bright blue-white main-sequence star about twice the Sun's mass, with a strong blue glow and four-point diffraction rays.
+        </p>
+      </div>
+
+      <div class="pt-3.5 space-y-3.5">
+        <div>
+          <div class="flex items-center justify-between text-xs text-neutral-300 mb-1.5">
+            <label for="sliderSpikes">Glow &amp; rays</label>
+            <span id="valSpikes" class="font-mono text-neutral-400">1.0x</span>
+          </div>
+          <input
+            id="sliderSpikes"
+            type="range"
+            min="0.2"
+            max="2.0"
+            step="0.05"
+            value="1.0"
+            class="sirius-slider w-full"
+          />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs text-neutral-300 mb-1.5">
+            <label for="sliderOrbit">Orbit speed</label>
+            <span id="valOrbit" class="font-mono text-neutral-400">1.0x</span>
+          </div>
+          <input
+            id="sliderOrbit"
+            type="range"
+            min="0.1"
+            max="3.0"
+            step="0.05"
+            value="1.0"
+            class="sirius-slider w-full"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button
+            id="btnCompanion"
+            type="button"
+            class="rounded-none border border-neutral-700 bg-black px-2.5 py-1.5 text-xs text-neutral-200 hover:border-neutral-500 transition"
+          >
+            Companion: on
+          </button>
+
+          <button
+            id="btnPause"
+            type="button"
+            class="rounded-none border border-neutral-700 bg-black px-2.5 py-1.5 text-xs text-neutral-200 hover:border-neutral-500 transition"
+          >
+            <span id="pauseIcon">&#10074;&#10074;</span>
+            <span id="pauseText">Pause</span>
+          </button>
+        </div>
+
+        <button
+          id="btnReset"
+          type="button"
+          class="w-full rounded-none border border-neutral-800 bg-black px-3 py-1.5 text-xs text-neutral-400 hover:border-neutral-600 hover:text-neutral-200 transition"
+        >
+          Reset view
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * Interactive 3D Sirius Star System Simulation (Sirius A + Sirius B)
+     * Hardened with defensive guards, resource cleanup, and a calm observational HUD.
+     */
+    (function () {
+      'use strict';
+
+      const STAR_NOTES = Object.freeze({
+        siriusA: Object.freeze({
+          title: 'Sirius A',
+          meta: 'A1V · ~9,940 K · 50.1 yr orbit',
+          desc: 'Bright blue-white main-sequence star about twice the Sun’s mass, with a strong blue glow and four-point diffraction rays.'
+        }),
+        siriusB: Object.freeze({
+          title: 'Sirius B',
+          meta: 'DA2 white dwarf · ~25,200 K · 50.1 yr orbit',
+          desc: 'Faint, dense white dwarf companion roughly the mass of the Sun packed into an Earth-sized core, circling Sirius A every 50.1 years.'
+        })
+      });
+
+      const COMPANION_ON_CLASS =
+        'rounded-none border border-neutral-600 bg-black px-2.5 py-1.5 text-xs text-neutral-100 hover:border-neutral-400 transition';
+      const COMPANION_OFF_CLASS =
+        'rounded-none border border-neutral-800 bg-black px-2.5 py-1.5 text-xs text-neutral-500 hover:border-neutral-600 hover:text-neutral-300 transition';
+
+      const dom = {
+        mount: document.getElementById('canvasMount'),
+        hoverTooltip: document.getElementById('hoverTooltip'),
+        fallbackNotice: document.getElementById('fallbackNotice'),
+        readoutTemp: document.getElementById('readoutTemp'),
+        inspectTitle: document.getElementById('inspectTitle'),
+        inspectMeta: document.getElementById('inspectMeta'),
+        inspectDesc: document.getElementById('inspectDesc'),
+        sliderSpikes: document.getElementById('sliderSpikes'),
+        valSpikes: document.getElementById('valSpikes'),
+        sliderOrbit: document.getElementById('sliderOrbit'),
+        valOrbit: document.getElementById('valOrbit'),
+        btnCompanion: document.getElementById('btnCompanion'),
+        btnPause: document.getElementById('btnPause'),
+        pauseIcon: document.getElementById('pauseIcon'),
+        pauseText: document.getElementById('pauseText'),
+        btnReset: document.getElementById('btnReset')
+      };
+
+      const state = {
+        width: Math.max(1, window.innerWidth || 1),
+        height: Math.max(1, window.innerHeight || 1),
+        isPlaying: true,
+        spikeScale: 1.0,
+        orbitSpeed: 1.0,
+        showCompanion: true,
+        simTime: 0,
+        binaryAngle: 0.65,
+        selectedKey: 'siriusA',
+
+        // Spherical orbit camera
+        camRadius: 9.2,
+        targetCamRadius: 9.2,
+        camTheta: 0.0,
+        targetCamTheta: 0.0,
+        camPhi: 1.57,
+        targetCamPhi: 1.57,
+
+        // Lifecycle tracking
+        rafId: null,
+        lastFrameSec: null,
+        webglReady: false,
+        disposed: false
+      };
+
+      const threeCtx = {
+        scene: null,
+        camera: null,
+        renderer: null,
+        siriusAGroup: null,
+        siriusAMesh: null,
+        coreBloomSprite: null,
+        sapphireHaloSprite: null,
+        deepFieldGlowSprite: null,
+        spikeSpriteGroup: null,
+        mainSpikesSprite: null,
+        subSpikesSprite: null,
+        siriusBGroup: null,
+        siriusBMesh: null,
+        siriusBGlowSprite: null,
+        binaryOrbitLine: null,
+        raycaster: null,
+        pointerNdc: null,
+        pickables: [],
+        textures: [],
+        geometries: [],
+        materials: []
+      };
+
+      const cleanupCallbacks = [];
+
+      function showNotice(msg) {
+        if (!dom.fallbackNotice) return;
+        dom.fallbackNotice.textContent = msg;
+        dom.fallbackNotice.classList.remove('hidden');
+      }
+
+      function registerTrackable(resource, kind) {
+        if (!resource) return resource;
+        if (kind === 'texture') threeCtx.textures.push(resource);
+        else if (kind === 'geometry') threeCtx.geometries.push(resource);
+        else if (kind === 'material') threeCtx.materials.push(resource);
+        return resource;
+      }
+
+      /**
+       * Creates a radial gradient texture for star glows and halos with fallback safety.
+       */
+      function makeRadialTexture(stops) {
+        try {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return null;
+
+          const half = size * 0.5;
+          const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+          for (let i = 0; i < stops.length; i++) {
+            const stop = stops[i];
+            if (Array.isArray(stop) && stop.length >= 2) {
+              grad.addColorStop(stop[0], stop[1]);
+            }
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, size, size);
+
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.needsUpdate = true;
+          return registerTrackable(tex, 'texture');
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      /**
+       * Generates a crisp 4-point optical diffraction spike texture.
+       */
+      function makeDiffractionSpikeTexture(verticalStrength, horizontalStrength, horizTiltRad) {
+        try {
+          const size = 512;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return null;
+
+          const half = size * 0.5;
+          ctx.clearRect(0, 0, size, size);
+
+          // Vertical diffraction spike (top & bottom)
+          const vGrad = ctx.createLinearGradient(0, 0, 0, size);
+          vGrad.addColorStop(0.0, 'rgba(147, 197, 253, 0.0)');
+          vGrad.addColorStop(0.24, `rgba(186, 230, 253, ${(0.35 * verticalStrength).toFixed(3)})`);
+          vGrad.addColorStop(0.45, `rgba(240, 249, 255, ${(0.92 * verticalStrength).toFixed(3)})`);
+          vGrad.addColorStop(0.5, `rgba(255, 255, 255, ${(1.0 * verticalStrength).toFixed(3)})`);
+          vGrad.addColorStop(0.55, `rgba(240, 249, 255, ${(0.92 * verticalStrength).toFixed(3)})`);
+          vGrad.addColorStop(0.76, `rgba(186, 230, 253, ${(0.35 * verticalStrength).toFixed(3)})`);
+          vGrad.addColorStop(1.0, 'rgba(147, 197, 253, 0.0)');
+
+          ctx.save();
+          ctx.translate(half, half);
+          ctx.fillStyle = vGrad;
+          ctx.beginPath();
+          ctx.moveTo(-1.1, -half);
+          ctx.lineTo(1.1, -half);
+          ctx.lineTo(6.5 * verticalStrength, 0);
+          ctx.lineTo(1.1, half);
+          ctx.lineTo(-1.1, half);
+          ctx.lineTo(-6.5 * verticalStrength, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Horizontal diffraction spike (left & right with slight angle)
+          const hGrad = ctx.createLinearGradient(0, 0, size, 0);
+          hGrad.addColorStop(0.0, 'rgba(147, 197, 253, 0.0)');
+          hGrad.addColorStop(0.25, `rgba(147, 197, 253, ${(0.22 * horizontalStrength).toFixed(3)})`);
+          hGrad.addColorStop(0.46, `rgba(224, 242, 254, ${(0.72 * horizontalStrength).toFixed(3)})`);
+          hGrad.addColorStop(0.5, `rgba(255, 255, 255, ${(0.95 * horizontalStrength).toFixed(3)})`);
+          hGrad.addColorStop(0.54, `rgba(224, 242, 254, ${(0.72 * horizontalStrength).toFixed(3)})`);
+          hGrad.addColorStop(0.75, `rgba(147, 197, 253, ${(0.22 * horizontalStrength).toFixed(3)})`);
+          hGrad.addColorStop(1.0, 'rgba(147, 197, 253, 0.0)');
+
+          ctx.save();
+          ctx.translate(half, half);
+          ctx.rotate(horizTiltRad);
+          ctx.fillStyle = hGrad;
+          ctx.beginPath();
+          ctx.moveTo(-half, -0.9);
+          ctx.lineTo(half, -0.9);
+          ctx.lineTo(half, 0.9);
+          ctx.lineTo(-half, 0.9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.needsUpdate = true;
+          return registerTrackable(tex, 'texture');
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      /**
+       * Builds the dense starry sky backdrop.
+       */
+      function buildStarfield() {
+        if (!threeCtx.scene) return;
+        const count = 1650;
+        const pos = new Float32Array(count * 3);
+        const cols = new Float32Array(count * 3);
+
+        for (let i = 0; i < count; i++) {
+          const th = Math.random() * Math.PI * 2;
+          const ph = Math.acos(2 * Math.random() - 1);
+          const dist = 28 + Math.random() * 72;
+
+          pos[i * 3] = dist * Math.sin(ph) * Math.cos(th);
+          pos[i * 3 + 1] = dist * Math.cos(ph);
+          pos[i * 3 + 2] = dist * Math.sin(ph) * Math.sin(th);
+
+          const roll = Math.random();
+          if (roll > 0.78) {
+            cols[i * 3] = 1.0;
+            cols[i * 3 + 1] = 0.86;
+            cols[i * 3 + 2] = 0.68;
+          } else if (roll > 0.42) {
+            cols[i * 3] = 0.80;
+            cols[i * 3 + 1] = 0.91;
+            cols[i * 3 + 2] = 1.0;
+          } else {
+            cols[i * 3] = 0.96;
+            cols[i * 3 + 1] = 0.98;
+            cols[i * 3 + 2] = 1.0;
+          }
+        }
+
+        const geo = registerTrackable(new THREE.BufferGeometry(), 'geometry');
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+
+        const mat = registerTrackable(
+          new THREE.PointsMaterial({
+            size: 0.17,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.88
+          }),
+          'material'
+        );
+
+        threeCtx.scene.add(new THREE.Points(geo, mat));
+      }
+
+      function updateCamera() {
+        if (!threeCtx.camera) return;
+        const sinPhi = Math.sin(state.camPhi);
+        threeCtx.camera.position.set(
+          state.camRadius * sinPhi * Math.sin(state.camTheta),
+          state.camRadius * Math.cos(state.camPhi),
+          state.camRadius * sinPhi * Math.cos(state.camTheta)
+        );
+        threeCtx.camera.lookAt(0, -0.25, 0);
+      }
+
+      /**
+       * Initializes Three.js WebGL context, Sirius A, diffraction spikes, and Sirius B.
+       */
+      function initScene() {
+        if (!dom.mount) return;
+        if (typeof THREE === 'undefined' || typeof THREE.WebGLRenderer !== 'function') {
+          showNotice('Three.js WebGL library unavailable in this environment.');
+          return;
+        }
+
+        let renderer = null;
+        try {
+          renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            powerPreference: 'high-performance'
+          });
+        } catch (_err) {
+          showNotice('WebGL context could not be initialized on this device.');
+          return;
+        }
+
+        if (!renderer || !renderer.getContext()) {
+          showNotice('WebGL rendering context is unavailable.');
+          return;
+        }
+
+        threeCtx.renderer = renderer;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(state.width, state.height);
+
+        // Handle WebGL context loss gracefully
+        const onContextLost = (e) => {
+          e.preventDefault();
+          state.webglReady = false;
+          showNotice('WebGL context lost. Attempting recovery...');
+        };
+        const onContextRestored = () => {
+          state.webglReady = true;
+          if (dom.fallbackNotice) {
+            dom.fallbackNotice.classList.add('hidden');
+          }
+        };
+        renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+        renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
+        cleanupCallbacks.push(() => {
+          renderer.domElement.removeEventListener('webglcontextlost', onContextLost, false);
+          renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored, false);
+        });
+
+        dom.mount.innerHTML = '';
+        dom.mount.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000);
+        threeCtx.scene = scene;
+
+        const camera = new THREE.PerspectiveCamera(42, state.width / state.height, 0.1, 220);
+        threeCtx.camera = camera;
+        updateCamera();
+
+        buildStarfield();
+
+        // --- SIRIUS A ---
+        const siriusAGroup = new THREE.Group();
+        siriusAGroup.position.set(-0.15, -0.45, 0);
+        scene.add(siriusAGroup);
+        threeCtx.siriusAGroup = siriusAGroup;
+
+        const siriusAGeo = registerTrackable(new THREE.SphereGeometry(0.92, 64, 64), 'geometry');
+        const siriusAMat = registerTrackable(new THREE.MeshBasicMaterial({ color: 0xffffff }), 'material');
+        const siriusAMesh = new THREE.Mesh(siriusAGeo, siriusAMat);
+        siriusAMesh.userData = { key: 'siriusA', label: 'Sirius A' };
+        siriusAGroup.add(siriusAMesh);
+        threeCtx.siriusAMesh = siriusAMesh;
+        threeCtx.pickables.push(siriusAMesh);
+
+        const bloomTex = makeRadialTexture([
+          [0.0, 'rgba(255, 255, 255, 1.0)'],
+          [0.28, 'rgba(224, 242, 254, 0.92)'],
+          [0.58, 'rgba(125, 211, 252, 0.36)'],
+          [1.0, 'rgba(37, 99, 235, 0.0)']
+        ]);
+        const bloomMat = registerTrackable(
+          new THREE.SpriteMaterial({
+            map: bloomTex || undefined,
+            color: bloomTex ? 0xffffff : 0xbae6fd,
+            transparent: true,
+            opacity: bloomTex ? 1.0 : 0.45,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          }),
+          'material'
+        );
+        const coreBloomSprite = new THREE.Sprite(bloomMat);
+        coreBloomSprite.scale.set(3.8, 3.8, 1);
+        siriusAGroup.add(coreBloomSprite);
+        threeCtx.coreBloomSprite = coreBloomSprite;
+
+        const sapphireTex = makeRadialTexture([
+          [0.0, 'rgba(96, 165, 250, 0.62)'],
+          [0.32, 'rgba(37, 99, 235, 0.34)'],
+          [0.65, 'rgba(29, 78, 216, 0.12)'],
+          [1.0, 'rgba(0, 0, 0, 0.0)']
+        ]);
+        const sapphireMat = registerTrackable(
+          new THREE.SpriteMaterial({
+            map: sapphireTex || undefined,
+            color: sapphireTex ? 0xffffff : 0x2563eb,
+            transparent: true,
+            opacity: sapphireTex ? 1.0 : 0.25,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          }),
+          'material'
+        );
+        const sapphireHaloSprite = new THREE.Sprite(sapphireMat);
+        sapphireHaloSprite.scale.set(9.2, 9.2, 1);
+        siriusAGroup.add(sapphireHaloSprite);
+        threeCtx.sapphireHaloSprite = sapphireHaloSprite;
+
+        const fieldGlowTex = makeRadialTexture([
+          [0.0, 'rgba(59, 130, 246, 0.22)'],
+          [0.55, 'rgba(29, 78, 216, 0.08)'],
+          [1.0, 'rgba(0, 0, 0, 0.0)']
+        ]);
+        const fieldGlowMat = registerTrackable(
+          new THREE.SpriteMaterial({
+            map: fieldGlowTex || undefined,
+            color: fieldGlowTex ? 0xffffff : 0x1d4ed8,
+            transparent: true,
+            opacity: fieldGlowTex ? 1.0 : 0.12,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          }),
+          'material'
+        );
+        const deepFieldGlowSprite = new THREE.Sprite(fieldGlowMat);
+        deepFieldGlowSprite.scale.set(16.5, 16.5, 1);
+        siriusAGroup.add(deepFieldGlowSprite);
+        threeCtx.deepFieldGlowSprite = deepFieldGlowSprite;
+
+        // Prominent vertical & horizontal optical diffraction spikes
+        const spikeSpriteGroup = new THREE.Group();
+        const mainSpikeTex = makeDiffractionSpikeTexture(1.0, 0.85, 0.055);
+        const mainSpikeMat = registerTrackable(
+          new THREE.SpriteMaterial({
+            map: mainSpikeTex || undefined,
+            color: mainSpikeTex ? 0xffffff : 0x93c5fd,
+            transparent: true,
+            opacity: mainSpikeTex ? 0.95 : 0.35,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          }),
+          'material'
+        );
+        const mainSpikesSprite = new THREE.Sprite(mainSpikeMat);
+        mainSpikesSprite.scale.set(15.5, 15.5, 1);
+        spikeSpriteGroup.add(mainSpikesSprite);
+        threeCtx.mainSpikesSprite = mainSpikesSprite;
+
+        const subSpikeTex = makeDiffractionSpikeTexture(0.55, 0.45, -0.04);
+        const subSpikeMat = registerTrackable(
+          new THREE.SpriteMaterial({
+            map: subSpikeTex || undefined,
+            color: subSpikeTex ? 0xffffff : 0x60a5fa,
+            transparent: true,
+            opacity: subSpikeTex ? 0.45 : 0.2,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          }),
+          'material'
+        );
+        const subSpikesSprite = new THREE.Sprite(subSpikeMat);
+        subSpikesSprite.scale.set(11.5, 11.5, 1);
+        spikeSpriteGroup.add(subSpikesSprite);
+        threeCtx.subSpikesSprite = subSpikesSprite;
+
+        siriusAGroup.add(spikeSpriteGroup);
+        threeCtx.spikeSpriteGroup = spikeSpriteGroup;
+
+        // --- SIRIUS B ---
+        const siriusBGroup = new THREE.Group();
+        scene.add(siriusBGroup);
+        threeCtx.siriusBGroup = siriusBGroup;
+
+        const siriusBGeo = registerTrackable(new THREE.SphereGeometry(0.14, 24, 24), 'geometry');
+        const siriusBMat = registerTrackable(new THREE.MeshBasicMaterial({ color: 0xf0f9ff }), 'material');
+        const siriusBMesh = new THREE.Mesh(siriusBGeo, siriusBMat);
+        siriusBMesh.userData = { key: 'siriusB', label: 'Sirius B' };
+        siriusBGroup.add(siriusBMesh);
+        threeCtx.siriusBMesh = siriusBMesh;
+        threeCtx.pickables.push(siriusBMesh);
+
+        const bGlowTex = makeRadialTexture([
+          [0.0, 'rgba(255, 255, 255, 1.0)'],
+          [0.45, 'rgba(186, 230, 253, 0.58)'],
+          [1.0, 'rgba(59, 130, 246, 0.0)']
+        ]);
+        const bGlowMat = registerTrackable(
+          new THREE.SpriteMaterial({
+            map: bGlowTex || undefined,
+            color: bGlowTex ? 0xffffff : 0xbae6fd,
+            transparent: true,
+            opacity: bGlowTex ? 1.0 : 0.4,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          }),
+          'material'
+        );
+        const siriusBGlowSprite = new THREE.Sprite(bGlowMat);
+        siriusBGlowSprite.scale.set(0.75, 0.75, 1);
+        siriusBGroup.add(siriusBGlowSprite);
+        threeCtx.siriusBGlowSprite = siriusBGlowSprite;
+
+        // Orbital path ring around Sirius A
+        const orbitPts = [];
+        const orbitR = 3.2;
+        for (let i = 0; i <= 72; i++) {
+          const a = (i / 72) * Math.PI * 2;
+          orbitPts.push(
+            new THREE.Vector3(
+              siriusAGroup.position.x + Math.cos(a) * orbitR,
+              siriusAGroup.position.y + Math.sin(a) * orbitR * 0.42,
+              Math.sin(a) * orbitR * 0.85
+            )
+          );
+        }
+        const orbitGeo = registerTrackable(
+          new THREE.BufferGeometry().setFromPoints(orbitPts),
+          'geometry'
+        );
+        const orbitMat = registerTrackable(
+          new THREE.LineBasicMaterial({
+            color: 0x7dd3fc,
+            transparent: true,
+            opacity: 0.18
+          }),
+          'material'
+        );
+        const binaryOrbitLine = new THREE.Line(orbitGeo, orbitMat);
+        scene.add(binaryOrbitLine);
+        threeCtx.binaryOrbitLine = binaryOrbitLine;
+
+        threeCtx.raycaster = new THREE.Raycaster();
+        threeCtx.pointerNdc = new THREE.Vector2();
+        state.webglReady = true;
+      }
+
+      function syncCompanionButtonUI() {
+        if (!dom.btnCompanion) return;
+        dom.btnCompanion.textContent = `Companion: ${state.showCompanion ? 'on' : 'off'}`;
+        dom.btnCompanion.className = state.showCompanion ? COMPANION_ON_CLASS : COMPANION_OFF_CLASS;
+      }
+
+      function syncPauseButtonUI() {
+        if (dom.pauseIcon) {
+          dom.pauseIcon.innerHTML = state.isPlaying ? '&#10074;&#10074;' : '&#9654;';
+        }
+        if (dom.pauseText) {
+          dom.pauseText.textContent = state.isPlaying ? 'Pause' : 'Play';
+        }
+      }
+
+      function stepSimulation(dt) {
+        if (state.isPlaying) {
+          state.simTime += dt;
+          state.binaryAngle += dt * 0.22 * state.orbitSpeed;
+        }
+
+        const shimmer = 1 + Math.sin(state.simTime * 2.4) * 0.025;
+        const glowScale = state.spikeScale * shimmer;
+
+        if (threeCtx.coreBloomSprite) {
+          threeCtx.coreBloomSprite.scale.set(3.8 * glowScale, 3.8 * glowScale, 1);
+        }
+        if (threeCtx.sapphireHaloSprite) {
+          threeCtx.sapphireHaloSprite.scale.set(9.2 * glowScale, 9.2 * glowScale, 1);
+        }
+        if (threeCtx.deepFieldGlowSprite) {
+          threeCtx.deepFieldGlowSprite.scale.set(16.5 * glowScale, 16.5 * glowScale, 1);
+        }
+        if (threeCtx.mainSpikesSprite && threeCtx.camera) {
+          threeCtx.mainSpikesSprite.scale.set(15.5 * state.spikeScale, 15.5 * state.spikeScale, 1);
+          threeCtx.mainSpikesSprite.material.opacity = Math.min(1.0, 0.92 * state.spikeScale);
+          threeCtx.mainSpikesSprite.lookAt(threeCtx.camera.position);
+        }
+        if (threeCtx.subSpikesSprite && threeCtx.camera) {
+          threeCtx.subSpikesSprite.scale.set(11.5 * state.spikeScale, 11.5 * state.spikeScale, 1);
+          threeCtx.subSpikesSprite.material.opacity = Math.min(0.75, 0.42 * state.spikeScale);
+          threeCtx.subSpikesSprite.lookAt(threeCtx.camera.position);
+        }
+
+        if (threeCtx.siriusBGroup && threeCtx.siriusAGroup) {
+          threeCtx.siriusBGroup.visible = state.showCompanion;
+          if (threeCtx.binaryOrbitLine) {
+            threeCtx.binaryOrbitLine.visible = state.showCompanion;
+          }
+          const orbitR = 3.2;
+          threeCtx.siriusBGroup.position.set(
+            threeCtx.siriusAGroup.position.x + Math.cos(state.binaryAngle) * orbitR,
+            threeCtx.siriusAGroup.position.y + Math.sin(state.binaryAngle) * orbitR * 0.42,
+            Math.sin(state.binaryAngle) * orbitR * 0.85
+          );
+        }
+
+        const tempK = Math.round(9940 + Math.sin(state.simTime * 1.8) * 65 * state.spikeScale);
+        if (dom.readoutTemp) {
+          dom.readoutTemp.textContent = `${tempK.toLocaleString()} K`;
+        }
+      }
+
+      function animate(timestamp) {
+        if (state.disposed) return;
+
+        try {
+          const nowSec = (typeof timestamp === 'number' && Number.isFinite(timestamp) ? timestamp : performance.now()) * 0.001;
+          const rawDt = state.lastFrameSec === null ? 0.016 : nowSec - state.lastFrameSec;
+          state.lastFrameSec = nowSec;
+          const dt = Math.min(0.05, Math.max(0.001, rawDt));
+
+          state.camRadius += (state.targetCamRadius - state.camRadius) * 0.12;
+          state.camTheta += (state.targetCamTheta - state.camTheta) * 0.12;
+          state.camPhi += (state.targetCamPhi - state.camPhi) * 0.12;
+          updateCamera();
+
+          stepSimulation(dt);
+
+          if (state.webglReady && threeCtx.renderer && threeCtx.scene && threeCtx.camera) {
+            threeCtx.renderer.render(threeCtx.scene, threeCtx.camera);
+          }
+        } catch (err) {
+          console.error('Simulation frame error:', err);
+        } finally {
+          if (!state.disposed) {
+            state.rafId = requestAnimationFrame(animate);
+          }
+        }
+      }
+
+      function hideTooltip() {
+        if (dom.hoverTooltip) {
+          dom.hoverTooltip.classList.add('hidden');
+        }
+      }
+
+      function selectStar(key) {
+        const info = STAR_NOTES[key];
+        if (!info) return;
+        state.selectedKey = key;
+        if (dom.inspectTitle) dom.inspectTitle.textContent = info.title;
+        if (dom.inspectMeta) {
+          const fallbackTemp = dom.readoutTemp ? dom.readoutTemp.textContent : '9,940 K';
+          dom.inspectMeta.innerHTML =
+            key === 'siriusA'
+              ? `A1V &middot; <span id="readoutTemp">${fallbackTemp}</span> &middot; 50.1 yr orbit`
+              : info.meta;
+          dom.readoutTemp = document.getElementById('readoutTemp');
+        }
+        if (dom.inspectDesc) dom.inspectDesc.textContent = info.desc;
+      }
+
+      function handleRaycast(clientX, clientY, isClick) {
+        if (!state.webglReady || !threeCtx.raycaster || !threeCtx.camera || !threeCtx.renderer) {
+          return;
+        }
+        const canvas = threeCtx.renderer.domElement;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        threeCtx.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        threeCtx.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        threeCtx.raycaster.setFromCamera(threeCtx.pointerNdc, threeCtx.camera);
+        const hits = threeCtx.raycaster.intersectObjects(threeCtx.pickables, false);
+
+        if (Array.isArray(hits) && hits.length > 0) {
+          const hitObj = hits[0].object;
+          const userData = (hitObj && hitObj.userData) || {};
+          const key = userData.key || 'siriusA';
+          const label = userData.label || 'Sirius A';
+
+          if (key === 'siriusB' && !state.showCompanion) {
+            hideTooltip();
+            return;
+          }
+
+          canvas.style.cursor = 'pointer';
+          if (dom.hoverTooltip) {
+            dom.hoverTooltip.textContent = label;
+            dom.hoverTooltip.style.left = `${Math.min(Math.max(8, window.innerWidth - 205), clientX + 14)}px`;
+            dom.hoverTooltip.style.top = `${Math.max(12, clientY - 26)}px`;
+            dom.hoverTooltip.classList.remove('hidden');
+          }
+
+          if (isClick) {
+            selectStar(key);
+          }
+        } else {
+          canvas.style.cursor = 'grab';
+          hideTooltip();
+        }
+      }
+
+      function addTrackedListener(target, eventName, handler, options) {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(eventName, handler, options);
+        cleanupCallbacks.push(() => {
+          target.removeEventListener(eventName, handler, options);
+        });
+      }
+
+      function bindEvents() {
+        addTrackedListener(window, 'resize', () => {
+          state.width = Math.max(1, window.innerWidth || 1);
+          state.height = Math.max(1, window.innerHeight || 1);
+          if (threeCtx.camera && threeCtx.renderer) {
+            threeCtx.camera.aspect = state.width / state.height;
+            threeCtx.camera.updateProjectionMatrix();
+            threeCtx.renderer.setSize(state.width, state.height);
+          }
+        });
+
+        let dragging = false;
+        let downX = 0;
+        let downY = 0;
+        let lastX = 0;
+        let lastY = 0;
+        let pinchDist = null;
+
+        addTrackedListener(dom.mount, 'pointerdown', (e) => {
+          dragging = true;
+          downX = e.clientX;
+          downY = e.clientY;
+          lastX = e.clientX;
+          lastY = e.clientY;
+        });
+
+        addTrackedListener(window, 'pointermove', (e) => {
+          if (dragging && pinchDist === null) {
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            state.targetCamTheta -= dx * 0.0075;
+            state.targetCamPhi = Math.max(
+              0.22,
+              Math.min(Math.PI - 0.22, state.targetCamPhi - dy * 0.0075)
+            );
+          }
+          lastX = e.clientX;
+          lastY = e.clientY;
+          handleRaycast(e.clientX, e.clientY, false);
+        });
+
+        addTrackedListener(window, 'pointerup', (e) => {
+          const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+          dragging = false;
+          if (moved < 6) {
+            handleRaycast(e.clientX, e.clientY, true);
+          }
+        });
+
+        addTrackedListener(
+          dom.mount,
+          'touchstart',
+          (e) => {
+            if (e.touches && e.touches.length === 2) {
+              dragging = false;
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              pinchDist = Math.hypot(dx, dy);
+            }
+          },
+          { passive: true }
+        );
+
+        addTrackedListener(
+          dom.mount,
+          'touchmove',
+          (e) => {
+            if (e.touches && e.touches.length === 2 && pinchDist) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const nextDist = Math.hypot(dx, dy);
+              state.targetCamRadius = Math.max(
+                4.2,
+                Math.min(20, state.targetCamRadius * (pinchDist / Math.max(10, nextDist)))
+              );
+              pinchDist = nextDist;
+            }
+          },
+          { passive: true }
+        );
+
+        addTrackedListener(dom.mount, 'touchend', () => {
+          pinchDist = null;
+        });
+
+        addTrackedListener(
+          dom.mount,
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            state.targetCamRadius = Math.max(
+              4.2,
+              Math.min(20, state.targetCamRadius * (e.deltaY < 0 ? 0.9 : 1.11))
+            );
+          },
+          { passive: false }
+        );
+
+        if (dom.sliderSpikes) {
+          addTrackedListener(dom.sliderSpikes, 'input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (Number.isFinite(val)) {
+              state.spikeScale = Math.max(0.2, Math.min(2.0, val));
+              if (dom.valSpikes) {
+                dom.valSpikes.textContent = `${state.spikeScale.toFixed(1)}x`;
+              }
+            }
+          });
+        }
+
+        if (dom.sliderOrbit) {
+          addTrackedListener(dom.sliderOrbit, 'input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (Number.isFinite(val)) {
+              state.orbitSpeed = Math.max(0.1, Math.min(3.0, val));
+              if (dom.valOrbit) {
+                dom.valOrbit.textContent = `${state.orbitSpeed.toFixed(1)}x`;
+              }
+            }
+          });
+        }
+
+        if (dom.btnCompanion) {
+          addTrackedListener(dom.btnCompanion, 'click', () => {
+            state.showCompanion = !state.showCompanion;
+            syncCompanionButtonUI();
+            if (!state.showCompanion) {
+              hideTooltip();
+              if (state.selectedKey === 'siriusB') {
+                selectStar('siriusA');
+              }
+            }
+          });
+        }
+
+        if (dom.btnPause) {
+          addTrackedListener(dom.btnPause, 'click', () => {
+            state.isPlaying = !state.isPlaying;
+            syncPauseButtonUI();
+          });
+        }
+
+        if (dom.btnReset) {
+          addTrackedListener(dom.btnReset, 'click', () => {
+            state.targetCamRadius = 9.2;
+            state.targetCamTheta = 0.0;
+            state.targetCamPhi = 1.57;
+          });
+        }
+
+        addTrackedListener(window, 'pagehide', disposeSimulation);
+      }
+
+      function disposeSimulation() {
+        if (state.disposed) return;
+        state.disposed = true;
+
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+
+        while (cleanupCallbacks.length > 0) {
+          const fn = cleanupCallbacks.pop();
+          try {
+            if (typeof fn === 'function') fn();
+          } catch (_err) {
+            // Ignore cleanup errors during teardown
+          }
+        }
+
+        for (let i = 0; i < threeCtx.textures.length; i++) {
+          try { threeCtx.textures[i].dispose(); } catch (_e) {}
+        }
+        for (let i = 0; i < threeCtx.geometries.length; i++) {
+          try { threeCtx.geometries[i].dispose(); } catch (_e) {}
+        }
+        for (let i = 0; i < threeCtx.materials.length; i++) {
+          try { threeCtx.materials[i].dispose(); } catch (_e) {}
+        }
+        if (threeCtx.renderer && typeof threeCtx.renderer.dispose === 'function') {
+          try { threeCtx.renderer.dispose(); } catch (_e) {}
+        }
+      }
+
+      function startApp() {
+        try {
+          syncCompanionButtonUI();
+          syncPauseButtonUI();
+          initScene();
+          bindEvents();
+          state.rafId = requestAnimationFrame(animate);
+        } catch (err) {
+          console.error('Failed to initialize Sirius simulation:', err);
+          showNotice('Simulation encountered an initialization error.');
+        }
+      }
+
+      if (document.readyState === 'complete') {
+        startApp();
+      } else {
+        window.addEventListener('load', startApp, { once: true });
+      }
+    })();
+  </script>
+</body>
+</html>
