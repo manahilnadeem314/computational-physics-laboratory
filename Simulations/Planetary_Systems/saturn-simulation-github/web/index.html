@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Saturn — 3D Simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070a;
+      color: #ffffff;
+      font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-weight: 200;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Minimalist Black & White Panels */
+    .bw-panel {
+      background: rgba(8, 8, 8, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+    }
+
+    /* Top-left Saturn Data Card */
+    #data-card {
+      position: fixed;
+      top: 24px;
+      left: 24px;
+      z-index: 10;
+      width: 276px;
+      border-radius: 2px;
+      transition: transform 0.28s ease, opacity 0.28s ease;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    #data-card.collapsed .card-header {
+      border-bottom-color: transparent;
+    }
+    .saturn-title {
+      font-size: 19px;
+      font-weight: 200;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+    .toggle-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      padding: 5px 8px;
+      border-radius: 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px;
+      font-weight: 300;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+    .card-body {
+      max-height: 420px;
+      overflow: hidden;
+      transition: max-height 0.32s ease, opacity 0.25s ease, padding 0.32s ease;
+      padding: 12px 16px 16px;
+      opacity: 1;
+    }
+    #data-card.collapsed .card-body {
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .data-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+    }
+    .data-row:last-child {
+      border-bottom: none;
+    }
+    .data-label {
+      color: rgba(255, 255, 255, 0.65);
+      font-weight: 200;
+      letter-spacing: 0.04em;
+    }
+    .data-value {
+      color: #ffffff;
+      font-weight: 300;
+      letter-spacing: 0.03em;
+      text-align: right;
+    }
+
+    /* Top-right Controls Toggle */
+    #controls-toggle {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 12;
+      padding: 10px 14px;
+      border-radius: 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px;
+      font-weight: 300;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #ffffff;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    #controls-toggle:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+
+    /* Right Control Panel */
+    #control-panel {
+      position: fixed;
+      top: 72px;
+      right: 24px;
+      z-index: 11;
+      width: 292px;
+      max-height: calc(100vh - 104px);
+      overflow-y: auto;
+      padding: 16px;
+      border-radius: 2px;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    #control-panel.hidden {
+      opacity: 0;
+      transform: translateY(-8px);
+      pointer-events: none;
+    }
+    .section-block {
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .section-block:last-child {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .section-title {
+      font-size: 10px;
+      font-weight: 300;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.72);
+      margin-bottom: 10px;
+    }
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .preset-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      padding: 7px 8px;
+      border-radius: 2px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px;
+      font-weight: 200;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+    .preset-btn:hover {
+      border-color: #ffffff;
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .preset-btn.active {
+      background: #ffffff;
+      color: #080808;
+      border-color: #ffffff;
+      font-weight: 400;
+    }
+    .slider-row {
+      margin-bottom: 12px;
+    }
+    .slider-row:last-child {
+      margin-bottom: 0;
+    }
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      margin-bottom: 5px;
+    }
+    .slider-name {
+      color: rgba(255, 255, 255, 0.85);
+      font-weight: 200;
+    }
+    .slider-val {
+      color: #ffffff;
+      font-weight: 300;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.26);
+      outline: none;
+      border-radius: 1px;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #080808;
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #080808;
+      cursor: pointer;
+    }
+    .action-row {
+      display: flex;
+      gap: 8px;
+    }
+    .action-btn {
+      flex: 1;
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      padding: 8px 10px;
+      border-radius: 2px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px;
+      font-weight: 300;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: #ffffff;
+    }
+
+    /* Hand-drawn play-triangle SVG styling */
+    .hand-triangle {
+      width: 11px;
+      height: 11px;
+      overflow: visible;
+      flex-shrink: 0;
+      transition: transform 0.22s ease;
+    }
+    .hand-triangle.rotated-down {
+      transform: rotate(90deg);
+    }
+    .hand-triangle.rotated-left {
+      transform: rotate(180deg);
+    }
+
+    /* Bottom-left subtle hint */
+    #hint-bar {
+      position: fixed;
+      bottom: 20px;
+      left: 24px;
+      z-index: 10;
+      font-size: 10px;
+      font-weight: 200;
+      letter-spacing: 0.08em;
+      color: rgba(255, 255, 255, 0.58);
+      pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Saturn Data Card -->
+  <aside id="data-card" class="bw-panel">
+    <div class="card-header">
+      <h1 class="saturn-title">Saturn</h1>
+      <button id="data-toggle-btn" class="toggle-btn" type="button" aria-expanded="true" title="Toggle Saturn Data">
+        <svg id="data-triangle" class="hand-triangle rotated-down" viewBox="0 0 16 16" fill="none">
+          <path d="M3.6 2.8C6.8 4.4 10.6 6.4 13.1 7.9C13.4 8.1 13.3 8.4 12.9 8.6C10.1 10.2 6.5 12.2 3.5 13.6C3.2 13.7 3.0 13.4 3.1 13.0C3.3 10.1 3.4 6.1 3.2 3.2C3.2 2.9 3.4 2.7 3.6 2.8Z"
+                stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="data-toggle-label">Hide</span>
+      </button>
+    </div>
+    <div id="data-card-body" class="card-body">
+      <div class="data-row">
+        <span class="data-label">Equatorial Radius</span>
+        <span class="data-value">58,232 km</span>
+      </div>
+      <div class="data-row">
+        <span class="data-label">Axial Tilt</span>
+        <span class="data-value">26.73 deg</span>
+      </div>
+      <div class="data-row">
+        <span class="data-label">Sidereal Day</span>
+        <span class="data-value">10h 33m</span>
+      </div>
+      <div class="data-row">
+        <span class="data-label">Orbital Period</span>
+        <span class="data-value">29.45 yr</span>
+      </div>
+      <div class="data-row">
+        <span class="data-label">Main Ring Span</span>
+        <span class="data-value">~282,000 km</span>
+      </div>
+      <div class="data-row">
+        <span class="data-label">Surface Gravity</span>
+        <span class="data-value">10.44 m/s2</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Top-Right Controls Toggle -->
+  <button id="controls-toggle" class="bw-panel" type="button" aria-expanded="true">
+    <svg id="controls-triangle" class="hand-triangle" viewBox="0 0 16 16" fill="none">
+      <path d="M3.6 2.8C6.8 4.4 10.6 6.4 13.1 7.9C13.4 8.1 13.3 8.4 12.9 8.6C10.1 10.2 6.5 12.2 3.5 13.6C3.2 13.7 3.0 13.4 3.1 13.0C3.3 10.1 3.4 6.1 3.2 3.2C3.2 2.9 3.4 2.7 3.6 2.8Z"
+            stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>Controls</span>
+  </button>
+
+  <!-- Right Control Panel -->
+  <section id="control-panel" class="bw-panel" aria-label="Simulation Controls">
+    <div class="section-block">
+      <div class="section-title">Camera Views</div>
+      <div class="preset-grid">
+        <button class="preset-btn active" data-preset="reference" type="button">Reference</button>
+        <button class="preset-btn" data-preset="ringPlane" type="button">Ring Plane</button>
+        <button class="preset-btn" data-preset="polar" type="button">Polar Crest</button>
+        <button class="preset-btn" data-preset="overview" type="button">Wide Orbit</button>
+      </div>
+    </div>
+
+    <div class="section-block">
+      <div class="section-title">Dynamics &amp; Visuals</div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span class="slider-name">Ring Velocity</span>
+          <span id="ring-speed-val" class="slider-val">1.00x</span>
+        </div>
+        <input id="ring-speed-slider" type="range" min="0" max="3" step="0.05" value="1" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span class="slider-name">Planet Spin</span>
+          <span id="spin-speed-val" class="slider-val">1.00x</span>
+        </div>
+        <input id="spin-speed-slider" type="range" min="0" max="4" step="0.05" value="1" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span class="slider-name">Bloom Intensity</span>
+          <span id="bloom-val" class="slider-val">0.00</span>
+        </div>
+        <input id="bloom-slider" type="range" min="0" max="1.8" step="0.02" value="0" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span class="slider-name">Sparkle</span>
+          <span id="sparkle-val" class="slider-val">0.00x</span>
+        </div>
+        <input id="sparkle-slider" type="range" min="0" max="2.5" step="0.05" value="0" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-top">
+          <span class="slider-name">Starfield and Cosmos</span>
+          <span id="starfield-val" class="slider-val">1.00x</span>
+        </div>
+        <input id="starfield-slider" type="range" min="0" max="2.2" step="0.05" value="1" />
+      </div>
+    </div>
+
+    <div class="section-block">
+      <div class="action-row">
+        <button id="pause-btn" class="action-btn" type="button">
+          <svg id="pause-triangle" class="hand-triangle" viewBox="0 0 16 16" fill="none">
+            <path d="M3.6 2.8C6.8 4.4 10.6 6.4 13.1 7.9C13.4 8.1 13.3 8.4 12.9 8.6C10.1 10.2 6.5 12.2 3.5 13.6C3.2 13.7 3.0 13.4 3.1 13.0C3.3 10.1 3.4 6.1 3.2 3.2C3.2 2.9 3.4 2.7 3.6 2.8Z"
+                  stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="pause-label">Pause</span>
+        </button>
+        <button id="reset-btn" class="action-btn" type="button">
+          <svg class="hand-triangle" viewBox="0 0 16 16" fill="none">
+            <path d="M3.6 2.8C6.8 4.4 10.6 6.4 13.1 7.9C13.4 8.1 13.3 8.4 12.9 8.6C10.1 10.2 6.5 12.2 3.5 13.6C3.2 13.7 3.0 13.4 3.1 13.0C3.3 10.1 3.4 6.1 3.2 3.2C3.2 2.9 3.4 2.7 3.6 2.8Z"
+                  stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Reset</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div id="hint-bar">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05070a);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 400);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.minDistance = 4.2;
+    controls.maxDistance = 48;
+
+    // Saturn system tilted at 26.73 degrees
+    const saturnSystem = new THREE.Group();
+    saturnSystem.rotation.z = THREE.MathUtils.degToRad(26.73);
+    saturnSystem.rotation.x = THREE.MathUtils.degToRad(9);
+    scene.add(saturnSystem);
+
+    const sunDir = new THREE.Vector3(0.75, 0.35, 0.55).normalize();
+
+    // Deep space background dome with stars, cluster, and subtle dust wisps
+    const bgUniforms = {
+      uTime: { value: 0 },
+      uStarfieldIntensity: { value: 1.0 }
+    };
+
+    const bgMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: bgUniforms,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uStarfieldIntensity;
+        varying vec3 vDir;
+
+        float hash31(vec3 p) {
+          p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+          p += dot(p, p.yxz + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+          float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+          float nx00 = mix(n000, n100, f.x);
+          float nx10 = mix(n010, n110, f.x);
+          float nx01 = mix(n001, n101, f.x);
+          float nx11 = mix(n011, n111, f.x);
+          float nxy0 = mix(nx00, nx10, f.y);
+          float nxy1 = mix(nx01, nx11, f.y);
+          return mix(nxy0, nxy1, f.z);
+        }
+
+        float fbm(vec3 p) {
+          float v = 0.0;
+          float amp = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += amp * noise3(p);
+            p = p * 2.03 + vec3(11.3, 7.1, 5.7);
+            amp *= 0.5;
+          }
+          return v;
+        }
+
+        float starLayer(vec3 d, float scale, float threshold, float timePhase) {
+          vec3 p = d * scale;
+          vec3 cell = floor(p);
+          vec3 local = fract(p) - 0.5;
+          float rnd = hash31(cell);
+          if (rnd < threshold) return 0.0;
+          vec3 jitter = (vec3(hash31(cell + 1.7), hash31(cell + 3.1), hash31(cell + 5.9)) - 0.5) * 0.65;
+          float dist = length(local - jitter);
+          float core = smoothstep(0.22, 0.0, dist);
+          float halo = exp(-dist * dist * 28.0) * 0.45;
+          float twinkle = 0.75 + 0.25 * sin(uTime * 1.8 + rnd * 62.83 + timePhase);
+          return (core + halo) * twinkle * smoothstep(threshold, 1.0, rnd);
+        }
+
+        void main() {
+          vec3 d = normalize(vDir);
+          float band = exp(-pow((d.y * 0.85 + d.x * 0.42) * 3.4, 2.0));
+          float wisp1 = fbm(d * 4.5 + vec3(0.0, uTime * 0.008, 0.0));
+          float wisp2 = fbm(d * 10.5 - vec3(uTime * 0.006, 0.0, 2.1));
+
+          vec3 baseSpace = vec3(0.018, 0.024, 0.036);
+          vec3 dustNebula = mix(vec3(0.032, 0.045, 0.068), vec3(0.085, 0.068, 0.052), smoothstep(0.45, 0.82, wisp2));
+          vec3 col = baseSpace + dustNebula * band * wisp1 * 0.65 * uStarfieldIntensity;
+
+          // Distant cluster glow
+          vec3 clusterDir = normalize(vec3(-0.62, 0.42, -0.66));
+          float clusterAng = max(dot(d, clusterDir), 0.0);
+          col += vec3(0.14, 0.17, 0.23) * pow(clusterAng, 28.0) * 0.55 * uStarfieldIntensity;
+
+          float s1 = starLayer(d, 75.0, 0.965, 0.0);
+          float s2 = starLayer(d, 155.0, 0.978, 1.7);
+          float s3 = starLayer(d, 260.0, 0.986, 3.4);
+
+          float tempMix = hash31(floor(d * 155.0) + 9.2);
+          vec3 starTint = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.90, 0.74), tempMix);
+          col += starTint * (s1 * 1.15 + s2 * 0.85 + s3 * 0.6) * uStarfieldIntensity;
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    const bgDome = new THREE.Mesh(new THREE.SphereGeometry(180, 48, 32), bgMat);
+    scene.add(bgDome);
+
+    // Saturn Planet Shader
+    const planetUniforms = {
+      uTime: { value: 0 },
+      uSunDir: { value: sunDir },
+      uRingInner: { value: 2.85 },
+      uRingOuter: { value: 7.4 }
+    };
+
+    const planetMat = new THREE.ShaderMaterial({
+      uniforms: planetUniforms,
+      vertexShader: `
+        varying vec3 vNormalWorld;
+        varying vec3 vPosLocal;
+        varying vec3 vViewDir;
+        void main() {
+          vPosLocal = position;
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vNormalWorld = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - worldPos.xyz);
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform float uRingInner;
+        uniform float uRingOuter;
+        varying vec3 vNormalWorld;
+        varying vec3 vPosLocal;
+        varying vec3 vViewDir;
+
+        float hash(float n) { return fract(sin(n) * 43758.5453123); }
+        float noise1D(float x) {
+          float i = floor(x);
+          float f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(hash(i), hash(i + 1.0), f);
+        }
+
+        void main() {
+          vec3 n = normalize(vNormalWorld);
+          vec3 v = normalize(vViewDir);
+          float lat = vPosLocal.y / 2.0; // -1 to +1
+          float lon = atan(vPosLocal.z, vPosLocal.x);
+
+          // Atmospheric zonal bands & eddies
+          float wave = noise1D(lat * 18.0 + sin(lon * 3.0 + lat * 8.0 + uTime * 0.08) * 0.18);
+          float fineBands = 0.5 + 0.5 * sin(lat * 44.0 + wave * 4.2 + lon * 1.0);
+          float broadBands = 0.5 + 0.5 * cos(lat * 11.0 - wave * 1.8);
+
+          vec3 darkUmber = vec3(0.24, 0.15, 0.08);
+          vec3 warmGold = vec3(0.86, 0.63, 0.34);
+          vec3 creamBand = vec3(0.95, 0.84, 0.63);
+          vec3 polarTeal = vec3(0.22, 0.31, 0.36);
+
+          vec3 baseCol = mix(darkUmber, warmGold, broadBands);
+          baseCol = mix(baseCol, creamBand, fineBands * 0.55);
+          float polarMask = smoothstep(0.55, 0.96, abs(lat));
+          baseCol = mix(baseCol, polarTeal, polarMask * 0.58);
+
+          // Solar illumination & ring shadow approximation in local space
+          float ndotl = max(dot(n, normalize(uSunDir)), 0.0);
+          float terminator = smoothstep(-0.12, 0.45, dot(n, normalize(uSunDir)));
+
+          // Equatorial ring shadow across lower/mid bands
+          float ringPlaneShadow = 1.0;
+          if (abs(vPosLocal.y) < 0.25 && vPosLocal.x < 0.2) {
+            float rDist = length(vPosLocal.xz);
+            if (rDist > uRingInner && rDist < uRingOuter) {
+              float bandShadow = 0.55 + 0.45 * sin(rDist * 14.0);
+              ringPlaneShadow = mix(0.26, 0.52, bandShadow);
+            }
+          }
+
+          // Warm golden ring-shine on southern hemisphere
+          float ringBounce = smoothstep(0.1, -0.85, lat) * 0.24;
+          vec3 bounceCol = vec3(0.95, 0.58, 0.22) * ringBounce;
+
+          // Cool blue-teal Fresnel limb rim glow
+          float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.4);
+          vec3 rimCol = vec3(0.45, 0.72, 0.88) * fresnel * (0.35 + 0.65 * terminator);
+
+          vec3 litColor = baseCol * (0.06 + 1.05 * ndotl * ringPlaneShadow) + bounceCol + rimCol;
+          gl_FragColor = vec4(litColor, 1.0);
+        }
+      `
+    });
+
+    const saturnGeom = new THREE.SphereGeometry(2.0, 96, 96);
+    saturnGeom.scale(1.0, 0.902, 1.0); // oblate spheroid
+    const saturnMesh = new THREE.Mesh(saturnGeom, planetMat);
+    saturnSystem.add(saturnMesh);
+
+    // Striated concentric ring disc
+    const ringUniforms = {
+      uTime: { value: 0 },
+      uSunDir: { value: sunDir },
+      uInner: { value: 2.85 },
+      uOuter: { value: 7.4 }
+    };
+
+    const ringMat = new THREE.ShaderMaterial({
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      uniforms: ringUniforms,
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vWorldPos;
+        void main() {
+          vLocalPos = position;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform float uInner;
+        uniform float uOuter;
+        varying vec3 vLocalPos;
+        varying vec3 vWorldPos;
+
+        float hash1(float n) { return fract(sin(n) * 43758.5453); }
+        float vnoise(float x) {
+          float i = floor(x);
+          float f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(hash1(i), hash1(i + 1.0), f);
+        }
+
+        void main() {
+          float r = length(vLocalPos.xy);
+          if (r < uInner || r > uOuter) discard;
+          float t = (r - uInner) / (uOuter - uInner);
+          float angle = atan(vLocalPos.y, vLocalPos.x);
+
+          // Concentric ringlets, Cassini Division (~0.62-0.69), Encke Gap (~0.87)
+          float ringlets = vnoise(r * 28.0) * 0.55 + vnoise(r * 74.0) * 0.30 + vnoise(r * 155.0) * 0.15;
+          float cassini = 1.0 - 0.86 * smoothstep(0.60, 0.625, t) * (1.0 - smoothstep(0.675, 0.70, t));
+          float encke = 1.0 - 0.78 * smoothstep(0.862, 0.870, t) * (1.0 - smoothstep(0.876, 0.884, t));
+
+          float edgeFade = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.95, 1.0, t));
+          float density = ringlets * cassini * encke * edgeFade;
+
+          // Warm amber/gold & subtle teal-cyan iridescence
+          vec3 innerGold = vec3(0.98, 0.74, 0.36);
+          vec3 midAmber = vec3(0.84, 0.56, 0.26);
+          vec3 outerSilver = vec3(0.72, 0.78, 0.84);
+          vec3 col = mix(innerGold, midAmber, smoothstep(0.0, 0.58, t));
+          col = mix(col, outerSilver, smoothstep(0.68, 1.0, t));
+
+          float iridescence = 0.5 + 0.5 * sin(r * 19.0 + angle * 2.0);
+          col = mix(col, vec3(0.45, 0.78, 0.86), iridescence * 0.14);
+
+          // Planet shadow cylinder cast onto the rings
+          vec3 sDir = normalize(uSunDir);
+          vec3 pToFrag = vWorldPos;
+          float proj = dot(pToFrag, sDir);
+          float shadowFactor = 1.0;
+          if (proj < 0.0) {
+            vec3 closest = pToFrag - sDir * proj;
+            float dAxis = length(closest);
+            shadowFactor = smoothstep(1.65, 2.15, dAxis);
+          }
+
+          float alpha = clamp(density * (0.28 + 0.52 * shadowFactor), 0.0, 0.85);
+          gl_FragColor = vec4(col * (0.45 + 0.85 * shadowFactor), alpha);
+        }
+      `
+    });
+
+    const ringGeom = new THREE.RingGeometry(2.85, 7.4, 180, 1);
+    const ringMesh = new THREE.Mesh(ringGeom, ringMat);
+    ringMesh.rotation.x = Math.PI * 0.5;
+    saturnSystem.add(ringMesh);
+
+    // Keplerian orbiting ice & dust particles
+    const particleCount = 24000;
+    const pPositions = new Float32Array(particleCount * 3);
+    const pRadii = new Float32Array(particleCount);
+    const pAngles = new Float32Array(particleCount);
+    const pSpeeds = new Float32Array(particleCount);
+    const pSizes = new Float32Array(particleCount);
+    const pPhases = new Float32Array(particleCount);
+    const pColors = new Float32Array(particleCount * 3);
+
+    for (let i = 0; i < particleCount; i++) {
+      // Cluster denser in B/A ring bands, sparse in Cassini gap
+      let radius;
+      const u = Math.random();
+      if (u < 0.58) {
+        radius = THREE.MathUtils.lerp(2.95, 5.15, Math.pow(Math.random(), 0.85));
+      } else if (u < 0.66) {
+        radius = THREE.MathUtils.lerp(5.15, 5.55, Math.random()); // Cassini division sparse
+      } else {
+        radius = THREE.MathUtils.lerp(5.55, 7.35, Math.random());
+      }
+
+      const angle = Math.random() * Math.PI * 2;
+      const yOffset = (Math.random() - 0.5) * 0.09;
+
+      pPositions[i * 3] = Math.cos(angle) * radius;
+      pPositions[i * 3 + 1] = yOffset;
+      pPositions[i * 3 + 2] = Math.sin(angle) * radius;
+
+      pRadii[i] = radius;
+      pAngles[i] = angle;
+      pSpeeds[i] = 1.45 / Math.pow(radius, 1.35);
+      pSizes[i] = 0.6 + Math.pow(Math.random(), 3.0) * 2.4;
+      pPhases[i] = Math.random() * Math.PI * 2;
+
+      const warmMix = Math.random();
+      const c = new THREE.Color().lerpColors(
+        new THREE.Color(0xffcf86),
+        new THREE.Color(0xdce8f2),
+        warmMix * 0.45
+      );
+      pColors[i * 3] = c.r;
+      pColors[i * 3 + 1] = c.g;
+      pColors[i * 3 + 2] = c.b;
+    }
+
+    const particleGeom = new THREE.BufferGeometry();
+    particleGeom.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    particleGeom.setAttribute('aColor', new THREE.BufferAttribute(pColors, 3));
+    particleGeom.setAttribute('aSize', new THREE.BufferAttribute(pSizes, 1));
+    particleGeom.setAttribute('aPhase', new THREE.BufferAttribute(pPhases, 1));
+
+    const particleUniforms = {
+      uTime: { value: 0 },
+      uSparkleIntensity: { value: 0.0 }, // Starts at lowest setting (0.0)
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) }
+    };
+
+    const particleMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: particleUniforms,
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute float aSize;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uSparkleIntensity;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vSparkle;
+
+        void main() {
+          vColor = aColor;
+          float glint = pow(0.5 + 0.5 * sin(uTime * 3.6 + aPhase * 5.0), 8.0);
+          vSparkle = 0.25 + glint * uSparkleIntensity * 1.8;
+
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * (1.0 + glint * uSparkleIntensity * 0.9) * uPixelRatio * (18.0 / max(-mvPosition.z, 1.0));
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vSparkle;
+        void main() {
+          vec2 c = gl_PointCoord - 0.5;
+          float d = length(c) * 2.0;
+          if (d > 1.0) discard;
+          float falloff = pow(1.0 - d, 2.2);
+          gl_FragColor = vec4(vColor * vSparkle, falloff * 0.72);
+        }
+      `
+    });
+
+    const ringParticles = new THREE.Points(particleGeom, particleMat);
+    saturnSystem.add(ringParticles);
+
+    // Post-processing Composer with Bloom starting at 0.0
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.0, // strength = 0.0 on initial load
+      0.55,
+      0.82
+    );
+    composer.addPass(bloomPass);
+
+    // Camera Presets
+    const presets = {
+      reference: { pos: new THREE.Vector3(6.6, 3.8, 8.8), target: new THREE.Vector3(0, -0.15, 0) },
+      ringPlane: { pos: new THREE.Vector3(0.0, 0.75, 11.5), target: new THREE.Vector3(0, 0, 0) },
+      polar: { pos: new THREE.Vector3(2.8, 11.2, 4.2), target: new THREE.Vector3(0, 0, 0) },
+      overview: { pos: new THREE.Vector3(12.5, 7.8, 16.5), target: new THREE.Vector3(0, 0, 0) }
+    };
+
+    let targetCamPos = presets.reference.pos.clone();
+    let targetLookAt = presets.reference.target.clone();
+    camera.position.copy(targetCamPos);
+    controls.target.copy(targetLookAt);
+
+    function setPreset(name, instant = false) {
+      const p = presets[name] || presets.reference;
+      targetCamPos.copy(p.pos);
+      targetLookAt.copy(p.target);
+      if (instant) {
+        camera.position.copy(targetCamPos);
+        controls.target.copy(targetLookAt);
+      }
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.preset === name);
+      });
+    }
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => setPreset(btn.dataset.preset, false));
+    });
+
+    // Top-Left Data Card Toggle (Slide / Toggle In or Out)
+    const dataCard = document.getElementById('data-card');
+    const dataToggleBtn = document.getElementById('data-toggle-btn');
+    const dataToggleLabel = document.getElementById('data-toggle-label');
+    const dataTriangle = document.getElementById('data-triangle');
+    let dataExpanded = true;
+
+    dataToggleBtn.addEventListener('click', () => {
+      dataExpanded = !dataExpanded;
+      dataCard.classList.toggle('collapsed', !dataExpanded);
+      dataToggleBtn.setAttribute('aria-expanded', String(dataExpanded));
+      dataToggleLabel.textContent = dataExpanded ? 'Hide' : 'Show';
+      dataTriangle.classList.toggle('rotated-down', dataExpanded);
+      dataTriangle.classList.toggle('rotated-left', !dataExpanded);
+    });
+
+    // Right Control Panel Toggle
+    const controlsToggle = document.getElementById('controls-toggle');
+    const controlPanel = document.getElementById('control-panel');
+    const controlsTriangle = document.getElementById('controls-triangle');
+    let panelOpen = true;
+
+    controlsToggle.addEventListener('click', () => {
+      panelOpen = !panelOpen;
+      controlPanel.classList.toggle('hidden', !panelOpen);
+      controlsToggle.setAttribute('aria-expanded', String(panelOpen));
+      controlsTriangle.classList.toggle('rotated-down', panelOpen);
+    });
+    controlsTriangle.classList.add('rotated-down');
+
+    // Sliders & Controls
+    const ringSpeedSlider = document.getElementById('ring-speed-slider');
+    const spinSpeedSlider = document.getElementById('spin-speed-slider');
+    const bloomSlider = document.getElementById('bloom-slider');
+    const sparkleSlider = document.getElementById('sparkle-slider');
+    const starfieldSlider = document.getElementById('starfield-slider');
+
+    const ringSpeedVal = document.getElementById('ring-speed-val');
+    const spinSpeedVal = document.getElementById('spin-speed-val');
+    const bloomVal = document.getElementById('bloom-val');
+    const sparkleVal = document.getElementById('sparkle-val');
+    const starfieldVal = document.getElementById('starfield-val');
+
+    let ringSpeed = 1.0;
+    let spinSpeed = 1.0;
+    let isPaused = false;
+
+    function syncReadouts() {
+      ringSpeedVal.textContent = `${Number(ringSpeedSlider.value).toFixed(2)}x`;
+      spinSpeedVal.textContent = `${Number(spinSpeedSlider.value).toFixed(2)}x`;
+      bloomVal.textContent = Number(bloomSlider.value).toFixed(2);
+      sparkleVal.textContent = `${Number(sparkleSlider.value).toFixed(2)}x`;
+      starfieldVal.textContent = `${Number(starfieldSlider.value).toFixed(2)}x`;
+
+      ringSpeed = Number(ringSpeedSlider.value);
+      spinSpeed = Number(spinSpeedSlider.value);
+      bloomPass.strength = Number(bloomSlider.value);
+      particleUniforms.uSparkleIntensity.value = Number(sparkleSlider.value);
+      bgUniforms.uStarfieldIntensity.value = Number(starfieldSlider.value);
+    }
+
+    [ringSpeedSlider, spinSpeedSlider, bloomSlider, sparkleSlider, starfieldSlider].forEach(el => {
+      el.addEventListener('input', syncReadouts);
+    });
+
+    const pauseBtn = document.getElementById('pause-btn');
+    const pauseLabel = document.getElementById('pause-label');
+    pauseBtn.addEventListener('click', () => {
+      isPaused = !isPaused;
+      pauseLabel.textContent = isPaused ? 'Resume' : 'Pause';
+    });
+
+    const resetBtn = document.getElementById('reset-btn');
+    resetBtn.addEventListener('click', () => {
+      ringSpeedSlider.value = '1';
+      spinSpeedSlider.value = '1';
+      bloomSlider.value = '0';
+      sparkleSlider.value = '0';
+      starfieldSlider.value = '1';
+      isPaused = false;
+      pauseLabel.textContent = 'Pause';
+      syncReadouts();
+      setPreset('reference', false);
+    });
+
+    syncReadouts();
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.setSize(window.innerWidth, window.innerHeight);
+      particleUniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
+    });
+
+    // Animation loop
+    const clock = new THREE.Clock();
+    let simTime = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (!isPaused) {
+        simTime += dt;
+        saturnMesh.rotation.y += dt * 0.22 * spinSpeed;
+        ringMesh.rotation.z -= dt * 0.04 * ringSpeed;
+
+        const posAttr = particleGeom.getAttribute('position');
+        const arr = posAttr.array;
+        for (let i = 0; i < particleCount; i++) {
+          pAngles[i] += pSpeeds[i] * dt * 0.35 * ringSpeed;
+          const r = pRadii[i];
+          const a = pAngles[i];
+          arr[i * 3] = Math.cos(a) * r;
+          arr[i * 3 + 2] = Math.sin(a) * r;
+        }
+        posAttr.needsUpdate = true;
+      }
+
+      bgUniforms.uTime.value = simTime;
+      planetUniforms.uTime.value = simTime;
+      ringUniforms.uTime.value = simTime;
+      particleUniforms.uTime.value = simTime;
+
+      camera.position.lerp(targetCamPos, 0.06);
+      controls.target.lerp(targetLookAt, 0.08);
+      controls.update();
+
+      composer.render();
+    }
+
+    animate();
+  </script>
+</body>
+</html>
