@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guaranteed Offline Black Hole Simulator</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #020208;
+            font-family: sans-serif;
+            color: white;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        .ui-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 15, 25, 0.85);
+            padding: 12px 24px;
+            border-radius: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 14px;
+            pointer-events: none;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ui-panel">
+        Real-time Mathematical Accretion Disk Simulation
+    </div>
+
+    <canvas id="bhCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('bhCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Resize handling
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Generate static background stars
+        const stars = [];
+        for (let i = 0; i < 300; i++) {
+            stars.push({
+                x: Math.random() * 2000 - 1000,
+                y: Math.random() * 2000 - 1000,
+                size: Math.random() * 1.5 + 0.5,
+                opacity: Math.random() * 0.5 + 0.5
+            });
+        }
+
+        let time = 0;
+
+        function draw() {
+            time += 0.02;
+            
+            // Clear screen with a slight trail effect
+            ctx.fillStyle = '#020206';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const maxRadius = Math.min(canvas.width, canvas.height) * 0.4;
+
+            // 1. Draw Starfield Background
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            stars.forEach(star => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`;
+                ctx.fillRect(star.x, star.y, star.size, star.size);
+            });
+            ctx.restore();
+
+            // 2. Draw The Accretion Disk (Layered mathematically for realism)
+            // We simulate the Interstellar profile by drawing concentric rings with a Doppler shear
+            for (let r = maxRadius; r > 45; r -= 1.5) {
+                const normalizedRadius = (r - 45) / (maxRadius - 45);
+                
+                for (let angle = 0; angle < Math.PI * 2; angle += 0.04) {
+                    // Gravitational shear: inner parts rotate faster
+                    const speed = 2.5 / Math.sqrt(r);
+                    const dynamicAngle = angle + time * speed;
+
+                    // Calculate screen placement coordinates for a tilted disk profile
+                    const diskX = centerX + r * Math.cos(dynamicAngle);
+                    const diskY = centerY + (r * 0.35) * Math.sin(dynamicAngle); // Compressed Y simulates 3D tilt
+
+                    // Relativistic Doppler Beaming: Left side traveling toward viewer is bright, right side fades out
+                    const cosValue = Math.cos(dynamicAngle); 
+                    const dopplerBoost = Math.pow((1.0 - cosValue * 0.7), 2.5);
+
+                    // Add dynamic dust clumps via a wave function approximation
+                    const noisePattern = Math.sin(angle * 5 + r * 0.1) * Math.cos(angle * 2 - time);
+                    if (noisePattern < -0.3 && r > 70) continue; // Skip random spaces to form cosmic gaps
+
+                    // Mix high-dynamic-range fire colors based on temperature/proximity
+                    let red = 0, green = 0, blue = 0;
+                    if (normalizedRadius < 0.2) {
+                        // White hot inner core
+                        red = 255; green = 230; blue = 200;
+                    } else if (normalizedRadius < 0.6) {
+                        // Intense blazing orange middle ring
+                        red = 240; green = 120; blue = 20;
+                    } else {
+                        // Deep fading red outermost edge
+                        red = 160; green = 30; blue = 5;
+                    }
+
+                    // Apply the doppler brightness scaling directly to the pixel opacity
+                    const alpha = (1.0 - normalizedRadius) * 0.3 * dopplerBoost;
+
+                    ctx.fillStyle = `rgba(${Math.floor(red)}, ${Math.floor(green)}, ${Math.floor(blue)}, ${alpha})`;
+                    ctx.fillRect(diskX, diskY, 3, 3);
+                }
+            }
+
+            // 3. Draw Gravitational Lensing Overhead Halo Ring
+            // Light path bending maps the disk over the top of the event horizon
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 56, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(240, 130, 20, 0.4)';
+            ctx.lineWidth = 14;
+            ctx.stroke();
+
+            // 4. The Photon Sphere Boundary
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 48, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 200, 100, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // 5. Core Event Horizon Shadow
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 45, 0, Math.PI * 2);
+            ctx.fillStyle = '#000000';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#000000';
+            ctx.fill();
+            ctx.shadowBlur = 0; // Reset canvas effects shadow tracking
+
+            requestAnimationFrame(draw);
+        }
+
+        draw();
+    </script>
+</body>
+</html>
