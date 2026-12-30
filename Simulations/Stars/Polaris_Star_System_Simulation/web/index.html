@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polaris Star System Simulation</title>
+
+  <!-- Google Fonts: Montserrat 100 for headings, Inter & JetBrains Mono for clean UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400&family=Montserrat:wght@100;200&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            montserrat: ['"Montserrat"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #161712;
+      color: #f4f5ee;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Thin display font for headings */
+    h1,
+    h2,
+    h3,
+    .heading-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.14em;
+    }
+
+    #canvasMount {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #canvasMount canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #canvasMount canvas:active {
+      cursor: grabbing;
+    }
+
+    .star-label {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.04em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78);
+    }
+
+    /* Simple warm cream range slider */
+    input[type='range'].polaris-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #2b2b29;
+      height: 4px;
+      border-radius: 0;
+      outline: none;
+    }
+
+    input[type='range'].polaris-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 0;
+      background: #f5f0d8;
+      border: 2px solid #000000;
+      cursor: pointer;
+    }
+
+    input[type='range'].polaris-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 0;
+      background: #f5f0d8;
+      border: 2px solid #000000;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-Viewport Interactive 3D WebGL Mount -->
+  <div id="canvasMount" aria-label="Polaris Star System 3D View"></div>
+
+  <!-- Live Screen-Projected Star Labels -->
+  <div id="polarisLabelsLayer" class="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+    <div
+      id="labelPolarisAb"
+      class="star-label fixed -translate-y-1/2 whitespace-nowrap text-xl sm:text-3xl text-stone-100/95"
+    >
+      Polaris Ab
+    </div>
+    <div
+      id="labelPolarisA"
+      class="star-label fixed -translate-y-1/2 whitespace-nowrap text-2xl sm:text-4xl text-stone-100/95"
+    >
+      Polaris A
+    </div>
+  </div>
+
+  <!-- Hover Tooltip -->
+  <div
+    id="hoverTooltip"
+    class="pointer-events-none fixed z-30 hidden rounded-none border border-neutral-800 bg-black px-2.5 py-1 text-xs text-neutral-100 shadow-lg"
+  ></div>
+
+  <!-- HUD Layout -->
+  <div class="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3.5 sm:p-5 md:flex-row md:items-start">
+    <!-- Top-Left Title Card -->
+    <header class="pointer-events-auto max-w-xs rounded-none border border-neutral-800 bg-black px-4 py-3 shadow-lg">
+      <h1 class="text-lg sm:text-2xl text-neutral-100">
+        Polaris System
+      </h1>
+      <p class="mt-1 text-xs text-neutral-400">
+        Drag to look around, scroll to zoom, or click a star.
+      </p>
+    </header>
+
+    <!-- Right-Hand Star Notes & Controls -->
+    <aside
+      aria-label="Star notes and controls"
+      class="pointer-events-auto mt-auto md:mt-0 w-full md:w-72 rounded-none border border-neutral-800 bg-black p-4 shadow-lg text-neutral-200"
+    >
+      <div class="flex items-baseline justify-between border-b border-neutral-800 pb-2.5">
+        <div>
+          <h2 class="text-sm text-neutral-100">
+            Alpha Ursae Minoris
+          </h2>
+          <p class="text-xs text-neutral-400">
+            About 447 light-years away
+          </p>
+        </div>
+        <span id="metricTemp" class="font-mono text-xs text-neutral-300">
+          6,015 K
+        </span>
+      </div>
+
+      <!-- Plain-Language Facts Row -->
+      <div class="mt-3 grid grid-cols-3 gap-2 rounded-none border border-neutral-800/90 bg-black p-2.5 text-xs">
+        <div>
+          <span class="block text-[11px] text-neutral-400">Class</span>
+          <span class="text-neutral-100">F7Ib star</span>
+        </div>
+        <div>
+          <span class="block text-[11px] text-neutral-400">Cycle</span>
+          <span class="text-neutral-100">3.97 days</span>
+        </div>
+        <div>
+          <span class="block text-[11px] text-neutral-400">System</span>
+          <span class="text-neutral-100">Multiple</span>
+        </div>
+      </div>
+
+      <!-- Selected Star Notes -->
+      <div class="mt-3 rounded-none border border-neutral-800/90 bg-black p-3">
+        <h3 id="inspectTitle" class="text-xs text-neutral-100">
+          About this star &middot; Polaris A
+        </h3>
+        <p id="inspectDesc" class="mt-1.5 text-xs leading-relaxed text-neutral-300">
+          A bright yellow-white supergiant that slowly swells and dims like a Cepheid variable.
+        </p>
+      </div>
+
+      <!-- Simple Controls -->
+      <div class="mt-3.5 space-y-3">
+        <div>
+          <div class="mb-1 flex items-center justify-between text-xs text-neutral-300">
+            <label for="sliderPulse">Pulse speed</label>
+            <span id="valPulse" class="font-mono text-neutral-400">1.0x</span>
+          </div>
+          <input
+            id="sliderPulse"
+            type="range"
+            min="0.2"
+            max="2.5"
+            step="0.05"
+            value="1.0"
+            class="polaris-slider w-full"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="btnLabels"
+            type="button"
+            class="rounded-none border border-neutral-700 bg-black px-2.5 py-1.5 text-xs text-neutral-100 hover:border-neutral-500 active:scale-[0.99] transition"
+          >
+            Star labels: On
+          </button>
+
+          <button
+            id="btnPause"
+            type="button"
+            class="rounded-none border border-neutral-700 bg-black px-2.5 py-1.5 text-xs text-neutral-100 hover:border-neutral-500 active:scale-[0.99] transition"
+          >
+            <span id="pauseIcon">&#10074;&#10074;</span>
+            <span id="pauseText">Pause</span>
+          </button>
+        </div>
+
+        <button
+          id="btnReset"
+          type="button"
+          class="w-full rounded-none border border-neutral-800 bg-black px-3 py-1.5 text-xs text-neutral-300 hover:border-neutral-600 hover:text-neutral-100 active:scale-[0.99] transition"
+        >
+          Reset view
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * Polaris Star System 3D Simulation
+     * Renders Polaris A (F7Ib supergiant with soft glow and gentle Cepheid pulsation)
+     * and Polaris Ab (companion star in the upper-left), with safe guards throughout.
+     */
+    (function () {
+      'use strict';
+
+      const mount = document.getElementById('canvasMount');
+      const labelPolarisA = document.getElementById('labelPolarisA');
+      const labelPolarisAb = document.getElementById('labelPolarisAb');
+      const hoverTooltip = document.getElementById('hoverTooltip');
+      const metricTemp = document.getElementById('metricTemp');
+      const inspectTitle = document.getElementById('inspectTitle');
+      const inspectDesc = document.getElementById('inspectDesc');
+
+      const sliderPulse = document.getElementById('sliderPulse');
+      const valPulse = document.getElementById('valPulse');
+      const btnLabels = document.getElementById('btnLabels');
+      const btnPause = document.getElementById('btnPause');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const pauseText = document.getElementById('pauseText');
+      const btnReset = document.getElementById('btnReset');
+
+      const STAR_INFO = {
+        polarisA: {
+          title: 'About this star \u00b7 Polaris A',
+          desc: 'A bright yellow-white supergiant that slowly swells and dims like a Cepheid variable.'
+        },
+        polarisAb: {
+          title: 'About this star \u00b7 Polaris Ab',
+          desc: 'A smaller companion star orbiting close to Polaris A, visible near the upper-left edge of the glare.'
+        }
+      };
+
+      const state = {
+        width: Math.max(1, window.innerWidth || 1),
+        height: Math.max(1, window.innerHeight || 1),
+        isPlaying: true,
+        pulseRate: 1.0,
+        showLabels: true,
+        simTime: 0,
+        orbitAngle: 0.0,
+        selectedKey: 'polarisA',
+
+        camRadius: 10.5,
+        targetCamRadius: 10.5,
+        camTheta: 0.0,
+        targetCamTheta: 0.0,
+        camPhi: 1.57,
+        targetCamPhi: 1.57,
+        lastSec: 0
+      };
+
+      let scene = null;
+      let camera = null;
+      let renderer = null;
+      let polarisAGroup = null;
+      let polarisAMesh = null;
+      let polarisAGlowSprite = null;
+      let polarisAHaloSprite = null;
+      let polarisAbGroup = null;
+      let polarisAbMesh = null;
+      let polarisAbGlowSprite = null;
+      let raycaster = null;
+      let pointerNdc = null;
+      const pickables = [];
+
+      function hasThree() {
+        return typeof window.THREE !== 'undefined' && window.THREE !== null;
+      }
+
+      function makeGlowTexture(stops) {
+        if (!hasThree()) return null;
+        try {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return null;
+
+          const half = size * 0.5;
+          const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+          for (let i = 0; i < stops.length; i++) {
+            grad.addColorStop(stops[i][0], stops[i][1]);
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, size, size);
+
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.needsUpdate = true;
+          return tex;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function buildSkyBackdrop() {
+        if (!scene || !hasThree()) return;
+        try {
+          const count = 950;
+          const pos = new Float32Array(count * 3);
+          const cols = new Float32Array(count * 3);
+
+          for (let i = 0; i < count; i++) {
+            const th = Math.random() * Math.PI * 2;
+            const ph = Math.acos(2 * Math.random() - 1);
+            const dist = 34 + Math.random() * 65;
+            pos[i * 3] = dist * Math.sin(ph) * Math.cos(th);
+            pos[i * 3 + 1] = dist * Math.cos(ph);
+            pos[i * 3 + 2] = dist * Math.sin(ph) * Math.sin(th);
+
+            const warm = Math.random() > 0.35;
+            cols[i * 3] = warm ? 0.96 : 0.82;
+            cols[i * 3 + 1] = warm ? 0.95 : 0.86;
+            cols[i * 3 + 2] = warm ? 0.84 : 0.94;
+          }
+
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+
+          const stars = new THREE.Points(
+            geo,
+            new THREE.PointsMaterial({
+              size: 0.17,
+              vertexColors: true,
+              transparent: true,
+              opacity: 0.55
+            })
+          );
+          scene.add(stars);
+
+          const dustTex = makeGlowTexture([
+            [0.0, 'rgba(130, 126, 92, 0.16)'],
+            [0.55, 'rgba(72, 74, 54, 0.08)'],
+            [1.0, 'rgba(22, 23, 18, 0.0)']
+          ]);
+          if (dustTex) {
+            const dustSprite = new THREE.Sprite(
+              new THREE.SpriteMaterial({
+                map: dustTex,
+                transparent: true,
+                depthWrite: false
+              })
+            );
+            dustSprite.position.set(0, 0, -20);
+            dustSprite.scale.set(36, 28, 1);
+            scene.add(dustSprite);
+          }
+        } catch (err) {
+          // Ignore optional backdrop errors so core stars still render
+        }
+      }
+
+      function updateCamera() {
+        if (!camera || !hasThree()) return;
+        try {
+          const sinPhi = Math.sin(state.camPhi);
+          camera.position.set(
+            state.camRadius * sinPhi * Math.sin(state.camTheta),
+            state.camRadius * Math.cos(state.camPhi),
+            state.camRadius * sinPhi * Math.cos(state.camTheta)
+          );
+          camera.lookAt(0, 0.35, 0);
+        } catch (err) {
+          // Safe guard if called before camera is ready
+        }
+      }
+
+      function initScene() {
+        if (!mount || !hasThree()) return;
+        try {
+          state.width = Math.max(1, mount.clientWidth || window.innerWidth || 1);
+          state.height = Math.max(1, mount.clientHeight || window.innerHeight || 1);
+
+          renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            powerPreference: 'high-performance'
+          });
+          if (!renderer || !renderer.domElement) return;
+
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(state.width, state.height);
+
+          mount.innerHTML = '';
+          mount.appendChild(renderer.domElement);
+
+          scene = new THREE.Scene();
+          scene.background = new THREE.Color(0x1e2018);
+
+          camera = new THREE.PerspectiveCamera(42, state.width / state.height, 0.1, 220);
+          updateCamera();
+
+          buildSkyBackdrop();
+          pickables.length = 0;
+
+          // Polaris A (Bright yellow-white supergiant)
+          polarisAGroup = new THREE.Group();
+          polarisAGroup.position.set(-0.75, -0.78, 0);
+          scene.add(polarisAGroup);
+
+          polarisAMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(1.75, 64, 64),
+            new THREE.MeshBasicMaterial({ color: 0xfffef0 })
+          );
+          polarisAMesh.userData = { key: 'polarisA', label: 'Polaris A' };
+          polarisAGroup.add(polarisAMesh);
+          pickables.push(polarisAMesh);
+
+          const innerGlowTex = makeGlowTexture([
+            [0.0, 'rgba(255, 255, 245, 0.98)'],
+            [0.36, 'rgba(254, 250, 210, 0.72)'],
+            [0.68, 'rgba(235, 228, 175, 0.24)'],
+            [1.0, 'rgba(180, 175, 135, 0.0)']
+          ]);
+          polarisAGlowSprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: innerGlowTex,
+              transparent: true,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          polarisAGlowSprite.scale.set(5.4, 5.4, 1);
+          polarisAGroup.add(polarisAGlowSprite);
+
+          const outerHaloTex = makeGlowTexture([
+            [0.0, 'rgba(254, 249, 195, 0.32)'],
+            [0.5, 'rgba(214, 208, 162, 0.12)'],
+            [1.0, 'rgba(120, 118, 92, 0.0)']
+          ]);
+          polarisAHaloSprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: outerHaloTex,
+              transparent: true,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          polarisAHaloSprite.scale.set(10.5, 10.5, 1);
+          polarisAGroup.add(polarisAHaloSprite);
+
+          // Polaris Ab (Companion star in upper-left)
+          polarisAbGroup = new THREE.Group();
+          polarisAbGroup.position.set(-1.35, 2.55, 0.2);
+          scene.add(polarisAbGroup);
+
+          polarisAbMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.18, 32, 32),
+            new THREE.MeshBasicMaterial({ color: 0xfffff5 })
+          );
+          polarisAbMesh.userData = { key: 'polarisAb', label: 'Polaris Ab' };
+          polarisAbGroup.add(polarisAbMesh);
+          pickables.push(polarisAbMesh);
+
+          const abGlowTex = makeGlowTexture([
+            [0.0, 'rgba(255, 255, 250, 1.0)'],
+            [0.38, 'rgba(254, 249, 195, 0.65)'],
+            [1.0, 'rgba(220, 214, 168, 0.0)']
+          ]);
+          polarisAbGlowSprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: abGlowTex,
+              transparent: true,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          polarisAbGlowSprite.scale.set(0.92, 0.92, 1);
+          polarisAbGroup.add(polarisAbGlowSprite);
+
+          raycaster = new THREE.Raycaster();
+          pointerNdc = new THREE.Vector2();
+        } catch (err) {
+          // Safe guard on initialization
+        }
+      }
+
+      function updateLabels() {
+        if (!labelPolarisA || !labelPolarisAb) return;
+        try {
+          if (!state.showLabels || !camera || !polarisAGroup || !polarisAbGroup || !hasThree()) {
+            labelPolarisA.style.display = 'none';
+            labelPolarisAb.style.display = 'none';
+            return;
+          }
+
+          const posA = new THREE.Vector3();
+          polarisAGroup.getWorldPosition(posA);
+          const projA = posA.project(camera);
+
+          if (projA.z <= 1) {
+            const sxA = (projA.x * 0.5 + 0.5) * state.width;
+            const syA = (-projA.y * 0.5 + 0.5) * state.height;
+            labelPolarisA.style.display = 'block';
+            labelPolarisA.style.left = `${Math.min(state.width - 150, sxA + state.width * 0.14).toFixed(1)}px`;
+            labelPolarisA.style.top = `${syA.toFixed(1)}px`;
+          } else {
+            labelPolarisA.style.display = 'none';
+          }
+
+          const posAb = new THREE.Vector3();
+          polarisAbGroup.getWorldPosition(posAb);
+          const projAb = posAb.project(camera);
+
+          if (projAb.z <= 1) {
+            const sxAb = (projAb.x * 0.5 + 0.5) * state.width;
+            const syAb = (-projAb.y * 0.5 + 0.5) * state.height;
+            labelPolarisAb.style.display = 'block';
+            labelPolarisAb.style.left = `${Math.min(state.width - 150, sxAb + state.width * 0.16).toFixed(1)}px`;
+            labelPolarisAb.style.top = `${syAb.toFixed(1)}px`;
+          } else {
+            labelPolarisAb.style.display = 'none';
+          }
+        } catch (err) {
+          // Ignore projection issues during resize
+        }
+      }
+
+      function animate(timestamp) {
+        try {
+          const nowSec = (typeof timestamp === 'number' ? timestamp : performance.now()) * 0.001;
+          const prevSec = state.lastSec || nowSec;
+          const dt = Math.min(0.05, Math.max(0.001, nowSec - prevSec));
+          state.lastSec = nowSec;
+
+          state.camRadius += (state.targetCamRadius - state.camRadius) * 0.12;
+          state.camTheta += (state.targetCamTheta - state.camTheta) * 0.12;
+          state.camPhi += (state.targetCamPhi - state.camPhi) * 0.12;
+          updateCamera();
+
+          if (state.isPlaying) {
+            state.simTime += dt * state.pulseRate;
+            state.orbitAngle += dt * 0.12 * state.pulseRate;
+          }
+
+          const cepheidWave = Math.sin(state.simTime * 1.65);
+          const radiusScale = 1 + cepheidWave * 0.022 * state.pulseRate;
+
+          if (polarisAMesh) {
+            polarisAMesh.scale.setScalar(radiusScale);
+          }
+          if (polarisAGlowSprite) {
+            const glowScale = 5.4 * (1 + cepheidWave * 0.03 * state.pulseRate);
+            polarisAGlowSprite.scale.set(glowScale, glowScale, 1);
+          }
+          if (polarisAHaloSprite) {
+            polarisAHaloSprite.scale.set(10.5 * radiusScale, 10.5 * radiusScale, 1);
+          }
+
+          if (polarisAGroup && polarisAbGroup) {
+            const relR = 3.38;
+            const baseAng = Math.PI * 0.5 + 0.18 + Math.sin(state.orbitAngle) * 0.08;
+            polarisAbGroup.position.set(
+              polarisAGroup.position.x + Math.cos(baseAng) * relR,
+              polarisAGroup.position.y + Math.sin(baseAng) * relR,
+              0.2 + Math.cos(state.orbitAngle) * 0.25
+            );
+          }
+
+          if (metricTemp) {
+            const tempK = Math.round(6015 + cepheidWave * 165 * state.pulseRate);
+            metricTemp.textContent = `${tempK.toLocaleString()} K`;
+          }
+
+          updateLabels();
+
+          if (renderer && scene && camera) {
+            renderer.render(scene, camera);
+          }
+        } catch (err) {
+          // Keep loop alive even if a frame encounters an issue
+        }
+        requestAnimationFrame(animate);
+      }
+
+      function selectStar(key) {
+        if (!key || !STAR_INFO[key]) return;
+        state.selectedKey = key;
+        if (inspectTitle) inspectTitle.textContent = STAR_INFO[key].title;
+        if (inspectDesc) inspectDesc.textContent = STAR_INFO[key].desc;
+      }
+
+      function handleRaycast(clientX, clientY, isClick) {
+        if (!raycaster || !camera || !renderer || !renderer.domElement || !pointerNdc || !pickables.length) {
+          return;
+        }
+        try {
+          const rect = renderer.domElement.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+
+          pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+          pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+          raycaster.setFromCamera(pointerNdc, camera);
+          const hits = raycaster.intersectObjects(pickables, false);
+
+          if (hits && hits.length > 0) {
+            const hit = hits[0].object;
+            const key = (hit && hit.userData && hit.userData.key) || 'polarisA';
+            const label = (hit && hit.userData && hit.userData.label) || 'Polaris A';
+
+            renderer.domElement.style.cursor = 'pointer';
+            if (hoverTooltip) {
+              hoverTooltip.textContent = label;
+              hoverTooltip.style.left = `${Math.min(Math.max(12, state.width - 140), clientX + 14)}px`;
+              hoverTooltip.style.top = `${Math.max(12, clientY - 26)}px`;
+              hoverTooltip.classList.remove('hidden');
+            }
+
+            if (isClick) {
+              selectStar(key);
+            }
+          } else {
+            renderer.domElement.style.cursor = 'grab';
+            if (hoverTooltip) {
+              hoverTooltip.classList.add('hidden');
+            }
+          }
+        } catch (err) {
+          // Safe guard on raycast
+        }
+      }
+
+      function handleResize() {
+        try {
+          state.width = Math.max(1, (mount && mount.clientWidth) || window.innerWidth || 1);
+          state.height = Math.max(1, (mount && mount.clientHeight) || window.innerHeight || 1);
+
+          if (camera && renderer) {
+            camera.aspect = state.width / state.height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(state.width, state.height);
+          }
+          updateLabels();
+        } catch (err) {
+          // Safe guard on resize
+        }
+      }
+
+      function bindEvents() {
+        window.addEventListener('resize', handleResize);
+
+        let dragging = false;
+        let downX = 0;
+        let downY = 0;
+        let lastX = 0;
+        let lastY = 0;
+        let pinchDist = null;
+
+        if (mount) {
+          mount.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            downX = e.clientX;
+            downY = e.clientY;
+            lastX = e.clientX;
+            lastY = e.clientY;
+          });
+
+          mount.addEventListener(
+            'touchstart',
+            (e) => {
+              if (e.touches && e.touches.length === 2) {
+                dragging = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                pinchDist = Math.hypot(dx, dy);
+              }
+            },
+            { passive: true }
+          );
+
+          mount.addEventListener(
+            'touchmove',
+            (e) => {
+              if (e.touches && e.touches.length === 2 && pinchDist) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const nextDist = Math.hypot(dx, dy);
+                if (nextDist > 10) {
+                  state.targetCamRadius = Math.max(
+                    4.5,
+                    Math.min(20, state.targetCamRadius * (pinchDist / nextDist))
+                  );
+                  pinchDist = nextDist;
+                }
+              }
+            },
+            { passive: true }
+          );
+
+          mount.addEventListener('touchend', () => {
+            pinchDist = null;
+          });
+
+          mount.addEventListener(
+            'wheel',
+            (e) => {
+              if (e && typeof e.preventDefault === 'function') {
+                e.preventDefault();
+              }
+              state.targetCamRadius = Math.max(
+                4.5,
+                Math.min(20, state.targetCamRadius * (e.deltaY < 0 ? 0.9 : 1.11))
+              );
+            },
+            { passive: false }
+          );
+        }
+
+        window.addEventListener('pointermove', (e) => {
+          if (dragging && pinchDist === null) {
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            state.targetCamTheta -= dx * 0.007;
+            state.targetCamPhi = Math.max(
+              0.25,
+              Math.min(Math.PI - 0.25, state.targetCamPhi - dy * 0.007)
+            );
+          }
+          lastX = e.clientX;
+          lastY = e.clientY;
+          handleRaycast(e.clientX, e.clientY, false);
+        });
+
+        window.addEventListener('pointerup', (e) => {
+          const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+          dragging = false;
+          if (moved < 6) {
+            handleRaycast(e.clientX, e.clientY, true);
+          }
+        });
+
+        if (sliderPulse) {
+          sliderPulse.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (Number.isFinite(val)) {
+              state.pulseRate = val;
+              if (valPulse) {
+                valPulse.textContent = `${val.toFixed(1)}x`;
+              }
+            }
+          });
+        }
+
+        if (btnLabels) {
+          btnLabels.addEventListener('click', () => {
+            state.showLabels = !state.showLabels;
+            btnLabels.textContent = `Star labels: ${state.showLabels ? 'On' : 'Off'}`;
+            btnLabels.className = state.showLabels
+              ? 'rounded-none border border-neutral-700 bg-black px-2.5 py-1.5 text-xs text-neutral-100 hover:border-neutral-500 active:scale-[0.99] transition'
+              : 'rounded-none border border-neutral-800 bg-black px-2.5 py-1.5 text-xs text-neutral-400 hover:border-neutral-600 active:scale-[0.99] transition';
+            updateLabels();
+          });
+        }
+
+        if (btnPause) {
+          btnPause.addEventListener('click', () => {
+            state.isPlaying = !state.isPlaying;
+            if (pauseIcon) {
+              pauseIcon.innerHTML = state.isPlaying ? '&#10074;&#10074;' : '&#9654;';
+            }
+            if (pauseText) {
+              pauseText.textContent = state.isPlaying ? 'Pause' : 'Resume';
+            }
+          });
+        }
+
+        if (btnReset) {
+          btnReset.addEventListener('click', () => {
+            state.targetCamRadius = 10.5;
+            state.targetCamTheta = 0.0;
+            state.targetCamPhi = 1.57;
+          });
+        }
+      }
+
+      function startApp() {
+        try {
+          initScene();
+          bindEvents();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          // Guard startup errors cleanly
+        }
+      }
+
+      if (document.readyState === 'complete') {
+        startApp();
+      } else {
+        window.addEventListener('load', startApp);
+      }
+    })();
+  </script>
+</body>
+</html>
