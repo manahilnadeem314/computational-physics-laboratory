@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doppler Lobe Kerr-Blackhole</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    /* Reset and lock viewport so the WebGL2 canvas fills the simulation window cleanly */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      font-family: "Montserrat", "Arial", sans-serif;
+      color: #ffffff;
+      user-select: none;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Compact instrument panel: restrained borders, precise typography, no glossy card effect */
+    .hud {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      width: min(326px, calc(100vw - 36px));
+      padding: 15px 17px 13px;
+      background: rgba(3, 6, 10, 0.78);
+      border: 1px solid rgba(225, 235, 248, 0.18);
+      border-radius: 4px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 9px 26px rgba(0, 0, 0, 0.38);
+      font-size: 12px;
+      line-height: 1.5;
+      z-index: 10;
+      transition: padding 0.18s ease, width 0.18s ease;
+    }
+
+    .hud::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      left: 16px;
+      width: 44px;
+      height: 2px;
+      background: rgba(255, 177, 91, 0.86);
+    }
+
+    .hud.collapsed {
+      width: auto;
+      padding: 9px 12px;
+    }
+
+    .hud-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 13px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(225, 235, 248, 0.13);
+    }
+
+    .hud.collapsed .hud-header {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: 0;
+      align-items: center;
+    }
+
+    .hud-title {
+      font-family: "Montserrat", "Arial", sans-serif;
+      font-weight: 300;
+      font-size: 12px;
+      letter-spacing: 0.19em;
+      text-transform: uppercase;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    .hud-sub {
+      font-family: "Share Tech Mono", monospace;
+      color: rgba(255, 255, 255, 0.66);
+      font-size: 10.5px;
+      letter-spacing: 0.035em;
+    }
+
+    .collapse-btn {
+      flex: 0 0 auto;
+      padding: 5px 8px;
+      border-radius: 2px;
+      border: 1px solid rgba(225, 235, 248, 0.24);
+      background: rgba(255, 255, 255, 0.025);
+      color: #ffffff;
+      font-family: "Share Tech Mono", monospace;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+
+    .collapse-btn:hover {
+      background: rgba(255, 177, 91, 0.10);
+      border-color: rgba(255, 198, 130, 0.48);
+    }
+
+    .hud-body {
+      display: block;
+    }
+
+    .hud.collapsed .hud-body {
+      display: none;
+    }
+
+    .control {
+      margin-bottom: 12px;
+    }
+
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+      color: rgba(255, 255, 255, 0.91);
+      font-family: "Montserrat", "Arial", sans-serif;
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.095em;
+      text-transform: uppercase;
+    }
+
+    .control label span:last-child {
+      flex: 0 0 auto;
+      font-family: "Share Tech Mono", monospace;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.025em;
+      color: #ffffff;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 2px 0 9px;
+      padding: 7px 0;
+      border-top: 1px solid rgba(225, 235, 248, 0.12);
+      border-bottom: 1px solid rgba(225, 235, 248, 0.12);
+      font-family: "Montserrat", "Arial", sans-serif;
+      font-size: 10px;
+      letter-spacing: 0.075em;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      accent-color: #ffb45e;
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    .status-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      margin-bottom: 3px;
+      border: 0;
+      border-top: 1px solid rgba(225, 235, 248, 0.11);
+      border-radius: 0;
+      background: transparent;
+      font-family: "Montserrat", "Arial", sans-serif;
+      font-size: 9px;
+      letter-spacing: 0.085em;
+      color: rgba(255, 255, 255, 0.68);
+      text-transform: uppercase;
+    }
+
+    .status-pill strong {
+      font-family: "Share Tech Mono", monospace;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.025em;
+      color: #ffffff;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #ffb45e;
+      cursor: pointer;
+      height: 17px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .action-btn {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 2px;
+      border: 1px solid rgba(225, 235, 248, 0.25);
+      background: rgba(255, 255, 255, 0.025);
+      color: #ffffff;
+      font-family: "Share Tech Mono", monospace;
+      font-size: 11px;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
+    }
+
+    .action-btn:hover {
+      background: rgba(255, 177, 91, 0.09);
+      border-color: rgba(255, 198, 130, 0.52);
+    }
+
+    .action-btn:active {
+      transform: translateY(1px);
+    }
+
+    .hint {
+      margin-top: 10px;
+      font-family: "Share Tech Mono", monospace;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.56);
+      text-align: center;
+      letter-spacing: 0.025em;
+      line-height: 1.5;
+    }
+
+    .error-banner {
+      position: fixed;
+      inset: 24px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      border-radius: 12px;
+      background: rgba(42, 8, 8, 0.94);
+      border: 1px solid rgba(255, 80, 65, 0.5);
+      color: #ffd8d4;
+      font-size: 14px;
+      z-index: 30;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="glcanvas"></canvas>
+  <div id="errorBanner" class="error-banner"></div>
+
+  <div class="hud" id="hudPanel">
+    <div class="hud-header">
+      <div>
+        <div class="hud-title">DOPPLER LOBE KERR-BLACKHOLE</div>
+        <div class="hud-sub">a/M = 0.92 &middot; 38 crisp rings &middot; 4-shade ramp</div>
+      </div>
+      <button id="collapseBtn" class="collapse-btn" type="button" aria-expanded="true">Hide</button>
+    </div>
+
+    <div class="hud-body" id="hudBody">
+      <div class="control">
+        <label for="jetSlider">
+          <span>Polar Jet Power</span>
+          <span id="jetVal">0.00</span>
+        </label>
+        <input id="jetSlider" type="range" min="0" max="1.5" step="0.01" value="0.00" />
+      </div>
+
+      <div class="control">
+        <label for="incSlider">
+          <span>Disk Inclination</span>
+          <span id="incVal">85&deg;</span>
+        </label>
+        <input id="incSlider" type="range" min="65" max="90" step="1" value="85" />
+      </div>
+
+      <div class="control">
+        <label for="lobeSlider">
+          <span>Doppler Lobe Intensity</span>
+          <span id="lobeVal">1.25</span>
+        </label>
+        <input id="lobeSlider" type="range" min="0.00" max="2.00" step="0.01" value="1.25" />
+      </div>
+
+      <div class="control">
+        <label for="amberMixSlider">
+          <span>Amber Ring Mix</span>
+          <span id="amberMixVal">0.62</span>
+        </label>
+        <input id="amberMixSlider" type="range" min="0.00" max="1.00" step="0.01" value="0.62" />
+      </div>
+
+      <div class="toggle-row">
+        <label for="hoverToggle" style="margin: 0; cursor: pointer;">Cursor Glide &amp; Hover</label>
+        <input id="hoverToggle" type="checkbox" checked />
+      </div>
+
+      <div class="control">
+        <label for="hoverSensSlider">
+          <span>Hover Tilt / Zoom</span>
+          <span id="hoverSensVal">1.00</span>
+        </label>
+        <input id="hoverSensSlider" type="range" min="0" max="2.0" step="0.05" value="1.00" />
+      </div>
+
+      <div class="status-pill">
+        <span>Hover Zoom</span>
+        <strong id="hoverZoomVal">0.00x</strong>
+      </div>
+
+      <div class="status-pill">
+        <span>Active Motion</span>
+        <strong id="spinStatusVal">0f &middot; &phi;=0.0&deg;</strong>
+      </div>
+
+      <div class="btn-row">
+        <button id="matchBtn" class="action-btn" type="button">Match</button>
+        <button id="resetBtn" class="action-btn" type="button">Reset</button>
+      </div>
+      <div class="hint">Glide to rotate &amp; zoom &middot; Drag to orbit &middot; Scroll to zoom</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("glcanvas");
+      const errorBanner = document.getElementById("errorBanner");
+
+      function showError(message) {
+        errorBanner.textContent = message;
+        errorBanner.style.display = "flex";
+        try {
+          const ctx2d = canvas.getContext("2d");
+          if (ctx2d) {
+            ctx2d.fillStyle = "#000000";
+            ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+            ctx2d.fillStyle = "#ff8c6a";
+            ctx2d.font = "300 15px Montserrat, sans-serif";
+            ctx2d.textAlign = "center";
+            ctx2d.fillText("WebGL2 Raymarcher Unavailable — 2D Fallback Active", canvas.width * 0.5, canvas.height * 0.5);
+          }
+        } catch (_e) {
+          // Ignore secondary 2D fallback errors if context was already locked
+        }
+      }
+
+      // Initialize WebGL2 context with fallback guard
+      const gl = canvas.getContext("webgl2", {
+        antialias: true,
+        preserveDrawingBuffer: true,
+        alpha: false
+      });
+
+      if (!gl) {
+        showError("WebGL2 is required to run the Doppler Lobe Kerr-Blackhole raymarcher in this browser.");
+        return;
+      }
+
+      // Full-screen quad vertex shader
+      const vsSource = `#version 300 es
+      in vec2 aPos;
+      void main() {
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }`;
+
+      // Null geodesic raymarching fragment shader for a Kerr black hole (G = c = M = 1, a/M = 0.92):
+      // - Outer event horizon r_+ = M + sqrt(M^2 - a^2) and prograde ISCO scaling with spin
+      // - Lense-Thirring frame dragging and relativistic null-geodesic bending
+      // - Relativistic Doppler beaming with a prominent right-side (approaching) hot white/yellow-white lobe
+      //   tapering smoothly into amber and deep red filaments on the receding (left) side
+      // - 38 discrete, sharp, unblurry concentric ring lanes separated by dark inter-ring gaps
+      // - Four-shade thermal palette (deep red, warm amber, bright yellow, white) with highlight roll-off/clamping
+      // - Straight collimated vertical bipolar jets with polar cross-flares (defaulting to 0.00 power)
+      const fsSource = `#version 300 es
+      precision highp float;
+
+      out vec4 fragColor;
+
+      uniform vec2 uRes;
+      uniform float uTime;
+      uniform float uSpin;
+      uniform float uJetPower;
+      uniform float uYaw;
+      uniform float uPitch;
+      uniform float uDist;
+      uniform vec2 uHoverPan;
+      uniform float uAmberMix;
+      uniform float uLobeIntensity;
+      uniform float uAutoSpinAngle;
+
+      // Deterministic 1D hash in [0, 1)
+      float hash11(float n) {
+        return fract(sin(n * 127.1 + 311.7) * 43758.5453123);
+      }
+
+      // Deterministic 2D hash in [0, 1)
+      float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+
+      // Deterministic 3D hash in [0, 1) for granular jet plasma
+      float hash13(vec3 p3) {
+        p3 = fract(p3 * 0.1031);
+        p3 += dot(p3, p3.zyx + 31.32);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+
+      // Procedural spherical starfield. Each star has its own phase and twinkle rate.
+      // The pattern is deterministic in direction, so stars stay fixed while the camera moves.
+      vec3 sampleStarfield(vec3 rayDir, float time) {
+        vec3 d = normalize(rayDir);
+        vec2 skyUV = vec2(
+          atan(d.z, d.x) * 0.1591549431 + 0.5,
+          asin(clamp(d.y, -1.0, 1.0)) * 0.3183098862 + 0.5
+        );
+        vec2 grid = skyUV * vec2(260.0, 130.0);
+        vec2 cell = floor(grid);
+        vec2 local = fract(grid);
+
+        float seed = hash12(cell);
+        if (seed < 0.89) return vec3(0.0);
+
+        vec2 offset = vec2(
+          hash12(cell + vec2(11.7, 3.1)),
+          hash12(cell + vec2(41.3, 17.9))
+        );
+        vec2 delta = local - offset;
+        delta.x *= 0.92;
+
+        float radius = mix(0.045, 0.115, hash12(cell + vec2(9.1, 2.7)));
+        float r2 = dot(delta, delta);
+        float core = exp(-r2 / max(0.00001, radius * radius));
+        float halo = exp(-r2 / max(0.00001, radius * radius * 8.0));
+
+        float phase = hash12(cell + vec2(5.2, 13.4)) * 6.2831853;
+        float speed = mix(0.65, 1.9, hash12(cell + vec2(7.7, 19.1)));
+        float pulse = 0.34 + 0.66 * (0.5 + 0.5 * sin(time * speed + phase));
+        float steady = step(0.982, seed);
+        pulse = mix(pulse, 0.94, steady);
+
+        float brightness = mix(0.32, 1.22, pow(hash12(cell + vec2(2.3, 22.9)), 2.8));
+        float star = (core + halo * 0.13) * pulse * brightness;
+        vec3 tint = mix(vec3(0.76, 0.84, 1.0), vec3(1.0, 0.95, 0.86), hash12(cell + vec2(39.2, 4.4)));
+
+        // A few brighter stars receive very restrained diffraction glints.
+        float brightStar = step(0.987, seed);
+        float spikeV = exp(-pow(delta.x / max(0.012, radius * 0.16), 2.0)
+                           -pow(delta.y / max(0.02, radius * 4.2), 2.0));
+        float spikeH = exp(-pow(delta.y / max(0.012, radius * 0.16), 2.0)
+                           -pow(delta.x / max(0.02, radius * 4.2), 2.0));
+        float glint = (spikeV + spikeH) * brightStar * pulse * 0.10;
+
+        return tint * (star * 0.78 + glint);
+      }
+
+      // Smooth bilinear 2D value noise
+      float noise2D(vec2 x) {
+        vec2 i = floor(x);
+        vec2 f = fract(x);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash12(i + vec2(0.0, 0.0)), hash12(i + vec2(1.0, 0.0)), u.x),
+          mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      // Strictly 4-shade thermal ramp: Red -> Amber -> Yellow -> White
+      vec3 thermal4(float t) {
+        t = clamp(t, 0.0, 1.0);
+        vec3 cRed    = vec3(0.76, 0.10, 0.02);
+        vec3 cAmber  = vec3(0.98, 0.42, 0.04);
+        vec3 cYellow = vec3(1.00, 0.81, 0.22);
+        vec3 cWhite  = vec3(1.00, 0.98, 0.92);
+
+        if (t < 0.34) {
+          return mix(cRed, cAmber, smoothstep(0.0, 0.34, t));
+        } else if (t < 0.72) {
+          return mix(cAmber, cYellow, smoothstep(0.34, 0.72, t));
+        } else {
+          return mix(cYellow, cWhite, smoothstep(0.72, 1.0, t));
+        }
+      }
+
+      // Bright red primary ramp with structured crimson-to-scarlet steps
+      vec3 brightRedRamp(float t) {
+        float x = clamp(t, 0.0, 1.0);
+        vec3 cDeepCrimson = vec3(0.40, 0.012, 0.008);
+        vec3 cScarlet     = vec3(0.84, 0.045, 0.018);
+        vec3 cBrightRed   = vec3(1.00, 0.115, 0.042);
+        vec3 cHotRedCore  = vec3(1.00, 0.245, 0.115);
+
+        if (x < 0.32) {
+          return mix(cDeepCrimson, cScarlet, smoothstep(0.0, 0.32, x));
+        } else if (x < 0.68) {
+          return mix(cScarlet, cBrightRed, smoothstep(0.32, 0.68, x));
+        } else {
+          return mix(cBrightRed, cHotRedCore, smoothstep(0.68, 1.0, x));
+        }
+      }
+
+      // Warm amber ring ramp for alternating bands between bright red rings
+      vec3 warmAmberRamp(float t) {
+        float x = clamp(t, 0.0, 1.0);
+        vec3 cBurntAmber  = vec3(0.56, 0.165, 0.012);
+        vec3 cRichAmber   = vec3(0.92, 0.365, 0.025);
+        vec3 cWarmAmber   = vec3(1.00, 0.540, 0.065);
+        vec3 cBrightAmber = vec3(1.00, 0.680, 0.140);
+
+        if (x < 0.35) {
+          return mix(cBurntAmber, cRichAmber, smoothstep(0.0, 0.35, x));
+        } else if (x < 0.72) {
+          return mix(cRichAmber, cWarmAmber, smoothstep(0.35, 0.72, x));
+        } else {
+          return mix(cWarmAmber, cBrightAmber, smoothstep(0.72, 1.0, x));
+        }
+      }
+
+      // Bardeen-Press-Teukolsky prograde ISCO radius in geometric units (M = 1)
+      float computeProgradeISCO(float a) {
+        float aClamped = clamp(a, 0.0, 0.995);
+        float oneMinusA2 = max(0.0001, 1.0 - aClamped * aClamped);
+        float cbrt1 = pow(1.0 + aClamped, 1.0 / 3.0) + pow(1.0 - aClamped, 1.0 / 3.0);
+        float z1 = 1.0 + pow(oneMinusA2, 1.0 / 3.0) * cbrt1;
+        float z2 = sqrt(3.0 * aClamped * aClamped + z1 * z1);
+        float rISCO = 3.0 + z2 - sqrt(max(0.0, (3.0 - z1) * (3.0 + z1 + 2.0 * z2)));
+        return clamp(rISCO, 1.24, 6.0);
+      }
+
+      // Thin relativistic accretion disk with 38 discrete, sharp, unblurry concentric ring lanes,
+      // dark separation gaps, right-side Doppler-beamed white/yellow-white hot lobe, and
+      // smooth taper into amber and deep red filaments on the receding (left) side
+      vec3 sampleDisk(vec3 pos, float rPlus, float rISCO, float spinPhase) {
+        float r = length(pos.xz);
+        float rInner = max(rPlus * 1.12, rISCO * 0.94);
+        float rOuter = rPlus * 7.8;
+
+        if (r < rInner || r > rOuter) return vec3(0.0);
+
+        // Razor-thin vertical profile so ring lanes and lensed arches remain crisp and unblurry
+        float h = abs(pos.y);
+        float thickness = mix(0.022, 0.048, smoothstep(rInner, rOuter, r));
+        float vertMask = exp(-(h * h) / (2.0 * thickness * thickness));
+        if (vertMask < 0.015) return vec3(0.0);
+
+        float radialNorm = clamp((r - rInner) / (rOuter - rInner), 0.0, 1.0);
+        float edgeFade = smoothstep(0.0, 0.032, radialNorm) * pow(1.0 - radialNorm, 1.16);
+
+        // Prograde Kerr orbital angular velocity Omega_K = 1 / (r^(3/2) + a)
+        float omegaK = 1.0 / (pow(max(r, rPlus * 1.02), 1.5) + uSpin);
+        float angle = atan(pos.z, pos.x);
+        float phi = angle + spinPhase * (omegaK * 5.2 + 0.45);
+
+        // Discrete lane quantization into 38 concentric ring lanes separated by dark gaps
+        const float NUM_RINGS = 38.0;
+        float laneCoord = radialNorm * NUM_RINGS;
+        float ringIdx = floor(laneCoord);
+        float laneFrac = fract(laneCoord);
+
+        float seedA = hash11(ringIdx + 1.0);
+        float seedB = hash11(ringIdx * 3.7 + 13.0);
+        float seedC = hash11(ringIdx * 7.3 + 29.0);
+
+        // Advect ring lane centers, widths, and spiral shear along Keplerian & Lense-Thirring spin
+        float spiralPhi = phi - ringIdx * (0.14 + 0.06 * uSpin) - spinPhase * (0.28 + 0.18 * uSpin);
+        float azimMod = 0.78 + 0.22 * cos(spiralPhi * 2.0 + seedA * 6.2831);
+
+        float center = 0.5 + 0.09 * sin(spinPhase * 0.85 + seedA * 6.2831 + ringIdx * 0.22);
+        float halfWidth = mix(0.115, 0.205, seedB);
+        float dCenter = abs(laneFrac - center);
+
+        // Sharp unblurry ring filament with clean dark gap outside halfWidth
+        float ringCore = 1.0 - smoothstep(halfWidth * 0.28, halfWidth, dCenter);
+        ringCore = pow(clamp(ringCore, 0.0, 1.0), 1.55);
+
+        float ringActive = mix(0.32, 1.0, smoothstep(0.05, 0.92, seedC));
+        float ringSignal = ringCore * ringActive;
+
+        // Alternate bright red primary rings with woven warm amber rings in between, flowing around the disk
+        float parity = mod(ringIdx, 2.0);
+        float weaveWave = 0.5 + 0.5 * sin(ringIdx * 3.14159265 + 0.55 * sin(spiralPhi * 2.0 - spinPhase * 0.95));
+        float amberBandWeight = mix(
+          smoothstep(0.55, 0.95, weaveWave),
+          1.0 - smoothstep(0.05, 0.45, weaveWave),
+          parity
+        );
+        float amberBlend = clamp(amberBandWeight * 0.88 * uAmberMix, 0.0, 0.88);
+
+        // Flowing bright yellow inner stream sweeping around the inner/mid ring lanes
+        float streamNoise = noise2D(vec2(spiralPhi * 2.0 - spinPhase * 1.15, ringIdx * 0.45));
+        float streamWave = 0.5 + 0.5 * sin(spiralPhi * 2.0 + streamNoise * 3.2 - spinPhase * 1.45);
+        float yellowStream = smoothstep(0.42, 0.86, streamWave) *
+                             exp(-pow((radialNorm - 0.24) * 3.0, 2.0)) *
+                             (0.40 + 0.60 * ringCore);
+
+        // Relativistic Doppler beaming and gravitational redshift
+        vec3 tangentDir = normalize(vec3(-pos.z, 0.0, pos.x));
+        vec3 toCam = normalize(vec3(0.0, 0.10, 1.0));
+        float beta = clamp(omegaK * r * 0.62, 0.0, 0.82);
+        float gamma = inversesqrt(max(0.12, 1.0 - beta * beta));
+        float cosTheta = clamp(dot(tangentDir, toCam), -1.0, 1.0);
+
+        float gravRedshift = sqrt(clamp(1.0 - (rPlus * 0.92) / max(r, rPlus * 1.02), 0.15, 1.0));
+        float dopplerFactor = clamp(1.0 / (gamma * (1.0 - beta * cosTheta)), 0.32, 2.55);
+        float gFactor = pow(dopplerFactor * gravRedshift, 1.42);
+
+        // Right-side (approaching +X) Doppler-beamed white / yellow-white hot lobe that shifts dynamically with orbital flow
+        float orbitalLobeShift = 0.14 * sin(spinPhase * 0.85);
+        float rightSideMask = smoothstep(-0.22 + orbitalLobeShift, 0.74 + orbitalLobeShift, pos.x / max(r, 0.001));
+        float innerMidRadial = exp(-pow((radialNorm - (0.28 + 0.04 * cos(spinPhase * 0.7))) * 2.35, 2.0));
+        float lobeFlow = 0.74 + 0.26 * cos(spiralPhi * 2.0 - spinPhase * 1.05);
+        float dopplerLobe = rightSideMask * innerMidRadial * lobeFlow * uLobeIntensity;
+
+        // Smooth taper toward receding (left -X) side
+        float leftTaper = mix(0.58, 1.38, smoothstep(-0.95, 0.85, pos.x / max(r, 0.001)));
+
+        float toneCoord = clamp(
+          0.22 + (1.0 - radialNorm) * 0.34 + ringSignal * 0.22 + yellowStream * 0.34 + (gFactor - 1.0) * 0.24 + dopplerLobe * 0.38,
+          0.0,
+          1.0
+        );
+
+        vec3 redCol = brightRedRamp(toneCoord);
+        vec3 amberCol = warmAmberRamp(clamp(toneCoord + 0.12, 0.0, 1.0));
+        vec3 baseRingCol = mix(redCol, amberCol, amberBlend);
+
+        // Blend into 4-shade thermal yellow-white on the strong right-side Doppler lobe and flowing inner yellow stream
+        float lobeThermalMix = clamp((dopplerLobe + yellowStream * 0.65) * (0.48 + 0.52 * ringCore), 0.0, 0.94);
+        vec3 thermalLobeCol = thermal4(clamp(0.66 + dopplerLobe * 0.32 + yellowStream * 0.22 + ringCore * 0.12, 0.0, 1.0));
+        vec3 shadedCol = mix(baseRingCol, thermalLobeCol, lobeThermalMix);
+
+        // Moving specular sheen: a narrow white-hot reflection travelling around the inner disk.
+        float shineWave = max(0.0, cos(spiralPhi * 1.28 + 0.48 * sin(radialNorm * 9.0 - spinPhase * 0.62)));
+        float shineHalo = pow(shineWave, 8.0);
+        float shineCore = pow(shineWave,  30.0);
+        float shineMask = exp(-pow((radialNorm - 0.30) * 3.4, 2.0)) * (0.38 + 0.62 * ringCore);
+        float specularShine = shineMask * (0.24 * shineHalo + 0.76 * shineCore) *
+                              (0.32 + 0.68 * clamp(dopplerLobe, 0.0, 1.0));
+        shadedCol = mix(shadedCol, vec3(1.0, 0.99, 0.94), clamp(specularShine * 0.82, 0.0, 0.88));
+
+        // Keep dark inter-ring gaps clean while letting the right-side lobe and yellow stream shine crisply across ring filaments.
+        float lobeStructure = mix(0.45, 1.0, pow(clamp(ringCore * 0.82 + 0.18, 0.0, 1.0), 1.15));
+        float intensity = (ringSignal * 1.65 * leftTaper + dopplerLobe * 1.25 * lobeStructure + yellowStream * 0.85 + specularShine * 0.72) *
+                          azimMod * edgeFade * vertMask * gFactor;
+
+        return shadedCol * intensity * 1.72;
+      }
+
+      // Straight collimated vertical bipolar jets with granular plasma and polar cross-flares
+      vec3 sampleJets(vec3 pos, float rPlus, float t) {
+        if (uJetPower <= 0.001) return vec3(0.0);
+
+        float ay = abs(pos.y);
+        float yMin = rPlus * 1.02;
+        float yMax = rPlus * 11.5;
+        if (ay < yMin || ay > yMax) return vec3(0.0);
+
+        float radialOffset = length(pos.xz);
+        float coreRadius = rPlus * 0.44;
+        float sheathRadius = rPlus * 0.88;
+
+        float coreProfile = exp(-(radialOffset * radialOffset) / (2.0 * coreRadius * coreRadius));
+        float sheathProfile = exp(-(radialOffset * radialOffset) / (2.0 * sheathRadius * sheathRadius));
+
+        float yNorm = clamp((ay - yMin) / (yMax - yMin), 0.0, 1.0);
+        float longFade = smoothstep(0.0, 0.06, yNorm) * pow(1.0 - yNorm, 1.15);
+
+        // Streaming granular plasma along +/-Y
+        float dirSign = pos.y >= 0.0 ? 1.0 : -1.0;
+        float flowY = pos.y - dirSign * t * 5.8;
+        float cellY = floor(flowY * 18.0);
+        float fracY = fract(flowY * 18.0);
+        vec2 cellXZ = floor(pos.xz * 34.0);
+
+        float g0 = hash13(vec3(cellXZ, cellY));
+        float g1 = hash13(vec3(cellXZ, cellY + 1.0));
+        float grain = mix(g0, g1, smoothstep(0.0, 1.0, fracY));
+        float streak = noise2D(vec2(pos.x * 14.0 + dirSign * 3.1, flowY * 4.8));
+        float plasmaTexture = mix(0.50, 1.50, grain * 0.55 + streak * 0.45);
+
+        // Polar cross-flare near the upper and lower shadow rim
+        float rimDist = abs(ay - rPlus * 1.05);
+        float flareCross = exp(-pow(rimDist / (rPlus * 0.16), 2.0)) *
+                           exp(-pow(radialOffset / (rPlus * 1.25), 2.0)) * 1.35;
+
+        float toneCoord = clamp(
+          0.38 + coreProfile * 0.44 + flareCross * 0.28 - yNorm * 0.20,
+          0.0,
+          1.0
+        );
+
+        vec3 jetCol = mix(
+          brightRedRamp(toneCoord),
+          warmAmberRamp(clamp(toneCoord + 0.10, 0.0, 1.0)),
+          0.35 * uAmberMix
+        );
+
+        float strength = (coreProfile * 1.35 + sheathProfile * 0.45 + flareCross) * longFade * plasmaTexture * uJetPower;
+        return jetCol * strength * 1.65;
+      }
+
+      // Orthonormal camera basis from yaw and pitch angles
+      mat3 getCameraBasis(float yaw, float pitch) {
+        float cy = cos(yaw);
+        float sy = sin(yaw);
+        float cp = cos(pitch);
+        float sp = sin(pitch);
+
+        vec3 forward = normalize(vec3(sy * cp, sp, cy * cp));
+        vec3 worldUp = vec3(0.0, 1.0, 0.0);
+        vec3 right = normalize(cross(worldUp, forward));
+        vec3 up = cross(forward, right);
+        return mat3(right, up, forward);
+      }
+
+      void main() {
+        vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+
+        // Geometric units with M = 1.0 and spin parameter a/M = 0.92: r_+ = 1 + sqrt(1 - a^2)
+        float a = clamp(uSpin, 0.0, 0.995);
+        float rPlus = 1.0 + sqrt(max(0.0001, 1.0 - a * a));
+        float rISCO = computeProgradeISCO(a);
+
+        // Continuous autonomous disk circulation with faster orbital advection, camera rotation, & subtle precession
+        float spinPhase = uTime * (2.25 + 2.25 * a);
+        float slowPrecession = sin(uTime * 0.55) * 0.065;
+
+        mat3 cam = getCameraBasis(uYaw + uAutoSpinAngle + slowPrecession, uPitch);
+        vec3 ro = cam[2] * uDist;
+        ro += cam[0] * uHoverPan.x + cam[1] * uHoverPan.y;
+        vec3 rd = normalize(cam * vec3(uv * 1.65, -1.65));
+
+        vec3 pos = ro;
+        vec3 dir = rd;
+
+        vec3 accum = vec3(0.0);
+        float transmittance = 1.0;
+        bool absorbed = false;
+
+        const int STEPS = 300;
+        for (int i = 0; i < STEPS; i++) {
+          float r = length(pos);
+          if (r <= rPlus * 1.01) {
+            absorbed = true;
+            break;
+          }
+          if (r > 32.0) break;
+
+          // Fine adaptive step size near the event horizon and equatorial plane for unblurry rings
+          float dt = clamp(r * 0.044, 0.011, 0.28);
+
+          // Post-Newtonian null-geodesic deflection + Lense-Thirring frame dragging around Y spin axis
+          vec3 L = cross(pos, dir);
+          float L2 = dot(L, L);
+          vec3 gravAccel = -1.5 * rPlus * L2 * pos / pow(max(r, 0.35), 5.0);
+
+          vec3 spinAxis = vec3(0.0, 1.0, 0.0);
+          vec3 frameDragDir = cross(spinAxis, pos);
+          float frameDragMag = (0.42 * a * rPlus) / pow(max(r, rPlus * 0.9), 3.0);
+          vec3 frameDrag = frameDragDir * frameDragMag;
+
+          dir = normalize(dir + (gravAccel + frameDrag) * dt);
+          pos += dir * dt;
+
+          vec3 diskEmit = sampleDisk(pos, rPlus, rISCO, spinPhase);
+          vec3 jetEmit  = sampleJets(pos, rPlus, uTime);
+          vec3 stepEmit = diskEmit + jetEmit;
+
+          float stepDensity = length(stepEmit) * dt * 1.35;
+          float stepTrans = exp(-stepDensity);
+          accum += transmittance * stepEmit * dt * 2.15;
+          transmittance *= stepTrans;
+
+          if (transmittance < 0.01) break;
+        }
+
+        // Background stars are added only to rays that escape; the event-horizon shadow stays black.
+        if (!absorbed) {
+          accum += transmittance * sampleStarfield(dir, uTime);
+        }
+
+        // Crisp dark black hole shadow silhouette rimmed by a bright thin photon ring
+        if (!absorbed) {
+          vec3 L0 = cross(ro, rd);
+          float b = length(L0);
+          float critB = mix(5.196, 4.45, a) * (rPlus / 2.0);
+          float photonRing = exp(-pow((b - critB) / 0.040, 2.0));
+          vec3 ringTone = mix(thermal4(0.88), brightRedRamp(0.95), 0.35 * (1.0 - uAmberMix));
+          accum += transmittance * ringTone * photonRing * 1.55;
+        }
+
+        // Deep-space background with procedural stars, highlight clamping, smooth roll-off, and gamma encoding
+        vec3 finalCol = absorbed ? accum * 0.12 : accum;
+        finalCol = clamp(finalCol, vec3(0.0), vec3(4.2));
+        finalCol = finalCol / (1.0 + 0.42 * finalCol);
+        finalCol = pow(max(finalCol, vec3(0.0)), vec3(1.0 / 2.2));
+
+        fragColor = vec4(finalCol, 1.0);
+      }`;
+
+      function compileShader(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          const info = gl.getShaderInfoLog(shader) || "Shader compilation failed";
+          gl.deleteShader(shader);
+          throw new Error(info);
+        }
+        return shader;
+      }
+
+      let prog;
+      try {
+        prog = gl.createProgram();
+        gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+        gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(prog) || "Program link failed");
+        }
+      } catch (err) {
+        showError("Failed to initialize WebGL2 shader: " + err.message);
+        return;
+      }
+
+      const quadBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      );
+
+      const aPosLoc = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(aPosLoc);
+      gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
+
+      const uniforms = {
+        uRes: gl.getUniformLocation(prog, "uRes"),
+        uTime: gl.getUniformLocation(prog, "uTime"),
+        uSpin: gl.getUniformLocation(prog, "uSpin"),
+        uJetPower: gl.getUniformLocation(prog, "uJetPower"),
+        uYaw: gl.getUniformLocation(prog, "uYaw"),
+        uPitch: gl.getUniformLocation(prog, "uPitch"),
+        uDist: gl.getUniformLocation(prog, "uDist"),
+        uHoverPan: gl.getUniformLocation(prog, "uHoverPan"),
+        uAmberMix: gl.getUniformLocation(prog, "uAmberMix"),
+        uLobeIntensity: gl.getUniformLocation(prog, "uLobeIntensity"),
+        uAutoSpinAngle: gl.getUniformLocation(prog, "uAutoSpinAngle")
+      };
+
+      // Controls & default state (Polar Jet Power starts at 0.00, spin a/M = 0.92, inclination 85 deg)
+      const hudPanel = document.getElementById("hudPanel");
+      const collapseBtn = document.getElementById("collapseBtn");
+      const jetSlider = document.getElementById("jetSlider");
+      const incSlider = document.getElementById("incSlider");
+      const lobeSlider = document.getElementById("lobeSlider");
+      const amberMixSlider = document.getElementById("amberMixSlider");
+      const hoverToggle = document.getElementById("hoverToggle");
+      const hoverSensSlider = document.getElementById("hoverSensSlider");
+      const jetVal = document.getElementById("jetVal");
+      const incVal = document.getElementById("incVal");
+      const lobeVal = document.getElementById("lobeVal");
+      const amberMixVal = document.getElementById("amberMixVal");
+      const hoverSensVal = document.getElementById("hoverSensVal");
+      const hoverZoomVal = document.getElementById("hoverZoomVal");
+      const spinStatusVal = document.getElementById("spinStatusVal");
+      const matchBtn = document.getElementById("matchBtn");
+      const resetBtn = document.getElementById("resetBtn");
+
+      const KERR_SPIN = 0.92;
+      let yaw = 0.0;
+      let pitch = (5 * Math.PI) / 180; // 85 deg inclination from spin axis
+      let dist = 11.2;
+
+      // Cursor glide & hover state (normalized [-1, 1] across canvas when inside)
+      let hoverActive = false;
+      let targetNormX = 0.0;
+      let targetNormY = 0.0;
+      let prevGlideNormX = 0.0;
+      let prevGlideNormY = 0.0;
+      let hasPrevGlide = false;
+      let smoothNormX = 0.0;
+      let smoothNormY = 0.0;
+      let glideYawVel = 0.0;
+      let glidePitchVel = 0.0;
+      let hoverYawOffset = 0.0;
+      let hoverPitchOffset = 0.0;
+      let hoverZoomDelta = 0.0;
+      let hoverPanX = 0.0;
+      let hoverPanY = 0.0;
+      let lastFrameTime = performance.now();
+      let accumulatedTime = 0.0;
+      let frameCounter = 0;
+      let autoSpinAngle = 0.0;
+
+      collapseBtn.addEventListener("click", () => {
+        const isCollapsed = hudPanel.classList.toggle("collapsed");
+        collapseBtn.textContent = isCollapsed ? "Show" : "Hide";
+        collapseBtn.setAttribute("aria-expanded", String(!isCollapsed));
+      });
+
+      function syncUI() {
+        jetVal.textContent = Number(jetSlider.value).toFixed(2);
+        const deg = Math.max(65, Math.min(90, Math.round(90 - (pitch * 180) / Math.PI)));
+        incSlider.value = String(deg);
+        incVal.innerHTML = `${deg}&deg;`;
+        lobeVal.textContent = Number(lobeSlider.value).toFixed(2);
+        amberMixVal.textContent = Number(amberMixSlider.value).toFixed(2);
+        hoverSensVal.textContent = Number(hoverSensSlider.value).toFixed(2);
+        const zoomFactor = dist / Math.max(0.1, dist + hoverZoomDelta);
+        const signedDelta = zoomFactor - 1.0;
+        const signStr = signedDelta >= 0 ? "+" : "";
+        hoverZoomVal.textContent = `${signStr}${signedDelta.toFixed(2)}x`;
+      }
+
+      jetSlider.addEventListener("input", syncUI);
+      incSlider.addEventListener("input", () => {
+        const incRad = (Number(incSlider.value) * Math.PI) / 180;
+        pitch = Math.PI / 2 - incRad;
+        syncUI();
+      });
+      lobeSlider.addEventListener("input", syncUI);
+      amberMixSlider.addEventListener("input", syncUI);
+      hoverToggle.addEventListener("change", () => {
+        if (!hoverToggle.checked) {
+          targetNormX = 0.0;
+          targetNormY = 0.0;
+          hasPrevGlide = false;
+          glideYawVel = 0.0;
+          glidePitchVel = 0.0;
+        }
+        syncUI();
+      });
+      hoverSensSlider.addEventListener("input", syncUI);
+
+      matchBtn.addEventListener("click", () => {
+        yaw = 0.0;
+        pitch = (5 * Math.PI) / 180;
+        dist = 11.2;
+        targetNormX = 0.0;
+        targetNormY = 0.0;
+        hasPrevGlide = false;
+        glideYawVel = 0.0;
+        glidePitchVel = 0.0;
+        jetSlider.value = "1.05";
+        lobeSlider.value = "1.35";
+        amberMixSlider.value = "0.62";
+        syncUI();
+      });
+
+      resetBtn.addEventListener("click", () => {
+        yaw = 0.0;
+        pitch = (5 * Math.PI) / 180;
+        dist = 11.2;
+        targetNormX = 0.0;
+        targetNormY = 0.0;
+        prevGlideNormX = 0.0;
+        prevGlideNormY = 0.0;
+        hasPrevGlide = false;
+        smoothNormX = 0.0;
+        smoothNormY = 0.0;
+        glideYawVel = 0.0;
+        glidePitchVel = 0.0;
+        hoverYawOffset = 0.0;
+        hoverPitchOffset = 0.0;
+        hoverZoomDelta = 0.0;
+        hoverPanX = 0.0;
+        hoverPanY = 0.0;
+        jetSlider.value = "0.00";
+        lobeSlider.value = "1.25";
+        amberMixSlider.value = "0.62";
+        syncUI();
+      });
+
+      // Pointer glide rotation, hover tilt/zoom, drag orbit, and wheel zoom
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+
+      function updateHoverCoords(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = ((clientX - rect.left) / rect.width) * 2.0 - 1.0;
+        const ny = ((clientY - rect.top) / rect.height) * 2.0 - 1.0;
+        const clampedX = Math.max(-1.0, Math.min(1.0, nx));
+        const clampedY = Math.max(-1.0, Math.min(1.0, ny));
+
+        if (hoverToggle.checked && !dragging) {
+          const sens = Number(hoverSensSlider.value);
+          if (hasPrevGlide) {
+            const dnx = clampedX - prevGlideNormX;
+            const dny = clampedY - prevGlideNormY;
+            glideYawVel += -dnx * 3.1 * sens;
+            glidePitchVel += dny * 1.9 * sens;
+          }
+          prevGlideNormX = clampedX;
+          prevGlideNormY = clampedY;
+          hasPrevGlide = true;
+        }
+
+        targetNormX = clampedX;
+        targetNormY = clampedY;
+      }
+
+      canvas.addEventListener("pointerenter", (e) => {
+        hoverActive = true;
+        hasPrevGlide = false;
+        updateHoverCoords(e.clientX, e.clientY);
+      });
+
+      canvas.addEventListener("pointerleave", () => {
+        hoverActive = false;
+        hasPrevGlide = false;
+        targetNormX = 0.0;
+        targetNormY = 0.0;
+      });
+
+      canvas.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        hasPrevGlide = false;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        updateHoverCoords(e.clientX, e.clientY);
+      });
+
+      window.addEventListener("pointerup", () => {
+        dragging = false;
+        hasPrevGlide = false;
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (hoverActive || dragging) {
+          updateHoverCoords(e.clientX, e.clientY);
+        }
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        yaw -= dx * 0.006;
+        pitch = Math.max(-1.2, Math.min(1.2, pitch + dy * 0.006));
+        syncUI();
+      });
+
+      canvas.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          dist = Math.max(6.2, Math.min(20.0, dist + e.deltaY * 0.005));
+          syncUI();
+        },
+        { passive: false }
+      );
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+        canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      }
+
+      window.addEventListener("resize", resize);
+      resize();
+      syncUI();
+
+      // Smoothly update cursor-glide orbital rotation, tilt, pan, and zoom responses each frame
+      function updateHoverCamera(dt) {
+        const clampedDt = Math.max(1.0 / 240.0, Math.min(dt, 0.1));
+        const sens = hoverToggle.checked ? Number(hoverSensSlider.value) : 0.0;
+        const activeTargetX = hoverToggle.checked ? targetNormX : 0.0;
+        const activeTargetY = hoverToggle.checked ? targetNormY : 0.0;
+
+        const lerpAlpha = 1.0 - Math.exp(-clampedDt * 7.5);
+        smoothNormX += (activeTargetX - smoothNormX) * lerpAlpha;
+        smoothNormY += (activeTargetY - smoothNormY) * lerpAlpha;
+
+        if (hoverToggle.checked && sens > 0.001 && !dragging) {
+          yaw += glideYawVel * clampedDt;
+          pitch = Math.max(-1.25, Math.min(1.25, pitch + glidePitchVel * clampedDt));
+        }
+        const damping = Math.exp(-clampedDt * 5.2);
+        glideYawVel *= damping;
+        glidePitchVel *= damping;
+
+        const desiredYaw = -smoothNormX * 0.16 * sens;
+        const desiredPitch = -smoothNormY * 0.11 * sens;
+
+        const radialMag = Math.min(1.25, Math.hypot(smoothNormX, smoothNormY));
+        const edgeZoomCurve = Math.pow(radialMag, 1.15);
+        const desiredZoomDelta = -(edgeZoomCurve * 2.15 - 0.35 * (1.0 - Math.min(1.0, radialMag))) * sens;
+
+        const desiredPanX = smoothNormX * 0.36 * sens;
+        const desiredPanY = -smoothNormY * 0.24 * sens;
+
+        hoverYawOffset += (desiredYaw - hoverYawOffset) * lerpAlpha;
+        hoverPitchOffset += (desiredPitch - hoverPitchOffset) * lerpAlpha;
+        hoverZoomDelta += (desiredZoomDelta - hoverZoomDelta) * lerpAlpha;
+        hoverPanX += (desiredPanX - hoverPanX) * lerpAlpha;
+        hoverPanY += (desiredPanY - hoverPanY) * lerpAlpha;
+      }
+
+      function render(now) {
+        const currentNow = typeof now === "number" && Number.isFinite(now) ? now : performance.now();
+        let rawDt = (currentNow - lastFrameTime) * 0.001;
+        lastFrameTime = currentNow;
+
+        // Guaranteed continuous delta-time accumulation with a 1/60s fallback step
+        // so motion and spin advance smoothly on every frame
+        if (!Number.isFinite(rawDt) || rawDt <= 0.0005) {
+          rawDt = 1.0 / 60.0;
+        } else {
+          rawDt = Math.min(rawDt, 0.1);
+        }
+
+        accumulatedTime += rawDt;
+        frameCounter += 1;
+        const elapsed = accumulatedTime;
+        autoSpinAngle = (autoSpinAngle + rawDt * 0.30) % (Math.PI * 2);
+
+        updateHoverCamera(rawDt);
+
+        const effectiveYaw = yaw + hoverYawOffset;
+        const effectivePitch = Math.max(-1.25, Math.min(1.25, pitch + hoverPitchOffset));
+        const effectiveDist = Math.max(5.2, Math.min(21.0, dist + hoverZoomDelta));
+
+        gl.useProgram(prog);
+        gl.uniform2f(uniforms.uRes, canvas.width, canvas.height);
+        gl.uniform1f(uniforms.uTime, elapsed);
+        gl.uniform1f(uniforms.uSpin, KERR_SPIN);
+        gl.uniform1f(uniforms.uJetPower, Number(jetSlider.value));
+        gl.uniform1f(uniforms.uYaw, effectiveYaw);
+        gl.uniform1f(uniforms.uPitch, effectivePitch);
+        gl.uniform1f(uniforms.uDist, effectiveDist);
+        gl.uniform2f(uniforms.uHoverPan, hoverPanX, hoverPanY);
+        gl.uniform1f(uniforms.uAmberMix, Number(amberMixSlider.value));
+        gl.uniform1f(uniforms.uLobeIntensity, Number(lobeSlider.value));
+        gl.uniform1f(uniforms.uAutoSpinAngle, autoSpinAngle);
+
+        if (hoverToggle.checked && Number(hoverSensSlider.value) > 0.001) {
+          const zoomFactor = dist / Math.max(0.1, effectiveDist);
+          const signedDelta = zoomFactor - 1.0;
+          const signStr = signedDelta >= 0 ? "+" : "";
+          hoverZoomVal.textContent = `${signStr}${signedDelta.toFixed(2)}x`;
+        } else {
+          hoverZoomVal.textContent = "0.00x";
+        }
+
+        const spinDeg = ((autoSpinAngle * 180) / Math.PI) % 360;
+        spinStatusVal.textContent = `${frameCounter}f · φ=${spinDeg.toFixed(1)}°`;
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        requestAnimationFrame(render);
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        lastFrameTime = performance.now();
+      });
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>

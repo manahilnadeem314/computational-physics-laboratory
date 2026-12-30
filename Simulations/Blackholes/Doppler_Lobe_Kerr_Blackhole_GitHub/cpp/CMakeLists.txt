@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(doppler_lobe_kerr_blackhole LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_executable(doppler_kerr src/main.cpp)
