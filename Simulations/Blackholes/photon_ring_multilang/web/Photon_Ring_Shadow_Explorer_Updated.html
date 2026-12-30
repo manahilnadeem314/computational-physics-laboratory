@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photon Ring &amp; Shadow Explorer — Relativistic Photon Geodesics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; background: #06090f; color: #e6eef8; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; user-select: none; }
+
+    /* The visualization occupies the full viewport; the sidebar floats above it. */
+    .app-shell { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+    .stage-wrap { position: absolute; inset: 0; width: 100%; height: 100%; background: radial-gradient(circle at 42% 50%, #0d1524 0%, #05080d 78%); overflow: hidden; }
+    #labCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+    .equation-card {
+      position: absolute; top: 18px; left: 18px; max-width: min(720px, calc(100vw - 390px));
+      padding: 12px 16px; background: rgba(9, 14, 24, 0.78); border: 1px solid rgba(94, 168, 255, 0.26);
+      border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      font-family: "Times New Roman", Times, Georgia, serif; color: #f4f8ff; pointer-events: none; line-height: 1.45;
+    }
+    .eq-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 16px; margin-bottom: 6px; }
+    .eq-row:last-child { margin-bottom: 0; font-size: 14.5px; color: #d6e4f7; }
+    .eq-var { font-style: italic; }
+    .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; line-height: 1.08; font-size: 0.88em; }
+    .frac > span.num { border-bottom: 1px solid currentColor; padding: 0 3px 2px; text-align: center; }
+    .frac > span.den { padding: 2px 3px 0; text-align: center; }
+
+    /* Translucent instrument panel with the same light Montserrat typography as the first simulation. */
+    .sidebar {
+      position: absolute; z-index: 10; top: 16px; right: 16px; bottom: 16px; width: 314px;
+      display: flex; flex-direction: column; gap: 12px; padding: 14px;
+      background: rgba(7, 12, 21, 0.30); border: 1px solid rgba(148, 184, 232, 0.22); border-radius: 15px;
+      backdrop-filter: blur(7px) saturate(125%); -webkit-backdrop-filter: blur(7px) saturate(125%);
+      overflow-y: auto; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+      font-family: "Montserrat", sans-serif; font-weight: 300;
+    }
+    .sidebar, .sidebar * {
+      font-family: "Montserrat", sans-serif !important;
+      font-weight: 300 !important;
+    }
+    .sidebar::-webkit-scrollbar { width: 4px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(148, 178, 224, 0.28); border-radius: 99px; }
+    .panel {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: rgba(15, 23, 38, 0.20);
+      border: 1px solid rgba(173, 207, 247, 0.19);
+      border-radius: 10px;
+      padding: 12px;
+      backdrop-filter: blur(10px) saturate(135%);
+      -webkit-backdrop-filter: blur(10px) saturate(135%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.035);
+      transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+    .panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(135deg, rgba(190, 220, 255, 0.16), rgba(100, 155, 220, 0.055) 48%, rgba(255,255,255,0.025));
+      transition: opacity 180ms ease;
+    }
+    .panel:hover { border-color: rgba(173, 207, 247, 0.27); }
+    .panel:focus-within,
+    .panel.is-glass-active {
+      background: rgba(100, 145, 198, 0.15);
+      border-color: rgba(190, 222, 255, 0.43);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.15), inset 0 0 22px rgba(160,200,255,0.07), 0 5px 22px rgba(0,0,0,0.13);
+    }
+    .panel:focus-within::before,
+    .panel.is-glass-active::before { opacity: 1; }
+    .panel > * { position: relative; z-index: 1; }
+    .panel-title { font-size: 11px; font-weight: 300; letter-spacing: 0.13em; text-transform: uppercase; color: #d4e5fb; margin-bottom: 10px; }
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .mode-btn {
+      position: relative;
+      overflow: hidden;
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(168, 201, 240, 0.24);
+      background: rgba(18, 28, 46, 0.24);
+      color: #d8e4f4;
+      font-size: 11.5px;
+      font-weight: 300;
+      cursor: pointer;
+      text-align: center;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.045);
+      transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+    }
+    .mode-btn:hover { border-color: rgba(190, 220, 255, 0.58); color: #fff; background: rgba(120, 165, 220, 0.15); }
+    .mode-btn:active { transform: translateY(1px) scale(0.985); background: rgba(155, 195, 240, 0.25); }
+    .mode-btn.active {
+      background: linear-gradient(135deg, rgba(116, 174, 235, 0.25), rgba(55, 105, 170, 0.13));
+      border-color: rgba(190, 222, 255, 0.72);
+      color: #fff;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.20), inset 0 0 16px rgba(166,205,255,0.10), 0 0 14px rgba(100, 160, 230, 0.14);
+    }
+    .mode-btn:focus-visible,
+    input[type="range"]:focus-visible { outline: 1px solid rgba(200,225,255,0.85); outline-offset: 3px; }
+    .ctrl-group { margin-bottom: 10px; }
+    .ctrl-group:last-child { margin-bottom: 0; }
+    .ctrl-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: #e0eafa; margin-bottom: 4px; }
+    .ctrl-label .val { font-variant-numeric: tabular-nums; color: #a9d2ff; font-weight: 300; white-space: nowrap; }
+    input[type="range"] { width: 100%; accent-color: #60a5fa; cursor: pointer; height: 16px; }
+
+    /* Three small, deliberately imperfect hand-drawn star outlines. */
+    .sidebar-stars { margin-top: auto; min-height: 52px; display: flex; align-items: center; justify-content: center; padding: 4px 0 1px; opacity: 0.82; pointer-events: none; }
+    .sidebar-stars svg { width: 158px; height: 48px; overflow: visible; }
+    .sidebar-stars path { fill: none; stroke: rgba(205, 224, 248, 0.78); stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+    .sidebar-stars .small-glint { stroke: rgba(147, 197, 253, 0.55); stroke-width: 1.15; }
+
+    /* Coordinate annotations */
+    .axis-caption { font: 11px Inter, sans-serif; fill: rgba(195, 215, 241, 0.78); }
+
+    @media (max-width: 900px) {
+      .sidebar { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 43vh; padding: 11px; gap: 9px; }
+      .panel { padding: 10px; }
+      .equation-card { max-width: calc(100vw - 24px); top: 10px; left: 10px; padding: 9px 11px; }
+      .eq-row { font-size: 13px; gap: 4px; }
+      .eq-row:last-child { font-size: 12px; }
+      .sidebar-stars { min-height: 36px; }
+      .sidebar-stars svg { height: 34px; }
+    }
+    @media (max-width: 480px) {
+      .mode-btn { font-size: 10px; }
+      .ctrl-label { font-size: 10.5px; }
+      .equation-card { max-width: calc(100vw - 20px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="stage-wrap">
+      <canvas id="labCanvas" aria-label="Interactive photon geodesic and black-hole shadow visualization"></canvas>
+
+      <div class="equation-card" aria-label="Relativistic null geodesic equations">
+        <div class="eq-row">
+          <span class="frac"><span class="num">d<sup>2</sup><span class="eq-var">u</span></span><span class="den">d<span class="eq-var">&phi;</span><sup>2</sup></span></span>
+          <span>+ <span class="eq-var">u</span> =</span>
+          <span class="frac"><span class="num">3<span class="eq-var">GM</span></span><span class="den"><span class="eq-var">c</span><sup>2</sup></span></span>
+          <span><span class="eq-var">u</span><sup>2</sup> ,</span>
+          <span style="margin-left:8px"><span class="eq-var">u</span> =</span>
+          <span class="frac"><span class="num">1</span><span class="den"><span class="eq-var">r</span></span></span>
+        </div>
+        <div class="eq-row">
+          <span><span class="eq-var">r</span><sub>+</sub> = <span class="eq-var">M</span> + &radic;<span style="text-decoration:overline"><span class="eq-var">M</span><sup>2</sup> &minus; <span class="eq-var">a</span><sup>2</sup></span> ,</span>
+          <span style="margin-left:6px"><span class="eq-var">r</span><sub>ph</sub> = 2<span class="eq-var">M</span></span>
+          <span>[ 1 + cos (</span>
+          <span class="frac"><span class="num">2</span><span class="den">3</span></span>
+          <span>arccos(&minus;<span class="frac"><span class="num"><span class="eq-var">a</span></span><span class="den"><span class="eq-var">M</span></span></span>) ) ] ,</span>
+          <span style="margin-left:6px"><span class="eq-var">b</span> =</span>
+          <span class="frac"><span class="num"><span class="eq-var">L</span><sub><span class="eq-var">z</span></sub></span><span class="den"><span class="eq-var">E</span></span></span>
+        </div>
+      </div>
+
+    </div>
+
+    <aside class="sidebar" aria-label="Simulation controls">
+      <div class="panel">
+        <div class="panel-title">Visualization Mode</div>
+        <div class="mode-grid">
+          <button type="button" class="mode-btn active" data-mode="geodesic">Geodesic Fan</button>
+          <button type="button" class="mode-btn" data-mode="shadow">Shadow &amp; Einstein Ring</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Spacetime &amp; Bundle Controls</div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Dimensionless Spin (<i>a/M</i>)</span><span class="val" id="spinVal">0.92</span></div>
+          <input type="range" id="spinSlider" min="0.00" max="0.98" step="0.01" value="0.92" />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Photon Bundle Count</span><span class="val" id="rayCountVal">44</span></div>
+          <input type="range" id="rayCountSlider" min="16" max="80" step="2" value="44" />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Impact Spread (<i>b<sub>max</sub>/M</i>)</span><span class="val" id="spreadVal">9.20</span></div>
+          <input type="range" id="spreadSlider" min="5.5" max="11.5" step="0.1" value="9.2" />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Critical Shell Focus</span><span class="val" id="critZoomVal">0.45</span></div>
+          <input type="range" id="critZoomSlider" min="0.05" max="1.00" step="0.05" value="0.45" />
+        </div>
+      </div>
+
+      <div class="sidebar-stars" aria-hidden="true">
+        <svg viewBox="0 0 158 48" role="presentation">
+          <!-- Slightly uneven hand-drawn five-point stars -->
+          <path d="M24 5 C25 8 27 14 29 18 L40 19 C36 22 32 25 30 28 L33 40 C29 37 25 34 22 32 L11 38 C13 34 16 29 17 26 L9 18 C14 18 19 19 22 19 Z" />
+          <path d="M78 12 C80 15 82 19 84 22 L93 23 C90 26 87 28 85 31 L87 40 C84 38 81 36 78 34 L69 38 C71 34 73 31 74 28 L68 22 C72 22 76 22 79 22 Z" />
+          <path d="M128 4 C130 8 131 12 133 16 L143 17 C140 20 137 22 135 25 L138 35 C134 33 131 31 128 29 L118 34 C120 30 122 27 123 24 L116 17 C120 17 124 17 127 17 Z" />
+          <path class="small-glint" d="M49 8 L49 15 M45.5 11.5 L52.5 11.5 M104 5 L104 11 M101 8 L107 8" />
+        </svg>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("labCanvas");
+      const ctx = canvas.getContext("2d");
+      const sidebar = document.querySelector(".sidebar");
+
+      const spinSlider = document.getElementById("spinSlider");
+      const rayCountSlider = document.getElementById("rayCountSlider");
+      const spreadSlider = document.getElementById("spreadSlider");
+      const critZoomSlider = document.getElementById("critZoomSlider");
+      const spinVal = document.getElementById("spinVal");
+      const rayCountVal = document.getElementById("rayCountVal");
+      const spreadVal = document.getElementById("spreadVal");
+      const critZoomVal = document.getElementById("critZoomVal");
+      const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
+
+      let activeMode = "geodesic";
+      let rayCache = [];
+      let cacheDirty = true;
+      let pulsePhase = 0.0;
+      let lastTime = performance.now();
+      let probeActive = false;
+      let probeWorld = { x: 10.5, y: 4.45 };
+      let probeRay = null;
+
+      function getPhysicsConstants(a) {
+        const spin = Math.max(0, Math.min(0.98, a));
+        const rPlus = 1.0 + Math.sqrt(Math.max(0.0001, 1.0 - spin * spin));
+        const rPh = 2.0 * (1.0 + Math.cos((2.0 / 3.0) * Math.acos(-spin)));
+        const bCrit = rPh + spin * Math.sqrt(Math.max(0.1, 3.0 - rPh));
+        return { spin, rPlus, rPh, bCrit };
+      }
+
+      // Integrate an equatorial photon path with the supplied effective-potential approximation.
+      function integrateNullGeodesic(x0, y0, dirX, dirY, spin) {
+        const { rPlus, bCrit } = getPhysicsConstants(spin);
+        const pts = [{ x: x0, y: y0 }];
+        let x = x0, y = y0;
+        const norm0 = Math.hypot(dirX, dirY) || 1.0;
+        let vx = dirX / norm0, vy = dirY / norm0;
+        const bSigned = x * vy - y * vx;
+        const bAbs = Math.abs(bSigned);
+        let captured = false, totalAngle = 0.0;
+        let prevTheta = Math.atan2(y, x);
+        let minR = Math.hypot(x, y);
+        let passedPericenter = false;
+        // Rays begin at the right edge of the visible plotting area and are
+        // followed until they have passed the lens and reached the far field.
+        const escapeRadius = Math.max(24.0, x0 + 8.0);
+
+        function accel(px, py, pvx, pvy) {
+          const r2 = px * px + py * py;
+          const r = Math.sqrt(Math.max(0.04, r2));
+          const r3 = r2 * r, r5 = r3 * r2;
+          const Lz = px * pvy - py * pvx;
+          const radialFactor = (-1.5 * rPlus * Lz * Lz) / Math.max(0.02, r5);
+          const dragFactor = (0.55 * spin * rPlus) / Math.max(0.08, r3);
+          return { ax: radialFactor * px - dragFactor * py, ay: radialFactor * py + dragFactor * px };
+        }
+
+        const maxSteps = 1800;
+        for (let i = 0; i < maxSteps; i++) {
+          const r = Math.hypot(x, y);
+          if (r < minR) minR = r;
+          if (r <= rPlus * 1.015) { captured = true; break; }
+
+          // Do not terminate an incoming ray just because it starts far out.
+          // Stop only after it has passed its closest approach and returned
+          // to the far field on the outgoing leg.
+          const radialMotion = x * vx + y * vy;
+          if (i > 2 && radialMotion > 0) passedPericenter = true;
+          if (passedPericenter && r >= escapeRadius) break;
+
+          const dt = Math.max(0.015, Math.min(0.14, r * 0.032));
+          const k1 = accel(x, y, vx, vy);
+          const k2 = accel(x + 0.5 * dt * vx, y + 0.5 * dt * vy, vx + 0.5 * dt * k1.ax, vy + 0.5 * dt * k1.ay);
+          const k3 = accel(x + 0.5 * dt * (vx + 0.5 * dt * k1.ax), y + 0.5 * dt * (vy + 0.5 * dt * k1.ay), vx + 0.5 * dt * k2.ax, vy + 0.5 * dt * k2.ay);
+          const k4 = accel(x + dt * (vx + 0.5 * dt * k2.ax), y + dt * (vy + 0.5 * dt * k2.ay), vx + dt * k3.ax, vy + dt * k3.ay);
+
+          // RK4 updates for position and direction.
+          x += (dt / 6.0) * (vx + 2.0 * (vx + 0.5 * dt * k1.ax) + 2.0 * (vx + 0.5 * dt * k2.ax) + (vx + dt * k3.ax));
+          y += (dt / 6.0) * (vy + 2.0 * (vy + 0.5 * dt * k1.ay) + 2.0 * (vy + 0.5 * dt * k2.ay) + (vy + dt * k3.ay));
+          vx += (dt / 6.0) * (k1.ax + 2.0 * k2.ax + 2.0 * k3.ax + k4.ax);
+          vy += (dt / 6.0) * (k1.ay + 2.0 * k2.ay + 2.0 * k3.ay + k4.ay);
+          const vNorm = Math.hypot(vx, vy) || 1.0;
+          vx /= vNorm; vy /= vNorm;
+
+          const theta = Math.atan2(y, x);
+          let dTheta = theta - prevTheta;
+          if (dTheta > Math.PI) dTheta -= 2.0 * Math.PI;
+          if (dTheta < -Math.PI) dTheta += 2.0 * Math.PI;
+          totalAngle += dTheta;
+          prevTheta = theta;
+          pts.push({ x, y });
+        }
+
+        const turns = Math.abs(totalAngle) / (2.0 * Math.PI);
+        const relCrit = Math.abs(bAbs - bCrit) / Math.max(0.5, bCrit);
+        let category = "weak", color = "#34d399";
+        if (captured) { category = "captured"; color = "#ff5c7c"; }
+        else if (relCrit < 0.085 || turns >= 0.72) { category = "critical"; color = "#fbbf24"; }
+        else if (relCrit < 0.36 || turns >= 0.34) { category = "strong"; color = "#38bdf8"; }
+
+        return { pts, captured, bSigned, bAbs, turns, deflectionDeg: (Math.abs(totalAngle) * 180) / Math.PI, minR, category, color };
+      }
+
+      function rebuildGeodesicBundle() {
+        const spin = Number(spinSlider.value);
+        const count = Number(rayCountSlider.value);
+        const maxB = Number(spreadSlider.value);
+        const critFocus = Number(critZoomSlider.value);
+        const { bCrit } = getPhysicsConstants(spin);
+        const bundle = [];
+        const uniformCount = Math.floor(count * 0.58);
+        const criticalCount = count - uniformCount;
+        const rayStartX = getRayStartX();
+        for (let i = 0; i < uniformCount; i++) {
+          const t = uniformCount > 1 ? i / (uniformCount - 1) : 0.5;
+          // A symmetric fan fills both the positive and negative sides of the axes.
+          const b = -maxB + t * (2.0 * maxB);
+          bundle.push(integrateNullGeodesic(rayStartX, b, -1.0, 0.0, spin));
+        }
+        const windowHalf = 0.06 + critFocus * 0.85;
+        const raysPerSide = Math.ceil(criticalCount / 2);
+        for (let j = 0; j < criticalCount; j++) {
+          const side = (j % 2 === 0) ? 1.0 : -1.0;
+          const sideIndex = Math.floor(j / 2);
+          const u = raysPerSide > 1 ? (sideIndex / (raysPerSide - 1)) * 2.0 - 1.0 : 0.0;
+          const b = side * (bCrit + u * windowHalf);
+          bundle.push(integrateNullGeodesic(rayStartX, b, -1.0, 0.0, spin));
+        }
+        const order = { weak: 0, strong: 1, captured: 2, critical: 3 };
+        bundle.sort((a, b) => order[a.category] - order[b.category]);
+        rayCache = bundle;
+        if (probeActive) {
+          probeRay = integrateNullGeodesic(getRayStartX(), probeWorld.y, -1.0, 0.0, spin);
+        }
+        cacheDirty = false;
+      }
+
+      function syncLabels() {
+        spinVal.textContent = Number(spinSlider.value).toFixed(2);
+        rayCountVal.textContent = String(rayCountSlider.value);
+        spreadVal.textContent = Number(spreadSlider.value).toFixed(2);
+        critZoomVal.textContent = Number(critZoomSlider.value).toFixed(2);
+      }
+      [spinSlider, rayCountSlider, spreadSlider, critZoomSlider].forEach((el) => {
+        el.addEventListener("input", () => { syncLabels(); cacheDirty = true; });
+      });
+      modeButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          modeButtons.forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeMode = btn.dataset.mode;
+        });
+      });
+
+      // Give each control card a brief glass-highlight response when clicked,
+      // and retain the highlight while one of its controls has keyboard focus.
+      document.querySelectorAll(".panel").forEach((panel) => {
+        let glassTimer = 0;
+        const activateGlass = () => {
+          panel.classList.add("is-glass-active");
+          window.clearTimeout(glassTimer);
+          glassTimer = window.setTimeout(() => {
+            panel.classList.remove("is-glass-active");
+          }, 850);
+        };
+        panel.addEventListener("pointerdown", activateGlass);
+        panel.addEventListener("focusin", activateGlass);
+      });
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+      syncLabels();
+
+      // Leave a reserved visualization viewport to the left of the floating panel.
+      function getViewportTransform() {
+        const w = canvas.width, h = canvas.height;
+        const dpr = canvas.width / Math.max(1, canvas.clientWidth);
+        const mobile = window.innerWidth <= 900;
+        const panelRect = sidebar.getBoundingClientRect();
+        const panelW = panelRect.width * dpr;
+        const panelH = panelRect.height * dpr;
+        const viewW = mobile ? w : Math.max(1, w - panelW - 30 * dpr);
+        const viewH = mobile ? Math.max(1, h - panelH - 26 * dpr) : h;
+        const worldHalfSpan = 14.5;
+        const scale = Math.min(viewW, viewH) / (2.0 * worldHalfSpan);
+        const cx = viewW * 0.5;
+        const cy = viewH * 0.52;
+        return { cx, cy, scale, viewW, viewH };
+      }
+      function getRayStartX() {
+        const tf = getViewportTransform();
+        const visibleRight = (tf.viewW - tf.cx) / tf.scale;
+        // Start just inside the right-hand plot boundary so incoming rays visibly
+        // span the full axis even on wide monitors and when the sidebar is open.
+        return Math.max(13.0, visibleRight - 0.65);
+      }
+      function worldToScreen(wx, wy, tf) { return { sx: tf.cx + wx * tf.scale, sy: tf.cy - wy * tf.scale }; }
+      function screenToWorld(sx, sy, tf) { return { wx: (sx - tf.cx) / tf.scale, wy: (tf.cy - sy) / tf.scale }; }
+
+      function handlePointer(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = canvas.width / Math.max(1, rect.width);
+        const sx = (clientX - rect.left) * dpr;
+        const sy = (clientY - rect.top) * dpr;
+        const tf = getViewportTransform();
+        const { wx, wy } = screenToWorld(sx, sy, tf);
+        const clampedY = Math.max(-13.5, Math.min(13.5, wy));
+        probeActive = true;
+        probeWorld = { x: wx, y: clampedY };
+        probeRay = integrateNullGeodesic(getRayStartX(), clampedY, -1.0, 0.0, Number(spinSlider.value));
+      }
+      canvas.addEventListener("pointermove", (e) => {
+        // Ignore pointer positions covered by the floating control panel.
+        if (e.clientX > window.innerWidth - sidebar.getBoundingClientRect().width - 18 && window.innerWidth > 900) return;
+        handlePointer(e.clientX, e.clientY);
+      });
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.clientX > window.innerWidth - sidebar.getBoundingClientRect().width - 18 && window.innerWidth > 900) return;
+        handlePointer(e.clientX, e.clientY);
+      });
+
+      // Extended coordinate grid with numbered ticks and arrowed axes, all in units of M.
+      function drawCoordinateGrid(tf) {
+        const w = tf.viewW, h = tf.viewH;
+        const xMin = -tf.cx / tf.scale;
+        const xMax = (w - tf.cx) / tf.scale;
+        const yMin = -(h - tf.cy) / tf.scale;
+        const yMax = tf.cy / tf.scale;
+        const step = 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.clip();
+        ctx.lineWidth = 1;
+
+        // Vertical grid lines and horizontal grid lines.
+        for (let g = Math.ceil(xMin / step) * step; g <= xMax; g += step) {
+          if (g === 0) continue;
+          const p = worldToScreen(g, 0, tf);
+          ctx.strokeStyle = "rgba(110, 150, 205, 0.105)";
+          ctx.beginPath(); ctx.moveTo(p.sx, 0); ctx.lineTo(p.sx, h); ctx.stroke();
+        }
+        for (let g = Math.ceil(yMin / step) * step; g <= yMax; g += step) {
+          if (g === 0) continue;
+          const p = worldToScreen(0, g, tf);
+          ctx.strokeStyle = "rgba(110, 150, 205, 0.105)";
+          ctx.beginPath(); ctx.moveTo(0, p.sy); ctx.lineTo(w, p.sy); ctx.stroke();
+        }
+
+        // Main coordinate axes.
+        const axisY = tf.cy, axisX = tf.cx;
+        ctx.strokeStyle = "rgba(177, 207, 244, 0.60)";
+        ctx.lineWidth = 1.45;
+        ctx.beginPath(); ctx.moveTo(0, axisY); ctx.lineTo(w - 12, axisY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(axisX, h); ctx.lineTo(axisX, 12); ctx.stroke();
+
+        // Arrowheads at positive x and positive y ends.
+        ctx.fillStyle = "rgba(190, 216, 247, 0.78)";
+        ctx.beginPath(); ctx.moveTo(w - 5, axisY); ctx.lineTo(w - 14, axisY - 4); ctx.lineTo(w - 14, axisY + 4); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(axisX, 5); ctx.lineTo(axisX - 4, 14); ctx.lineTo(axisX + 4, 14); ctx.closePath(); ctx.fill();
+
+        // Tick marks and numeric labels. Labels are kept away from the central shadow.
+        ctx.font = '10.5px Inter, sans-serif';
+        ctx.fillStyle = "rgba(185, 208, 237, 0.78)";
+        ctx.strokeStyle = "rgba(174, 203, 239, 0.62)";
+        ctx.lineWidth = 1;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        for (let g = Math.ceil(xMin / step) * step; g <= xMax; g += step) {
+          if (g === 0) continue;
+          const p = worldToScreen(g, 0, tf);
+          ctx.beginPath(); ctx.moveTo(p.sx, axisY - 4); ctx.lineTo(p.sx, axisY + 4); ctx.stroke();
+          if (Math.abs(g) >= 6) ctx.fillText(String(g), p.sx, axisY + 7);
+        }
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (let g = Math.ceil(yMin / step) * step; g <= yMax; g += step) {
+          if (g === 0) continue;
+          const p = worldToScreen(0, g, tf);
+          ctx.beginPath(); ctx.moveTo(axisX - 4, p.sy); ctx.lineTo(axisX + 4, p.sy); ctx.stroke();
+          if (Math.abs(g) >= 6) ctx.fillText(String(g), axisX - 8, p.sy);
+        }
+
+        // Axis captions and scale note.
+        ctx.font = '11px Inter, sans-serif';
+        ctx.fillStyle = "rgba(205, 224, 248, 0.88)";
+        ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+        ctx.fillText("x / M", w - 12, axisY - 8);
+        ctx.textAlign = "left"; ctx.textBaseline = "top";
+        ctx.fillText("y / M", axisX + 9, 17);
+        ctx.restore();
+      }
+
+      function renderGeodesicMode(tf) {
+        const spin = Number(spinSlider.value);
+        const { rPlus, rPh, bCrit } = getPhysicsConstants(spin);
+        const center = worldToScreen(0, 0, tf);
+        const ergoGrad = ctx.createRadialGradient(center.sx, center.sy, rPlus * tf.scale * 0.85, center.sx, center.sy, bCrit * tf.scale * 1.15);
+        ergoGrad.addColorStop(0.0, "rgba(56, 189, 248, 0.18)");
+        ergoGrad.addColorStop(0.55, "rgba(251, 191, 36, 0.08)");
+        ergoGrad.addColorStop(1.0, "rgba(6, 9, 15, 0.0)");
+        ctx.fillStyle = ergoGrad;
+        ctx.beginPath(); ctx.arc(center.sx, center.sy, bCrit * tf.scale * 1.15, 0, Math.PI * 2); ctx.fill();
+
+        for (let i = 0; i < rayCache.length; i++) {
+          const ray = rayCache[i];
+          if (ray.pts.length < 2) continue;
+          ctx.save(); ctx.beginPath();
+          const p0 = worldToScreen(ray.pts[0].x, ray.pts[0].y, tf);
+          ctx.moveTo(p0.sx, p0.sy);
+          for (let k = 1; k < ray.pts.length; k++) { const pk = worldToScreen(ray.pts[k].x, ray.pts[k].y, tf); ctx.lineTo(pk.sx, pk.sy); }
+          ctx.strokeStyle = ray.color;
+          ctx.globalAlpha = ray.category === "critical" ? 0.92 : 0.62;
+          ctx.lineWidth = ray.category === "critical" ? 1.85 : 1.15;
+          ctx.stroke();
+          const idx = Math.floor(((pulsePhase * 0.55 + (i % 7) * 0.04) % 1.0) * (ray.pts.length - 1));
+          const bead = worldToScreen(ray.pts[idx].x, ray.pts[idx].y, tf);
+          ctx.fillStyle = "#ffffff"; ctx.globalAlpha = 0.9;
+          ctx.beginPath(); ctx.arc(bead.sx, bead.sy, ray.category === "critical" ? 2.6 : 1.8, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        if (probeActive && probeRay && probeRay.pts.length > 1) {
+          ctx.save(); ctx.beginPath();
+          const s0 = worldToScreen(probeRay.pts[0].x, probeRay.pts[0].y, tf);
+          ctx.moveTo(s0.sx, s0.sy);
+          for (let k = 1; k < probeRay.pts.length; k++) { const sk = worldToScreen(probeRay.pts[k].x, probeRay.pts[k].y, tf); ctx.lineTo(sk.sx, sk.sy); }
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.6; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.restore();
+        }
+
+        ctx.save(); ctx.setLineDash([6, 5]); ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "#22d3ee"; ctx.beginPath(); ctx.arc(center.sx, center.sy, bCrit * tf.scale, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(center.sx, center.sy, rPh * tf.scale, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = 'italic 13.5px "Times New Roman", Times, serif';
+        ctx.fillStyle = "#22d3ee"; ctx.fillText(`b_c = ${bCrit.toFixed(2)} M`, center.sx + 10, center.sy - bCrit * tf.scale - 8);
+        ctx.fillStyle = "#fbbf24"; ctx.fillText(`r_ph = ${rPh.toFixed(2)} M`, center.sx + 10, center.sy - rPh * tf.scale - 6);
+        ctx.restore();
+
+        ctx.save(); ctx.fillStyle = "#030508"; ctx.strokeStyle = "#93c5fd"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(center.sx, center.sy, rPlus * tf.scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
+
+      function renderShadowMode(tf) {
+        const spin = Number(spinSlider.value);
+        const { bCrit } = getPhysicsConstants(spin);
+        const center = worldToScreen(0, 0, tf);
+        ctx.save();
+        const starCount = 140;
+        const bCritPx = bCrit * tf.scale;
+        for (let i = 0; i < starCount; i++) {
+          const seedA = Math.sin(i * 12.9898) * 43758.5453;
+          const seedB = Math.sin(i * 78.233) * 19341.123;
+          const rx = ((seedA - Math.floor(seedA)) * 2 - 1) * 10.5;
+          const ry = ((seedB - Math.floor(seedB)) * 2 - 1) * 10.5;
+          const rSource = Math.hypot(rx, ry);
+          if (rSource < 0.25) continue;
+          const thetaE = bCrit * 0.92;
+          const rPlusImg = 0.5 * (rSource + Math.sqrt(rSource * rSource + 4 * thetaE * thetaE));
+          const ux = rx / rSource, uy = ry / rSource;
+          const pImg = worldToScreen(ux * rPlusImg, uy * rPlusImg, tf);
+          const mag = Math.min(3.5, (rPlusImg / rSource) * 0.65);
+          ctx.fillStyle = i % 3 === 0 ? "#bae6fd" : i % 3 === 1 ? "#fde68a" : "#ffffff";
+          ctx.globalAlpha = Math.min(0.95, 0.35 + mag * 0.28);
+          ctx.beginPath(); ctx.arc(pImg.sx, pImg.sy, Math.max(1.1, mag * 1.4), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        const shiftX = -spin * 0.42 * tf.scale;
+        const shadowCx = center.sx + shiftX, shadowCy = center.sy;
+        function traceKerrShadowPath(radiusScale) {
+          ctx.beginPath(); const steps = 160;
+          for (let s = 0; s <= steps; s++) {
+            const ang = (s / steps) * Math.PI * 2;
+            const cosA = Math.cos(ang), sinA = Math.sin(ang);
+            const flatten = cosA < 0 ? 1.0 - 0.22 * spin * Math.pow(-cosA, 1.6) : 1.0 + 0.04 * spin * cosA;
+            const rx = bCritPx * radiusScale * flatten * cosA;
+            const ry = bCritPx * radiusScale * (1.0 - 0.03 * spin * spin) * sinA;
+            const px = shadowCx + rx, py = shadowCy + ry;
+            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        }
+        ctx.save();
+        const haloGrad = ctx.createRadialGradient(shadowCx, shadowCy, bCritPx * 0.94, shadowCx, shadowCy, bCritPx * 1.45);
+        haloGrad.addColorStop(0.0, "rgba(251, 191, 36, 0.55)");
+        haloGrad.addColorStop(0.35, "rgba(56, 189, 248, 0.24)");
+        haloGrad.addColorStop(1.0, "rgba(6, 9, 15, 0.0)");
+        ctx.fillStyle = haloGrad; ctx.beginPath(); ctx.arc(shadowCx, shadowCy, bCritPx * 1.45, 0, Math.PI * 2); ctx.fill();
+        traceKerrShadowPath(1.03); ctx.strokeStyle = "rgba(56, 189, 248, 0.85)"; ctx.lineWidth = 2.4; ctx.stroke();
+        traceKerrShadowPath(1.0); ctx.fillStyle = "#020306"; ctx.fill(); ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.restore();
+      }
+
+      function animate(now) {
+        const dt = Math.min(0.1, Math.max(0.001, (now - lastTime) * 0.001));
+        lastTime = now; pulsePhase += dt * 0.65;
+        if (cacheDirty) rebuildGeodesicBundle();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const tf = getViewportTransform();
+        drawCoordinateGrid(tf);
+        if (activeMode === "geodesic") renderGeodesicMode(tf);
+        else renderShadowMode(tf);
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
