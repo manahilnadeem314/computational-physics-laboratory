@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abyssal Slingshot: Neon Pipe &amp; Ocean Dust Arena</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --font-sans: Arial, Helvetica, sans-serif;
+      --font-mono: "Courier New", Courier, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      border-radius: 0px !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #020912;
+      color: #082f49;
+      font-family: var(--font-sans);
+    }
+
+    .font-mono-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sketch-panel {
+      background-color: #bae6fd;
+      border: 2px solid #0284c7;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      color: #082f49;
+    }
+
+    .sketch-btn {
+      font-family: var(--font-sans);
+      border: 2px solid #0369a1;
+      background-color: #7dd3fc;
+      color: #082f49;
+      font-weight: 700;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    .sketch-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background-color: #38bdf8;
+      color: #041e2f;
+    }
+
+    .sketch-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .sketch-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .launch-btn {
+      font-family: var(--font-sans);
+      border: 2px solid #082f49;
+      background-color: #38bdf8;
+      color: #041e2f;
+      font-weight: 700;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    .launch-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background-color: #7dd3fc;
+    }
+
+    .launch-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .launch-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    input[type="range"].sketch-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"].sketch-slider::-webkit-slider-runnable-track {
+      height: 10px;
+      background-color: #e0f2fe;
+      border: 2px solid #0369a1;
+    }
+
+    input[type="range"].sketch-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      margin-top: -7px;
+      background-color: #0284c7;
+      border: 2px solid #082f49;
+    }
+
+    canvas#arenaCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="relative w-full h-full overflow-hidden select-none">
+    <canvas id="arenaCanvas"></canvas>
+
+    <header class="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex flex-wrap items-start justify-between gap-2">
+      <div class="pointer-events-auto sketch-panel px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center gap-2.5 sm:gap-3.5">
+        <div class="flex items-center gap-2">
+          <svg class="w-7 h-7 sm:w-8 sm:h-8 shrink-0" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <path d="M6 26 C13 10, 26 9, 34 22" stroke="#0284c7" stroke-width="6.5" stroke-linecap="round" opacity="0.35"/>
+            <path d="M6.5 25.5 C13.5 10.5, 25.5 9.5, 33.5 22.5" stroke="#0369a1" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="20" cy="21" r="7.5" stroke="#082f49" stroke-width="2" stroke-dasharray="3 2"/>
+            <circle cx="20" cy="21" r="3.5" fill="#e0f2fe" stroke="#082f49" stroke-width="1.5"/>
+          </svg>
+          <div>
+            <h1 class="text-base sm:text-xl font-bold leading-none tracking-wide text-sky-950">
+              Abyssal Slingshot
+            </h1>
+          </div>
+        </div>
+
+        <div class="h-6 w-px bg-sky-700/30 hidden sm:block"></div>
+
+        <nav id="stageButtons" class="flex items-center gap-1.5" aria-label="Stages"></nav>
+      </div>
+
+      <div class="pointer-events-auto sketch-panel px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-3 sm:gap-4">
+        <div class="flex items-center gap-3 sm:gap-4 text-xs sm:text-sm">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-sky-900 font-bold">Checkpoints</div>
+            <div id="hudGates" class="font-mono-num font-bold text-sky-950">0 / 3</div>
+          </div>
+          <div class="h-6 w-px bg-sky-700/30"></div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-sky-900 font-bold">Streak</div>
+            <div id="hudStreak" class="font-mono-num font-bold text-sky-950">0</div>
+          </div>
+          <div class="h-6 w-px bg-sky-700/30"></div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-sky-900 font-bold">Slingshots</div>
+            <div id="hudSlingshots" class="font-mono-num font-bold text-sky-950">0</div>
+          </div>
+          <div class="h-6 w-px bg-sky-700/30 hidden sm:block"></div>
+          <div class="hidden sm:block">
+            <div class="text-[10px] uppercase tracking-wider text-sky-900 font-bold">Attempts</div>
+            <div id="hudAttempts" class="font-mono-num font-bold text-sky-950">1</div>
+          </div>
+        </div>
+
+        <div class="h-6 w-px bg-sky-700/30"></div>
+
+        <button id="btnAudio" type="button" class="sketch-btn p-2 text-sky-950 flex items-center justify-center" aria-label="Sound">
+          <svg id="iconSoundOn" class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="iconSoundOff" class="w-4 h-4 sm:w-5 sm:h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+
+        <button id="btnGuide" type="button" class="sketch-btn px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-xs sm:text-sm text-sky-950">
+          Notes
+        </button>
+      </div>
+    </header>
+
+    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex justify-center">
+      <div class="pointer-events-auto sketch-panel w-full max-w-4xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-5 flex-1">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between text-xs">
+              <label for="angleSlider" class="text-sm font-bold text-sky-950">Angle</label>
+              <span id="angleReadout" class="font-mono-num font-bold text-sky-950">-28°</span>
+            </div>
+            <input id="angleSlider" type="range" min="-85" max="85" value="-28" step="1" class="sketch-slider w-full" />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between text-xs">
+              <label for="speedSlider" class="text-sm font-bold text-sky-950">Speed</label>
+              <span id="speedReadout" class="font-mono-num font-bold text-sky-950">640</span>
+            </div>
+            <input id="speedSlider" type="range" min="260" max="1050" value="640" step="5" class="sketch-slider w-full" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0">
+          <button id="btnAutoAim" type="button" class="sketch-btn px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs sm:text-sm text-sky-950">
+            Snap Line
+          </button>
+          <button id="btnReset" type="button" class="sketch-btn px-3.5 py-2 sm:px-4 sm:py-2.5 text-sm sm:text-base text-sky-950">
+            Reset
+          </button>
+          <button id="btnLaunch" type="button" class="launch-btn px-5 py-2 sm:px-6 sm:py-2.5 text-base sm:text-lg">
+            Launch
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <div id="statusModal" class="hidden fixed inset-0 z-30 bg-slate-950/70 flex items-center justify-center p-4">
+      <div class="sketch-panel max-w-md w-full p-6 sm:p-7 text-center relative overflow-hidden">
+        <div id="modalAccentGlow" class="w-20 h-20 mx-auto mb-3 flex items-center justify-center border-2 border-sky-700 bg-sky-200">
+          <span id="modalIcon" class="text-3xl font-bold text-sky-950">OK</span>
+        </div>
+        <h2 id="modalTitle" class="text-2xl sm:text-3xl font-bold text-sky-950 mb-2">Stage Cleared</h2>
+
+        <div id="modalStats" class="grid grid-cols-3 gap-2 mb-6 bg-sky-200 border-2 border-sky-700 p-3 text-xs">
+          <div>
+            <div class="text-sky-900 font-bold">Gates</div>
+            <div id="statGates" class="font-mono-num text-base font-bold text-sky-950">3/3</div>
+          </div>
+          <div>
+            <div class="text-sky-900 font-bold">Slingshots</div>
+            <div id="statSlingshots" class="font-mono-num text-base font-bold text-sky-950">2</div>
+          </div>
+          <div>
+            <div class="text-sky-900 font-bold">Peak Speed</div>
+            <div id="statPeakSpeed" class="font-mono-num text-base font-bold text-sky-950">920</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button id="btnRetryModal" type="button" class="sketch-btn px-4 py-2.5 text-base text-sky-950">
+            Retry
+          </button>
+          <button id="btnNextStageModal" type="button" class="launch-btn px-5 py-2.5 text-base">
+            Next Stage
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="guideModal" class="hidden fixed inset-0 z-30 bg-slate-950/75 flex items-center justify-center p-4">
+      <div class="sketch-panel max-w-md w-full p-5 sm:p-6 text-left">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xl font-bold text-sky-950">Controls</h2>
+          <button id="btnCloseGuide" type="button" class="sketch-btn px-3 py-1 text-sm text-sky-950">Close</button>
+        </div>
+        <div class="space-y-2 text-xs sm:text-sm text-sky-950">
+          <p>Drag canvas or sliders: Angle &amp; Speed</p>
+          <p>Space: Launch | R: Reset | M: Sound</p>
+          <p>Arrow keys: Adjust Angle &amp; Speed</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      class AbyssalAudio {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+
+        ensureContext() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        playLaunch(speedRatio = 0.6) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          const baseFreq = 150 + speedRatio * 140;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.3, now + 0.16);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.34);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.18, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        }
+
+        playSlingshot(chainIndex = 1) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const pitch = 280 * Math.pow(1.12, Math.min(chainIndex, 8));
+          osc.frequency.setValueAtTime(pitch * 0.75, now);
+          osc.frequency.exponentialRampToValueAtTime(pitch * 1.45, now + 0.22);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+
+        playGateCollect(collectedCount, totalCount) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const scale = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+          const freq = scale[Math.min(collectedCount - 1, scale.length - 1)] || 659.25;
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc1.type = 'sine';
+          osc2.type = 'triangle';
+          osc1.frequency.setValueAtTime(freq, now);
+          osc1.frequency.exponentialRampToValueAtTime(freq * 1.25, now + 0.25);
+          osc2.frequency.setValueAtTime(freq * 1.5, now);
+          osc2.frequency.exponentialRampToValueAtTime(freq * 2.0, now + 0.25);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.15, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc1.connect(gain);
+          osc2.connect(gain);
+          gain.connect(ctx.destination);
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + 0.34);
+          osc2.stop(now + 0.34);
+          if (collectedCount >= totalCount) {
+            setTimeout(() => this.playWinFanfare(), 140);
+          }
+        }
+
+        playWinFanfare() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const now = ctx.currentTime + idx * 0.085;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.14, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.36);
+          });
+        }
+
+        playCaptureFail() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.48);
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(680, now);
+          filter.frequency.exponentialRampToValueAtTime(120, now + 0.48);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.2, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.52);
+        }
+      }
+
+      const STAGES = [
+        {
+          id: 1,
+          name: 'Stage 1',
+          launcher: { x: 0.13, y: 0.54, angle: -18, speed: 620 },
+          blackHoles: [
+            {
+              id: 'bh1-a',
+              x: 0.54,
+              y: 0.48,
+              mass: 115000,
+              spin: 0.24,
+              horizonRadius: 19,
+              influenceRadius: 230,
+              color: '#38bdf8'
+            }
+          ],
+          gates: [
+            { x: 0.34, y: 0.39, radius: 48, angle: -0.45 },
+            { x: 0.62, y: 0.34, radius: 48, angle: 0.15 },
+            { x: 0.82, y: 0.52, radius: 50, angle: 0.95 }
+          ]
+        },
+        {
+          id: 2,
+          name: 'Stage 2',
+          launcher: { x: 0.12, y: 0.56, angle: -22, speed: 660 },
+          blackHoles: [
+            {
+              id: 'bh2-a',
+              x: 0.44,
+              y: 0.33,
+              mass: 120000,
+              spin: -0.28,
+              horizonRadius: 18,
+              influenceRadius: 225,
+              color: '#f472b6'
+            },
+            {
+              id: 'bh2-b',
+              x: 0.68,
+              y: 0.64,
+              mass: 125000,
+              spin: 0.28,
+              horizonRadius: 19,
+              influenceRadius: 235,
+              color: '#22d3ee'
+            }
+          ],
+          gates: [
+            { x: 0.29, y: 0.43, radius: 47, angle: -0.6 },
+            { x: 0.55, y: 0.47, radius: 48, angle: 0.25 },
+            { x: 0.77, y: 0.38, radius: 48, angle: -0.25 },
+            { x: 0.89, y: 0.55, radius: 50, angle: 0.7 }
+          ]
+        },
+        {
+          id: 3,
+          name: 'Stage 3',
+          launcher: { x: 0.11, y: 0.5, angle: -15, speed: 700 },
+          blackHoles: [
+            {
+              id: 'bh3-a',
+              x: 0.38,
+              y: 0.65,
+              mass: 115000,
+              spin: 0.3,
+              horizonRadius: 18,
+              influenceRadius: 220,
+              color: '#34d399'
+            },
+            {
+              id: 'bh3-b',
+              x: 0.58,
+              y: 0.29,
+              mass: 125000,
+              spin: -0.3,
+              horizonRadius: 19,
+              influenceRadius: 230,
+              color: '#c084fc'
+            },
+            {
+              id: 'bh3-c',
+              x: 0.76,
+              y: 0.61,
+              mass: 120000,
+              spin: 0.26,
+              horizonRadius: 18,
+              influenceRadius: 225,
+              color: '#38bdf8'
+            }
+          ],
+          gates: [
+            { x: 0.26, y: 0.39, radius: 46, angle: -0.45 },
+            { x: 0.49, y: 0.46, radius: 46, angle: -0.05 },
+            { x: 0.70, y: 0.42, radius: 47, angle: 0.35 },
+            { x: 0.88, y: 0.49, radius: 50, angle: 0.1 }
+          ]
+        }
+      ];
+
+      function drawWobblyLine(ctx, x1, y1, x2, y2, time, seed = 0, wobbleAmp = 1.6, segments = 7) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        for (let i = 1; i < segments; i++) {
+          const t = i / segments;
+          const envelope = Math.sin(t * Math.PI);
+          const wave =
+            Math.sin(t * 9.3 + time * 3.1 + seed) * 0.65 +
+            Math.cos(t * 15.7 - time * 2.2 + seed * 1.7) * 0.35;
+          const offset = wave * wobbleAmp * envelope;
+          ctx.lineTo(x1 + dx * t + nx * offset, y1 + dy * t + ny * offset);
+        }
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+
+      function drawWobblyCircle(ctx, cx, cy, r, time, seed = 0, wobbleAmp = 2.0, steps = 28) {
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const theta = (i / steps) * Math.PI * 2;
+          const n1 = Math.sin(theta * 5 + time * 2.7 + seed);
+          const n2 = Math.cos(theta * 8 - time * 3.4 + seed * 2.1);
+          const rad = r + (n1 * 0.6 + n2 * 0.4) * wobbleAmp;
+          const px = cx + Math.cos(theta) * rad;
+          const py = cy + Math.sin(theta) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      function drawNeonPipeSegment(ctx, x1, y1, x2, y2, options = {}) {
+        const {
+          color = '#22d3ee',
+          coreColor = '#ecfeff',
+          thickness = 12,
+          time = 0,
+          seed = 1,
+          pulseSpeed = 1.6,
+          inkOutline = true
+        } = options;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.24;
+        ctx.lineWidth = thickness * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.88;
+        ctx.strokeStyle = '#071b2b';
+        ctx.lineWidth = thickness;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(2.5, thickness * 0.48);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.92;
+        ctx.strokeStyle = coreColor;
+        ctx.lineWidth = Math.max(1.2, thickness * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        const segLen = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const pulsePos = ((time * pulseSpeed * 90 + seed * 37) % segLen);
+        const ux = (x2 - x1) / segLen;
+        const uy = (y2 - y1) / segLen;
+        const pulseSpan = Math.min(26, segLen * 0.35);
+        const px1 = x1 + ux * pulsePos;
+        const py1 = y1 + uy * pulsePos;
+        const px2 = x1 + ux * Math.min(segLen, pulsePos + pulseSpan);
+        const py2 = y1 + uy * Math.min(segLen, pulsePos + pulseSpan);
+
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(2, thickness * 0.28);
+        ctx.beginPath();
+        ctx.moveTo(px1, py1);
+        ctx.lineTo(px2, py2);
+        ctx.stroke();
+
+        if (inkOutline) {
+          ctx.globalAlpha = 0.65;
+          ctx.strokeStyle = '#a5f3fc';
+          ctx.lineWidth = 1.25;
+          const nx = (-uy * thickness) / 2;
+          const ny = (ux * thickness) / 2;
+          drawWobblyLine(ctx, x1 + nx, y1 + ny, x2 + nx, y2 + ny, time, seed, 1.1, 6);
+          drawWobblyLine(ctx, x1 - nx, y1 - ny, x2 - nx, y2 - ny, time, seed + 4.2, 1.1, 6);
+        }
+
+        ctx.restore();
+      }
+
+      class AbyssalSlingshotGame {
+        constructor() {
+          this.canvas = document.getElementById('arenaCanvas');
+          this.ctx = this.canvas.getContext('2d');
+          this.audio = new AbyssalAudio();
+
+          this.stageButtonsEl = document.getElementById('stageButtons');
+          this.hudGatesEl = document.getElementById('hudGates');
+          this.hudStreakEl = document.getElementById('hudStreak');
+          this.hudSlingshotsEl = document.getElementById('hudSlingshots');
+          this.hudAttemptsEl = document.getElementById('hudAttempts');
+          this.angleSlider = document.getElementById('angleSlider');
+          this.speedSlider = document.getElementById('speedSlider');
+          this.angleReadout = document.getElementById('angleReadout');
+          this.speedReadout = document.getElementById('speedReadout');
+          this.btnAutoAim = document.getElementById('btnAutoAim');
+          this.btnLaunch = document.getElementById('btnLaunch');
+          this.btnReset = document.getElementById('btnReset');
+          this.btnAudio = document.getElementById('btnAudio');
+          this.iconSoundOn = document.getElementById('iconSoundOn');
+          this.iconSoundOff = document.getElementById('iconSoundOff');
+          this.btnGuide = document.getElementById('btnGuide');
+          this.btnCloseGuide = document.getElementById('btnCloseGuide');
+          this.guideModal = document.getElementById('guideModal');
+          this.statusModal = document.getElementById('statusModal');
+          this.modalTitle = document.getElementById('modalTitle');
+          this.modalIcon = document.getElementById('modalIcon');
+          this.modalAccentGlow = document.getElementById('modalAccentGlow');
+          this.statGates = document.getElementById('statGates');
+          this.statSlingshots = document.getElementById('statSlingshots');
+          this.statPeakSpeed = document.getElementById('statPeakSpeed');
+          this.btnRetryModal = document.getElementById('btnRetryModal');
+          this.btnNextStageModal = document.getElementById('btnNextStageModal');
+
+          this.width = 1280;
+          this.height = 720;
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+          this.currentStageIndex = 0;
+          this.stageBlackHoles = [];
+          this.stageGates = [];
+          this.launcherPos = { x: 160, y: 400 };
+          this.muzzlePos = { x: 205, y: 380 };
+
+          this.aimAngleDeg = -24;
+          this.launchSpeed = 630;
+          this.isDraggingAim = false;
+          this.pointerWorld = { x: 400, y: 300 };
+
+          this.phase = 'aiming';
+          this.probe = null;
+          this.trail = [];
+          this.particles = [];
+          this.shockwaves = [];
+          this.slingshotCount = 0;
+          this.activeSlingshotBH = null;
+          this.attempts = 1;
+          this.singleShotStreak = 0;
+          this.peakSpeed = 0;
+          this.time = 0;
+          this.lastTimestamp = 0;
+
+          this.dustLayers = [];
+          this.currentStreams = [];
+
+          this.initEnvironmentDecor();
+          this.buildStageButtons();
+          this.handleResize();
+          this.loadStage(0, true);
+          this.bindEvents();
+
+          requestAnimationFrame((ts) => this.loop(ts));
+        }
+
+        initEnvironmentDecor() {
+          this.dustLayers = [];
+          const configs = [
+            { count: 42, z: 0.35, minR: 1.0, maxR: 2.2, alpha: 0.25, color: '#67e8f9' },
+            { count: 34, z: 0.72, minR: 1.6, maxR: 3.4, alpha: 0.42, color: '#5eead4' },
+            { count: 20, z: 1.28, minR: 2.5, maxR: 5.2, alpha: 0.55, color: '#bae6fd' }
+          ];
+
+          configs.forEach((cfg, layerIdx) => {
+            for (let i = 0; i < cfg.count; i++) {
+              this.dustLayers.push({
+                nx: Math.random(),
+                ny: Math.random(),
+                z: cfg.z,
+                layerIdx,
+                r: cfg.minR + Math.random() * (cfg.maxR - cfg.minR),
+                alpha: cfg.alpha * (0.65 + Math.random() * 0.5),
+                color: cfg.color,
+                driftSpeedX: (0.006 + Math.random() * 0.014) * cfg.z,
+                driftSpeedY: ((Math.random() - 0.5) * 0.008) * cfg.z,
+                phase: Math.random() * Math.PI * 2,
+                isBubble: Math.random() > 0.72
+              });
+            }
+          });
+
+          this.currentStreams = Array.from({ length: 7 }, (_, i) => ({
+            ny: 0.12 + i * 0.13,
+            amp: 14 + (i % 3) * 9,
+            freq: 0.0045 + (i % 2) * 0.0018,
+            speed: 0.55 + (i % 3) * 0.22,
+            phase: i * 1.4,
+            alpha: 0.07 + (i % 2) * 0.03
+          }));
+        }
+
+        buildStageButtons() {
+          this.stageButtonsEl.innerHTML = '';
+          STAGES.forEach((stage, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.stageIndex = String(idx);
+            btn.className = 'sketch-btn px-2.5 py-1 text-xs sm:text-sm';
+            btn.textContent = stage.name;
+            btn.addEventListener('click', () => {
+              this.loadStage(idx, true);
+            });
+            this.stageButtonsEl.appendChild(btn);
+          });
+        }
+
+        updateStageButtonStyles() {
+          const buttons = this.stageButtonsEl.querySelectorAll('button');
+          buttons.forEach((btn, idx) => {
+            if (idx === this.currentStageIndex) {
+              btn.style.borderColor = '#082f49';
+              btn.style.backgroundColor = '#38bdf8';
+            } else {
+              btn.style.borderColor = '#0369a1';
+              btn.style.backgroundColor = '#7dd3fc';
+            }
+          });
+        }
+
+        handleResize() {
+          const rect = this.canvas.getBoundingClientRect();
+          this.width = Math.max(320, rect.width || window.innerWidth);
+          this.height = Math.max(320, rect.height || window.innerHeight);
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+          this.canvas.width = Math.round(this.width * this.dpr);
+          this.canvas.height = Math.round(this.height * this.dpr);
+          this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+          const scaleFactor = Math.min(this.width / 1280, this.height / 760);
+          const clampedScale = Math.max(0.62, Math.min(1.18, scaleFactor));
+
+          const stage = STAGES[this.currentStageIndex];
+          if (!stage) return;
+
+          this.launcherPos = {
+            x: this.width * stage.launcher.x,
+            y: this.height * stage.launcher.y
+          };
+
+          this.stageBlackHoles = stage.blackHoles.map((bh, idx) => {
+            const existing = this.stageBlackHoles[idx];
+            return {
+              ...bh,
+              x: this.width * bh.x,
+              y: this.height * bh.y,
+              horizonRadius: bh.horizonRadius * clampedScale,
+              influenceRadius: bh.influenceRadius * clampedScale,
+              scaledMass: bh.mass * Math.pow(clampedScale, 1.35),
+              swirlPhase: existing ? existing.swirlPhase : idx * 1.2
+            };
+          });
+
+          this.stageGates = stage.gates.map((g, idx) => {
+            const existing = this.stageGates[idx];
+            return {
+              ...g,
+              id: idx,
+              x: this.width * g.x,
+              y: this.height * g.y,
+              radius: g.radius * clampedScale,
+              collected: existing ? existing.collected : false,
+              pulse: existing ? existing.pulse : 0
+            };
+          });
+
+          this.updateMuzzlePosition();
+        }
+
+        loadStage(index, resetAttempts = false) {
+          this.currentStageIndex = ((index % STAGES.length) + STAGES.length) % STAGES.length;
+          const stage = STAGES[this.currentStageIndex];
+
+          if (resetAttempts) {
+            this.attempts = 1;
+          }
+
+          this.aimAngleDeg = stage.launcher.angle;
+          this.launchSpeed = stage.launcher.speed;
+          this.angleSlider.value = String(this.aimAngleDeg);
+          this.speedSlider.value = String(this.launchSpeed);
+          this.syncAimReadouts();
+
+          this.statusModal.classList.add('hidden');
+          this.updateStageButtonStyles();
+          this.handleResize();
+
+          this.stageGates.forEach((g) => {
+            g.collected = false;
+            g.pulse = 0;
+          });
+
+          this.resetProbeOnly(false);
+          this.updateHud();
+        }
+
+        resetProbeOnly(incrementAttempt = true) {
+          if (incrementAttempt && this.phase !== 'aiming') {
+            this.attempts += 1;
+          }
+          this.phase = 'aiming';
+          this.probe = null;
+          this.trail = [];
+          this.slingshotCount = 0;
+          this.activeSlingshotBH = null;
+          this.peakSpeed = 0;
+          this.btnLaunch.disabled = false;
+          this.updateMuzzlePosition();
+          this.updateHud();
+        }
+
+        updateMuzzlePosition() {
+          const rad = (this.aimAngleDeg * Math.PI) / 180;
+          const barrelLen = 54;
+          this.muzzlePos = {
+            x: this.launcherPos.x + Math.cos(rad) * barrelLen,
+            y: this.launcherPos.y + Math.sin(rad) * barrelLen
+          };
+        }
+
+        syncAimReadouts() {
+          this.angleReadout.textContent = `${this.aimAngleDeg > 0 ? '+' : ''}${Math.round(this.aimAngleDeg)}°`;
+          this.speedReadout.textContent = `${Math.round(this.launchSpeed)}`;
+        }
+
+        setAimFromAngleAndSpeed(angleDeg, speed) {
+          this.aimAngleDeg = Math.max(-85, Math.min(85, angleDeg));
+          this.launchSpeed = Math.max(260, Math.min(1050, speed));
+          this.angleSlider.value = String(Math.round(this.aimAngleDeg));
+          this.speedSlider.value = String(Math.round(this.launchSpeed));
+          this.syncAimReadouts();
+          this.updateMuzzlePosition();
+        }
+
+        launchProbe() {
+          if (this.phase !== 'aiming') return;
+
+          this.stageGates.forEach((g) => {
+            g.collected = false;
+            g.pulse = 0;
+          });
+
+          const rad = (this.aimAngleDeg * Math.PI) / 180;
+          const vx = Math.cos(rad) * this.launchSpeed;
+          const vy = Math.sin(rad) * this.launchSpeed;
+
+          this.probe = {
+            x: this.muzzlePos.x,
+            y: this.muzzlePos.y,
+            vx,
+            vy,
+            radius: 8.5,
+            age: 0,
+            lastSpeed: this.launchSpeed,
+            slingshotCooldown: {}
+          };
+
+          this.trail = [{ x: this.probe.x, y: this.probe.y, speed: this.launchSpeed }];
+          this.slingshotCount = 0;
+          this.activeSlingshotBH = null;
+          this.peakSpeed = this.launchSpeed;
+          this.phase = 'flying';
+          this.btnLaunch.disabled = true;
+
+          const speedRatio = (this.launchSpeed - 260) / (1050 - 260);
+          this.audio.playLaunch(speedRatio);
+          this.spawnBurst(this.muzzlePos.x, this.muzzlePos.y, '#67e8f9', 16, 170);
+          this.shockwaves.push({
+            x: this.muzzlePos.x,
+            y: this.muzzlePos.y,
+            r: 8,
+            maxR: 62,
+            alpha: 0.8,
+            color: '#22d3ee'
+          });
+          this.updateHud();
+        }
+
+        computeAccelerationAt(x, y, vx, vy) {
+          let ax = 0;
+          let ay = 0;
+          let strongestPull = 0;
+          let dominantBH = null;
+
+          for (let i = 0; i < this.stageBlackHoles.length; i++) {
+            const bh = this.stageBlackHoles[i];
+            const dx = bh.x - x;
+            const dy = bh.y - y;
+            const distSq = dx * dx + dy * dy;
+            const dist = Math.sqrt(distSq) || 0.001;
+
+            const minSafeDist = Math.max(bh.horizonRadius * 1.4, 34);
+            const effectiveDist = Math.max(dist, minSafeDist);
+            const gravMag = bh.scaledMass / (effectiveDist * effectiveDist);
+
+            const falloff =
+              dist < bh.influenceRadius
+                ? 1.0
+                : Math.max(0, 1 - (dist - bh.influenceRadius) / (bh.influenceRadius * 0.75));
+
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const tx = -ny;
+            const ty = nx;
+
+            const spinForce =
+              (bh.spin * bh.scaledMass * 0.14) /
+              Math.pow(Math.max(dist, bh.horizonRadius * 1.5), 1.65);
+
+            const radialVel = vx * nx + vy * ny;
+            const tangentialBoost =
+              dist < bh.influenceRadius * 0.9 && radialVel > -50
+                ? Math.abs(bh.spin) * 32 * falloff
+                : 0;
+
+            const totalRadial = gravMag * falloff;
+            const totalTangent = (spinForce + tangentialBoost) * falloff;
+
+            ax += nx * totalRadial + tx * totalTangent;
+            ay += ny * totalRadial + ty * totalTangent;
+
+            if (totalRadial > strongestPull) {
+              strongestPull = totalRadial;
+              dominantBH = bh;
+            }
+          }
+
+          return { ax, ay, strongestPull, dominantBH };
+        }
+
+        simulateTrajectoryPreview(steps = 260, dt = 0.015) {
+          const rad = (this.aimAngleDeg * Math.PI) / 180;
+          let x = this.muzzlePos.x;
+          let y = this.muzzlePos.y;
+          let vx = Math.cos(rad) * this.launchSpeed;
+          let vy = Math.sin(rad) * this.launchSpeed;
+
+          const points = [{ x, y, hitHorizon: false, speed: this.launchSpeed }];
+
+          for (let i = 0; i < steps; i++) {
+            const { ax, ay } = this.computeAccelerationAt(x, y, vx, vy);
+            vx += ax * dt;
+            vy += ay * dt;
+            x += vx * dt;
+            y += vy * dt;
+
+            const speed = Math.hypot(vx, vy);
+            let hitHorizon = false;
+
+            for (let b = 0; b < this.stageBlackHoles.length; b++) {
+              const bh = this.stageBlackHoles[b];
+              if (Math.hypot(x - bh.x, y - bh.y) <= bh.horizonRadius * 0.85) {
+                hitHorizon = true;
+                break;
+              }
+            }
+
+            points.push({ x, y, hitHorizon, speed });
+            if (hitHorizon || x < -80 || x > this.width + 80 || y < -80 || y > this.height + 80) {
+              break;
+            }
+          }
+
+          return points;
+        }
+
+        findWinningAimSolution() {
+          const totalGates = this.stageGates.length;
+          if (totalGates === 0) return null;
+
+          let bestSolution = null;
+          const dt = 0.014;
+
+          const evaluateShot = (deg, spd) => {
+            const rad = (deg * Math.PI) / 180;
+            let x = this.muzzlePos.x;
+            let y = this.muzzlePos.y;
+            let vx = Math.cos(rad) * spd;
+            let vy = Math.sin(rad) * spd;
+
+            const hitSet = new Set();
+            let hitHorizon = false;
+            let minGateGap = Infinity;
+
+            for (let step = 0; step < 360; step++) {
+              const { ax, ay } = this.computeAccelerationAt(x, y, vx, vy);
+              vx += ax * dt;
+              vy += ay * dt;
+              x += vx * dt;
+              y += vy * dt;
+
+              for (let b = 0; b < this.stageBlackHoles.length; b++) {
+                const bh = this.stageBlackHoles[b];
+                if (Math.hypot(x - bh.x, y - bh.y) <= bh.horizonRadius * 0.9) {
+                  hitHorizon = true;
+                  break;
+                }
+              }
+              if (hitHorizon) break;
+
+              for (let g = 0; g < this.stageGates.length; g++) {
+                const gate = this.stageGates[g];
+                const d = Math.hypot(x - gate.x, y - gate.y);
+                const captureR = gate.radius * 1.65;
+                if (d <= captureR) {
+                  hitSet.add(g);
+                }
+                const edgeGap = Math.max(0, d - captureR);
+                if (!hitSet.has(g) && edgeGap < minGateGap) {
+                  minGateGap = edgeGap;
+                }
+              }
+
+              if (hitSet.size === totalGates) {
+                return { angleDeg: deg, speed: spd, gatesHit: totalGates, score: 20000 - step };
+              }
+
+              if (x < -100 || x > this.width + 100 || y < -100 || y > this.height + 100) {
+                break;
+              }
+            }
+
+            if (!hitHorizon) {
+              const score = hitSet.size * 1500 - (Number.isFinite(minGateGap) ? minGateGap : 999);
+              return { angleDeg: deg, speed: spd, gatesHit: hitSet.size, score };
+            }
+            return null;
+          };
+
+          for (let deg = -75; deg <= 75; deg += 1.0) {
+            for (let spd = 300; spd <= 1020; spd += 15) {
+              const candidate = evaluateShot(deg, spd);
+              if (candidate) {
+                if (candidate.gatesHit === totalGates) {
+                  return candidate;
+                }
+                if (!bestSolution || candidate.score > bestSolution.score) {
+                  bestSolution = candidate;
+                }
+              }
+            }
+          }
+
+          if (bestSolution) {
+            const centerDeg = bestSolution.angleDeg;
+            const centerSpd = bestSolution.speed;
+            for (let dOffset = -3; dOffset <= 3; dOffset += 0.25) {
+              for (let sOffset = -30; sOffset <= 30; sOffset += 3) {
+                const candidate = evaluateShot(centerDeg + dOffset, centerSpd + sOffset);
+                if (candidate) {
+                  if (candidate.gatesHit === totalGates) {
+                    return candidate;
+                  }
+                  if (candidate.score > bestSolution.score) {
+                    bestSolution = candidate;
+                  }
+                }
+              }
+            }
+          }
+
+          return bestSolution;
+        }
+
+        snapToBestShotLine(autoFire = false) {
+          if (this.phase !== 'aiming') {
+            this.resetProbeOnly(false);
+          }
+          const sol = this.findWinningAimSolution();
+          if (!sol) {
+            return;
+          }
+          this.setAimFromAngleAndSpeed(sol.angleDeg, sol.speed);
+          if (autoFire) {
+            this.launchProbe();
+          }
+        }
+
+        stepPhysics(dt) {
+          for (let i = 0; i < this.stageBlackHoles.length; i++) {
+            const bh = this.stageBlackHoles[i];
+            bh.swirlPhase += bh.spin * dt * 2.6;
+          }
+          for (let g = 0; g < this.stageGates.length; g++) {
+            const gate = this.stageGates[g];
+            if (gate.pulse > 0) {
+              gate.pulse = Math.max(0, gate.pulse - dt * 2.2);
+            }
+          }
+
+          this.updateEffects(dt);
+
+          if (this.phase !== 'flying' || !this.probe) return;
+
+          const subSteps = 4;
+          const subDt = dt / subSteps;
+
+          for (let s = 0; s < subSteps; s++) {
+            const p = this.probe;
+            p.age += subDt;
+
+            const { ax, ay, strongestPull, dominantBH } = this.computeAccelerationAt(
+              p.x,
+              p.y,
+              p.vx,
+              p.vy
+            );
+
+            p.vx += ax * subDt;
+            p.vy += ay * subDt;
+
+            const speed = Math.hypot(p.vx, p.vy);
+            const maxSpeed = 1650;
+            if (speed > maxSpeed) {
+              const ratio = maxSpeed / speed;
+              p.vx *= ratio;
+              p.vy *= ratio;
+            }
+
+            p.x += p.vx * subDt;
+            p.y += p.vy * subDt;
+
+            const currentSpeed = Math.hypot(p.vx, p.vy);
+            if (currentSpeed > this.peakSpeed) {
+              this.peakSpeed = currentSpeed;
+            }
+
+            if (dominantBH && strongestPull > 220 && currentSpeed > p.lastSpeed + 1.4) {
+              const cd = p.slingshotCooldown[dominantBH.id] || 0;
+              if (cd <= 0) {
+                p.slingshotCooldown[dominantBH.id] = 0.75;
+                this.slingshotCount += 1;
+                this.activeSlingshotBH = dominantBH.id;
+                this.audio.playSlingshot(this.slingshotCount);
+                this.spawnBurst(p.x, p.y, dominantBH.color, 10, 130);
+                this.shockwaves.push({
+                  x: p.x,
+                  y: p.y,
+                  r: 6,
+                  maxR: 44,
+                  alpha: 0.7,
+                  color: dominantBH.color
+                });
+                this.updateHud();
+              }
+            }
+
+            Object.keys(p.slingshotCooldown).forEach((key) => {
+              p.slingshotCooldown[key] = Math.max(0, p.slingshotCooldown[key] - subDt);
+            });
+            p.lastSpeed = currentSpeed;
+
+            for (let b = 0; b < this.stageBlackHoles.length; b++) {
+              const bh = this.stageBlackHoles[b];
+              const d = Math.hypot(p.x - bh.x, p.y - bh.y);
+              if (d <= bh.horizonRadius * 0.88) {
+                this.triggerLoss('Event Horizon');
+                return;
+              }
+            }
+
+            for (let g = 0; g < this.stageGates.length; g++) {
+              const gate = this.stageGates[g];
+              if (!gate.collected) {
+                const d = Math.hypot(p.x - gate.x, p.y - gate.y);
+                const captureRadius = gate.radius * 1.65 + p.radius;
+                if (d <= captureRadius) {
+                  gate.collected = true;
+                  gate.pulse = 1.0;
+                  const collectedTotal = this.stageGates.filter((item) => item.collected).length;
+                  this.audio.playGateCollect(collectedTotal, this.stageGates.length);
+                  this.spawnBurst(gate.x, gate.y, '#34d399', 24, 200);
+                  this.shockwaves.push({
+                    x: gate.x,
+                    y: gate.y,
+                    r: gate.radius * 0.6,
+                    maxR: gate.radius * 2.4,
+                    alpha: 0.9,
+                    color: '#34d399'
+                  });
+                  this.updateHud();
+
+                  if (collectedTotal === this.stageGates.length) {
+                    this.triggerWin();
+                    return;
+                  }
+                }
+              }
+            }
+
+            const margin = 55;
+            if (
+              p.x < -margin ||
+              p.x > this.width + margin ||
+              p.y < -margin ||
+              p.y > this.height + margin
+            ) {
+              this.triggerLoss('Out of Bounds');
+              return;
+            }
+          }
+
+          const lastTrail = this.trail[this.trail.length - 1];
+          if (!lastTrail || Math.hypot(this.probe.x - lastTrail.x, this.probe.y - lastTrail.y) >= 5) {
+            this.trail.push({
+              x: this.probe.x,
+              y: this.probe.y,
+              speed: Math.hypot(this.probe.vx, this.probe.vy)
+            });
+            if (this.trail.length > 260) {
+              this.trail.shift();
+            }
+          }
+        }
+
+        spawnBurst(x, y, color, count = 16, maxSpeed = 160) {
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+            const spd = (0.35 + Math.random() * 0.75) * maxSpeed;
+            this.particles.push({
+              x,
+              y,
+              vx: Math.cos(angle) * spd,
+              vy: Math.sin(angle) * spd,
+              r: 2 + Math.random() * 3.5,
+              color,
+              life: 1.0,
+              decay: 1.2 + Math.random() * 1.1
+            });
+          }
+        }
+
+        updateEffects(dt) {
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const pt = this.particles[i];
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+            pt.vx *= 0.96;
+            pt.vy *= 0.96;
+            pt.life -= pt.decay * dt;
+            if (pt.life <= 0) {
+              this.particles.splice(i, 1);
+            }
+          }
+
+          for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+            const sw = this.shockwaves[i];
+            sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 7);
+            sw.alpha -= dt * 1.65;
+            if (sw.alpha <= 0) {
+              this.shockwaves.splice(i, 1);
+            }
+          }
+        }
+
+        triggerWin() {
+          this.phase = 'won';
+          this.singleShotStreak += 1;
+          this.btnLaunch.disabled = true;
+          this.updateHud();
+          this.openStatusModal(true, 'Stage Cleared');
+        }
+
+        triggerLoss(title) {
+          this.phase = 'lost';
+          this.btnLaunch.disabled = true;
+          this.audio.playCaptureFail();
+          if (this.probe) {
+            this.spawnBurst(this.probe.x, this.probe.y, '#fb7185', 26, 210);
+          }
+          this.openStatusModal(false, title);
+        }
+
+        openStatusModal(isWin, title) {
+          const collected = this.stageGates.filter((g) => g.collected).length;
+          this.modalTitle.textContent = title;
+          this.modalIcon.textContent = isWin ? 'WIN' : 'MISS';
+          this.modalAccentGlow.style.borderColor = '#082f49';
+          this.modalAccentGlow.style.backgroundColor = isWin ? '#7dd3fc' : '#bae6fd';
+
+          this.statGates.textContent = `${collected}/${this.stageGates.length}`;
+          this.statSlingshots.textContent = String(this.slingshotCount);
+          this.statPeakSpeed.textContent = String(Math.round(this.peakSpeed));
+
+          this.btnNextStageModal.style.display = isWin ? 'inline-block' : 'none';
+          this.statusModal.classList.remove('hidden');
+        }
+
+        updateHud() {
+          const collected = this.stageGates.filter((g) => g.collected).length;
+          this.hudGatesEl.textContent = `${collected} / ${this.stageGates.length}`;
+          this.hudStreakEl.textContent = String(this.singleShotStreak);
+          this.hudSlingshotsEl.textContent = String(this.slingshotCount);
+          this.hudAttemptsEl.textContent = String(this.attempts);
+        }
+
+        render() {
+          const ctx = this.ctx;
+          const w = this.width;
+          const h = this.height;
+          const t = this.time;
+
+          ctx.clearRect(0, 0, w, h);
+
+          const oceanGrad = ctx.createRadialGradient(
+            w * 0.52,
+            h * 0.42,
+            Math.min(w, h) * 0.06,
+            w * 0.5,
+            h * 0.5,
+            Math.max(w, h) * 0.82
+          );
+          oceanGrad.addColorStop(0, '#092c3e');
+          oceanGrad.addColorStop(0.45, '#051827');
+          oceanGrad.addColorStop(1, '#020812');
+          ctx.fillStyle = oceanGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          this.renderDustLayer(ctx, 0);
+          this.renderOceanCurrents(ctx, w, h, t);
+          this.renderDustLayer(ctx, 1);
+
+          for (let i = 0; i < this.stageBlackHoles.length; i++) {
+            this.renderBlackHole(ctx, this.stageBlackHoles[i], t, i);
+          }
+
+          this.renderCheckpointFlowTethers(ctx, t);
+
+          for (let g = 0; g < this.stageGates.length; g++) {
+            this.renderGate(ctx, this.stageGates[g], t);
+          }
+
+          if (this.phase === 'aiming') {
+            this.renderTrajectoryPreview(ctx, t);
+          }
+
+          this.renderLauncherPipe(ctx, t);
+          this.renderProbeAndTrail(ctx, t);
+          this.renderEffects(ctx);
+          this.renderDustLayer(ctx, 2);
+          this.renderSketchFrame(ctx, w, h, t);
+        }
+
+        renderOceanCurrents(ctx, w, h, t) {
+          ctx.save();
+          for (let i = 0; i < this.currentStreams.length; i++) {
+            const s = this.currentStreams[i];
+            const baseY = h * s.ny;
+
+            ctx.strokeStyle = '#38bdf8';
+            ctx.globalAlpha = s.alpha;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+
+            const step = 28;
+            for (let x = 0; x <= w + step; x += step) {
+              const wave =
+                Math.sin(x * s.freq + t * s.speed + s.phase) * s.amp +
+                Math.cos(x * s.freq * 2.1 - t * s.speed * 0.7) * (s.amp * 0.32);
+              const y = baseY + wave;
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.globalAlpha = s.alpha * 0.85;
+            ctx.lineWidth = 1;
+            for (let x = 70 + ((i * 95) % 140); x < w - 50; x += 190) {
+              const wave = Math.sin(x * s.freq + t * s.speed + s.phase) * s.amp;
+              const y = baseY + wave;
+              ctx.beginPath();
+              ctx.moveTo(x - 6, y - 5);
+              ctx.lineTo(x + 6, y + 5);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
+        renderDustLayer(ctx, layerIdx) {
+          let focusOffsetX = 0;
+          let focusOffsetY = 0;
+          if (this.probe) {
+            focusOffsetX = (this.probe.x - this.width * 0.5) * -0.04;
+            focusOffsetY = (this.probe.y - this.height * 0.5) * -0.04;
+          } else {
+            const rad = (this.aimAngleDeg * Math.PI) / 180;
+            focusOffsetX = Math.cos(rad) * -14;
+            focusOffsetY = Math.sin(rad) * -14;
+          }
+
+          ctx.save();
+          for (let i = 0; i < this.dustLayers.length; i++) {
+            const d = this.dustLayers[i];
+            if (d.layerIdx !== layerIdx) continue;
+
+            const driftX = (d.nx + this.time * d.driftSpeedX) % 1;
+            const driftY = (d.ny + Math.sin(this.time * 0.4 + d.phase) * 0.025 + this.time * d.driftSpeedY + 1) % 1;
+
+            const px = driftX * this.width + focusOffsetX * d.z;
+            const py = driftY * this.height + focusOffsetY * d.z;
+
+            const twinkle = 0.72 + 0.28 * Math.sin(this.time * 2.3 + d.phase);
+            ctx.globalAlpha = d.alpha * twinkle;
+
+            if (d.isBubble) {
+              ctx.strokeStyle = d.color;
+              ctx.lineWidth = Math.max(0.9, d.r * 0.35);
+              drawWobblyCircle(ctx, px, py, d.r * 1.35, this.time, d.phase, d.r * 0.22, 12);
+            } else {
+              ctx.fillStyle = d.color;
+              ctx.beginPath();
+              ctx.arc(px, py, d.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+
+        renderBlackHole(ctx, bh, t, idx) {
+          ctx.save();
+
+          ctx.save();
+          ctx.strokeStyle = bh.color;
+          ctx.globalAlpha = 0.17;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([6, 8]);
+          ctx.lineDashOffset = -t * 18 * (bh.spin >= 0 ? 1 : -1);
+          drawWobblyCircle(ctx, bh.x, bh.y, bh.influenceRadius, t, idx * 3.1, 2.2, 34);
+          ctx.restore();
+
+          const armCount = 4;
+          for (let a = 0; a < armCount; a++) {
+            const baseAngle = bh.swirlPhase + (a * Math.PI * 2) / armCount;
+            ctx.save();
+            ctx.strokeStyle = bh.color;
+            ctx.globalAlpha = 0.34;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+
+            const spiralSteps = 18;
+            for (let s = 0; s <= spiralSteps; s++) {
+              const frac = s / spiralSteps;
+              const r = bh.horizonRadius * 1.15 + frac * (bh.influenceRadius * 0.72);
+              const twist = baseAngle + frac * 2.4 * (bh.spin >= 0 ? 1 : -1);
+              const sx = bh.x + Math.cos(twist) * r;
+              const sy = bh.y + Math.sin(twist) * r;
+              if (s === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          const ringR = bh.horizonRadius * 1.34;
+          const ringSegments = 10;
+          for (let i = 0; i < ringSegments; i++) {
+            const a0 = (i / ringSegments) * Math.PI * 2 + bh.swirlPhase * 0.35;
+            const a1 = ((i + 0.78) / ringSegments) * Math.PI * 2 + bh.swirlPhase * 0.35;
+            const x1 = bh.x + Math.cos(a0) * ringR;
+            const y1 = bh.y + Math.sin(a0) * ringR;
+            const x2 = bh.x + Math.cos(a1) * ringR;
+            const y2 = bh.y + Math.sin(a1) * ringR;
+
+            drawNeonPipeSegment(ctx, x1, y1, x2, y2, {
+              color: bh.color,
+              coreColor: '#ffffff',
+              thickness: 6.5,
+              time: t,
+              seed: idx * 17 + i,
+              pulseSpeed: 1.5 * Math.abs(bh.spin || 0.5),
+              inkOutline: false
+            });
+          }
+
+          const coreGrad = ctx.createRadialGradient(
+            bh.x,
+            bh.y,
+            bh.horizonRadius * 0.15,
+            bh.x,
+            bh.y,
+            bh.horizonRadius * 1.15
+          );
+          coreGrad.addColorStop(0, '#010307');
+          coreGrad.addColorStop(0.78, '#020710');
+          coreGrad.addColorStop(1, 'rgba(2, 12, 24, 0.2)');
+
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(bh.x, bh.y, bh.horizonRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.globalAlpha = 0.75;
+          ctx.lineWidth = 1.6;
+          drawWobblyCircle(ctx, bh.x, bh.y, bh.horizonRadius, t, idx * 9.4, 1.8, 24);
+
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = bh.spin >= 0 ? '#fde68a' : '#7dd3fc';
+          ctx.font = 'bold 11px "Courier New", Courier, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const spinLabel = bh.spin >= 0 ? `+${bh.spin.toFixed(1)}` : `${bh.spin.toFixed(1)}`;
+          ctx.fillText(spinLabel, bh.x, bh.y + bh.horizonRadius + 16);
+
+          ctx.restore();
+        }
+
+        renderCheckpointFlowTethers(ctx, t) {
+          if (this.stageGates.length < 2) return;
+          ctx.save();
+
+          for (let i = 0; i < this.stageGates.length - 1; i++) {
+            const gA = this.stageGates[i];
+            const gB = this.stageGates[i + 1];
+            const dx = gB.x - gA.x;
+            const dy = gB.y - gA.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const ux = dx / dist;
+            const uy = dy / dist;
+
+            const startX = gA.x + ux * (gA.radius + 10);
+            const startY = gA.y + uy * (gA.radius + 10);
+            const endX = gB.x - ux * (gB.radius + 12);
+            const endY = gB.y - uy * (gB.radius + 12);
+
+            const bothDone = gA.collected && gB.collected;
+            ctx.strokeStyle = bothDone ? '#34d399' : '#67e8f9';
+            ctx.globalAlpha = bothDone ? 0.45 : 0.24;
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([7, 7]);
+            ctx.lineDashOffset = -t * 28;
+            drawWobblyLine(ctx, startX, startY, endX, endY, t, i * 5.3, 1.3, 8);
+            ctx.setLineDash([]);
+
+            const midX = (startX + endX) * 0.5;
+            const midY = (startY + endY) * 0.5;
+            const flowPhase = (t * 0.9 + i * 0.25) % 1;
+            const pulseX = startX + (endX - startX) * flowPhase;
+            const pulseY = startY + (endY - startY) * flowPhase;
+
+            ctx.fillStyle = bothDone ? '#6ee7b7' : '#bae6fd';
+            ctx.globalAlpha = 0.72;
+            ctx.beginPath();
+            ctx.arc(pulseX, pulseY, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            const angle = Math.atan2(dy, dx);
+            const arrowSize = 6.5;
+            ctx.save();
+            ctx.translate(midX, midY);
+            ctx.rotate(angle);
+            ctx.globalAlpha = bothDone ? 0.75 : 0.48;
+            ctx.beginPath();
+            ctx.moveTo(arrowSize, 0);
+            ctx.lineTo(-arrowSize * 0.7, -arrowSize * 0.65);
+            ctx.lineTo(-arrowSize * 0.7, arrowSize * 0.65);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+
+        renderGate(ctx, gate, t) {
+          ctx.save();
+          const collected = gate.collected;
+          const baseColor = collected ? '#34d399' : '#fbbf24';
+          const coreColor = collected ? '#ecfdf5' : '#fef9c3';
+          const pulseScale = 1 + gate.pulse * 0.25 + Math.sin(t * 4 + gate.id) * 0.04;
+          const r = gate.radius * pulseScale;
+
+          const arcSpan = Math.PI * 0.78;
+          const angles = [
+            gate.angle - arcSpan * 0.5,
+            gate.angle + arcSpan * 0.5,
+            gate.angle + Math.PI - arcSpan * 0.5,
+            gate.angle + Math.PI + arcSpan * 0.5
+          ];
+
+          [0, 2].forEach((pairStart) => {
+            const a0 = angles[pairStart];
+            const a1 = angles[pairStart + 1];
+            const segs = 7;
+            for (let i = 0; i < segs; i++) {
+              const t0 = a0 + ((a1 - a0) * i) / segs;
+              const t1 = a0 + ((a1 - a0) * (i + 1)) / segs;
+              const x1 = gate.x + Math.cos(t0) * r;
+              const y1 = gate.y + Math.sin(t0) * r;
+              const x2 = gate.x + Math.cos(t1) * r;
+              const y2 = gate.y + Math.sin(t1) * r;
+              drawNeonPipeSegment(ctx, x1, y1, x2, y2, {
+                color: baseColor,
+                coreColor,
+                thickness: collected ? 9 : 7.5,
+                time: t,
+                seed: gate.id * 11 + i,
+                pulseSpeed: collected ? 2.8 : 1.2,
+                inkOutline: true
+              });
+            }
+          });
+
+          ctx.globalAlpha = collected ? 0.95 : 0.72;
+          ctx.fillStyle = collected ? '#6ee7b7' : '#fde68a';
+          ctx.font = 'bold 13px Arial, Helvetica, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(collected ? 'OK' : `${gate.id + 1}`, gate.x, gate.y);
+
+          ctx.restore();
+        }
+
+        renderTrajectoryPreview(ctx, t) {
+          const pts = this.simulateTrajectoryPreview(230, 0.015);
+          if (pts.length < 2) return;
+
+          ctx.save();
+
+          const rad = (this.aimAngleDeg * Math.PI) / 180;
+          const initLen = Math.min(130, this.launchSpeed * 0.16);
+          const initX = this.muzzlePos.x + Math.cos(rad) * initLen;
+          const initY = this.muzzlePos.y + Math.sin(rad) * initLen;
+          ctx.strokeStyle = 'rgba(165, 243, 252, 0.25)';
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath();
+          ctx.moveTo(this.muzzlePos.x, this.muzzlePos.y);
+          ctx.lineTo(initX, initY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.34)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(pts[i].x, pts[i].y);
+            if (pts[i].hitHorizon) break;
+          }
+          ctx.stroke();
+
+          for (let i = 1; i < pts.length; i++) {
+            if (i % 2 !== 0) continue;
+            const prev = pts[i - 1];
+            const curr = pts[i];
+            const fade = 1 - i / pts.length;
+
+            ctx.globalAlpha = Math.max(0.14, fade * 0.88);
+            ctx.fillStyle = curr.hitHorizon ? '#fb7185' : '#67e8f9';
+            ctx.beginPath();
+            ctx.arc(curr.x, curr.y, Math.max(1.8, 4.4 * fade), 0, Math.PI * 2);
+            ctx.fill();
+
+            if (curr.hitHorizon) {
+              ctx.strokeStyle = '#fb7185';
+              ctx.lineWidth = 2;
+              drawWobblyCircle(ctx, curr.x, curr.y, 10, t, i, 1.5, 10);
+              break;
+            }
+
+            if (i === pts.length - 1 && prev) {
+              ctx.globalAlpha = 0.25;
+              ctx.strokeStyle = '#22d3ee';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(prev.x, prev.y);
+              ctx.lineTo(curr.x, curr.y);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
+        renderLauncherPipe(ctx, t) {
+          const { x, y } = this.launcherPos;
+          const { x: mx, y: my } = this.muzzlePos;
+
+          ctx.save();
+
+          drawNeonPipeSegment(ctx, x - 26, y + 34, x, y, {
+            color: '#0ea5e9',
+            coreColor: '#e0f2fe',
+            thickness: 12,
+            time: t,
+            seed: 9,
+            pulseSpeed: 1.0
+          });
+
+          drawNeonPipeSegment(ctx, x, y, mx, my, {
+            color: '#22d3ee',
+            coreColor: '#ffffff',
+            thickness: 16,
+            time: t,
+            seed: 3,
+            pulseSpeed: 1.8 + (this.launchSpeed - 260) / 500
+          });
+
+          ctx.fillStyle = '#082f49';
+          ctx.beginPath();
+          ctx.arc(x, y, 16, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#67e8f9';
+          ctx.lineWidth = 2;
+          drawWobblyCircle(ctx, x, y, 16, t, 7, 1.3, 18);
+
+          const rad = (this.aimAngleDeg * Math.PI) / 180;
+          const handleDist = 54 + ((this.launchSpeed - 260) / (1050 - 260)) * 44;
+          const hx = this.launcherPos.x + Math.cos(rad) * handleDist;
+          const hy = this.launcherPos.y + Math.sin(rad) * handleDist;
+
+          ctx.strokeStyle = this.isDraggingAim ? '#6ee7b7' : '#a5f3fc';
+          ctx.lineWidth = this.isDraggingAim ? 2.5 : 1.75;
+          drawWobblyCircle(ctx, hx, hy, this.isDraggingAim ? 11 : 8.5, t, 14, 1.2, 14);
+
+          ctx.restore();
+        }
+
+        renderProbeAndTrail(ctx, t) {
+          if (this.trail.length > 1) {
+            ctx.save();
+            for (let i = 1; i < this.trail.length; i++) {
+              const p0 = this.trail[i - 1];
+              const p1 = this.trail[i];
+              const frac = i / this.trail.length;
+              const speedBoost = Math.min(1, Math.max(0, (p1.speed - 550) / 650));
+
+              ctx.globalAlpha = frac * 0.78;
+              ctx.strokeStyle = speedBoost > 0.45 ? '#34d399' : '#22d3ee';
+              ctx.lineWidth = Math.max(1.5, frac * (6.5 + speedBoost * 3.5));
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          const px = this.probe ? this.probe.x : this.muzzlePos.x;
+          const py = this.probe ? this.probe.y : this.muzzlePos.y;
+          const pr = this.probe ? this.probe.radius : 8;
+
+          if (this.phase === 'lost') return;
+
+          ctx.save();
+
+          const glow = ctx.createRadialGradient(px, py, 1, px, py, pr * 3.2);
+          glow.addColorStop(0, 'rgba(236, 254, 255, 0.95)');
+          glow.addColorStop(0.45, 'rgba(34, 211, 238, 0.45)');
+          glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(px, py, pr * 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#f0fdfa';
+          ctx.beginPath();
+          ctx.arc(px, py, pr * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#02131d';
+          ctx.lineWidth = 1.6;
+          drawWobblyCircle(ctx, px, py, pr, t, 21, 1.0, 14);
+
+          ctx.restore();
+        }
+
+        renderEffects(ctx) {
+          ctx.save();
+
+          for (let i = 0; i < this.shockwaves.length; i++) {
+            const sw = this.shockwaves[i];
+            ctx.globalAlpha = Math.max(0, sw.alpha);
+            ctx.strokeStyle = sw.color;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          for (let i = 0; i < this.particles.length; i++) {
+            const pt = this.particles[i];
+            ctx.globalAlpha = Math.max(0, pt.life);
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.r * pt.life, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        renderSketchFrame(ctx, w, h, t) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.14)';
+          ctx.lineWidth = 1.5;
+          const pad = 8;
+          drawWobblyLine(ctx, pad, pad, w - pad, pad, t, 1.1, 1.4, 14);
+          drawWobblyLine(ctx, w - pad, pad, w - pad, h - pad, t, 2.2, 1.4, 14);
+          drawWobblyLine(ctx, w - pad, h - pad, pad, h - pad, t, 3.3, 1.4, 14);
+          drawWobblyLine(ctx, pad, h - pad, pad, pad, t, 4.4, 1.4, 14);
+          ctx.restore();
+        }
+
+        loop(timestamp) {
+          if (!this.lastTimestamp) {
+            this.lastTimestamp = timestamp;
+          }
+          const rawDt = (timestamp - this.lastTimestamp) / 1000;
+          this.lastTimestamp = timestamp;
+          const dt = Math.min(0.033, Math.max(0.001, rawDt));
+
+          this.time += dt;
+          this.stepPhysics(dt);
+          this.render();
+
+          requestAnimationFrame((ts) => this.loop(ts));
+        }
+
+        getCanvasCoords(clientX, clientY) {
+          const rect = this.canvas.getBoundingClientRect();
+          return {
+            x: clientX - rect.left,
+            y: clientY - rect.top
+          };
+        }
+
+        updateAimFromPointer(px, py) {
+          if (this.phase !== 'aiming') return;
+          const dx = px - this.launcherPos.x;
+          const dy = py - this.launcherPos.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 12) return;
+
+          let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+          deg = Math.max(-85, Math.min(85, deg));
+
+          const mappedSpeed = 260 + Math.min(1, Math.max(0, (dist - 40) / 360)) * (1050 - 260);
+          this.setAimFromAngleAndSpeed(deg, mappedSpeed);
+        }
+
+        bindEvents() {
+          window.addEventListener('resize', () => this.handleResize());
+
+          this.angleSlider.addEventListener('input', () => {
+            if (this.phase !== 'aiming') {
+              this.resetProbeOnly(false);
+            }
+            this.setAimFromAngleAndSpeed(Number(this.angleSlider.value), this.launchSpeed);
+          });
+
+          this.speedSlider.addEventListener('input', () => {
+            if (this.phase !== 'aiming') {
+              this.resetProbeOnly(false);
+            }
+            this.setAimFromAngleAndSpeed(this.aimAngleDeg, Number(this.speedSlider.value));
+          });
+
+          this.btnAutoAim.addEventListener('click', () => this.snapToBestShotLine(false));
+          this.btnLaunch.addEventListener('click', () => this.launchProbe());
+          this.btnReset.addEventListener('click', () => {
+            this.statusModal.classList.add('hidden');
+            this.stageGates.forEach((g) => {
+              g.collected = false;
+              g.pulse = 0;
+            });
+            this.resetProbeOnly(true);
+          });
+
+          this.btnRetryModal.addEventListener('click', () => {
+            this.statusModal.classList.add('hidden');
+            this.stageGates.forEach((g) => {
+              g.collected = false;
+              g.pulse = 0;
+            });
+            this.resetProbeOnly(true);
+          });
+
+          this.btnNextStageModal.addEventListener('click', () => {
+            this.statusModal.classList.add('hidden');
+            this.loadStage(this.currentStageIndex + 1, true);
+          });
+
+          this.btnAudio.addEventListener('click', () => {
+            this.audio.enabled = !this.audio.enabled;
+            this.iconSoundOn.classList.toggle('hidden', !this.audio.enabled);
+            this.iconSoundOff.classList.toggle('hidden', this.audio.enabled);
+            if (this.audio.enabled) {
+              this.audio.ensureContext();
+            }
+          });
+
+          this.btnGuide.addEventListener('click', () => {
+            this.guideModal.classList.remove('hidden');
+          });
+          this.btnCloseGuide.addEventListener('click', () => {
+            this.guideModal.classList.add('hidden');
+          });
+          this.guideModal.addEventListener('click', (e) => {
+            if (e.target === this.guideModal) {
+              this.guideModal.classList.add('hidden');
+            }
+          });
+
+          this.canvas.addEventListener('pointerdown', (e) => {
+            if (this.phase !== 'aiming') return;
+            this.isDraggingAim = true;
+            this.canvas.setPointerCapture(e.pointerId);
+            const pt = this.getCanvasCoords(e.clientX, e.clientY);
+            this.pointerWorld = pt;
+            this.updateAimFromPointer(pt.x, pt.y);
+          });
+
+          this.canvas.addEventListener('pointermove', (e) => {
+            const pt = this.getCanvasCoords(e.clientX, e.clientY);
+            this.pointerWorld = pt;
+            if (this.isDraggingAim && this.phase === 'aiming') {
+              this.updateAimFromPointer(pt.x, pt.y);
+            }
+          });
+
+          const endDrag = (e) => {
+            if (this.isDraggingAim) {
+              this.isDraggingAim = false;
+              if (e && e.pointerId !== undefined && this.canvas.hasPointerCapture(e.pointerId)) {
+                this.canvas.releasePointerCapture(e.pointerId);
+              }
+            }
+          };
+
+          this.canvas.addEventListener('pointerup', endDrag);
+          this.canvas.addEventListener('pointercancel', endDrag);
+
+          window.addEventListener('keydown', (e) => {
+            if (!this.guideModal.classList.contains('hidden')) {
+              if (e.key === 'Escape') this.guideModal.classList.add('hidden');
+              return;
+            }
+            if (e.code === 'Space') {
+              e.preventDefault();
+              if (this.phase === 'aiming') {
+                this.launchProbe();
+              }
+            } else if (e.key === 'r' || e.key === 'R') {
+              this.statusModal.classList.add('hidden');
+              this.stageGates.forEach((g) => {
+                g.collected = false;
+                g.pulse = 0;
+              });
+              this.resetProbeOnly(true);
+            } else if (e.key === 'm' || e.key === 'M') {
+              this.btnAudio.click();
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (this.phase !== 'aiming') this.resetProbeOnly(false);
+              this.setAimFromAngleAndSpeed(this.aimAngleDeg - 2, this.launchSpeed);
+            } else if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              if (this.phase !== 'aiming') this.resetProbeOnly(false);
+              this.setAimFromAngleAndSpeed(this.aimAngleDeg + 2, this.launchSpeed);
+            } else if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              if (this.phase !== 'aiming') this.resetProbeOnly(false);
+              this.setAimFromAngleAndSpeed(this.aimAngleDeg, this.launchSpeed + 20);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              if (this.phase !== 'aiming') this.resetProbeOnly(false);
+              this.setAimFromAngleAndSpeed(this.aimAngleDeg, this.launchSpeed - 20);
+            }
+          });
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        new AbyssalSlingshotGame();
+      });
+    })();
+  </script>
+</body>
+</html>
