@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uranus 3D Planet Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Montserrat Thin (100) for all data panels -->
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100;200;300;400&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #e6f4ff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-weight: 300;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Headings use Montserrat thin; all other UI text uses clean system sans-serif */
+    .heading-montserrat-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.08em;
+    }
+
+    .ui-sans {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Crisp rectangular panels with solid black backgrounds and sharp 0px corners */
+    .data-panel {
+      background-color: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 0px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.92);
+    }
+
+    .rect-control {
+      border-radius: 0px;
+    }
+
+    /* Custom sleek rectangular range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.28);
+      border-radius: 0px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 14px;
+      border-radius: 0px;
+      background: #ffffff;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 10px;
+      height: 14px;
+      border-radius: 0px;
+      background: #ffffff;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+    }
+
+    /* Custom scrollbar for compact viewports */
+    .custom-scroll::-webkit-scrollbar {
+      width: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #000000;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.35);
+      border-radius: 0px;
+    }
+
+    /* Custom sleek rectangular range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: rgba(125, 211, 252, 0.28);
+      border-radius: 0px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 14px;
+      border-radius: 0px;
+      background: #7dd3fc;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 10px;
+      height: 14px;
+      border-radius: 0px;
+      background: #7dd3fc;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+    }
+
+    /* Custom scrollbar for compact viewports */
+    .custom-scroll::-webkit-scrollbar {
+      width: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #000000;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(125, 211, 252, 0.3);
+      border-radius: 0px;
+    }
+
+    /* Plain moon text labels in Calibri without box or overhead pin */
+    .moon-word-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      font-family: Calibri, 'Gill Sans', 'Segoe UI', sans-serif;
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.02em;
+      color: #e0f2fe;
+      background: transparent;
+      border: none;
+      padding: 0;
+      margin: 0;
+      white-space: nowrap;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      transition: opacity 0.2s ease;
+    }
+
+    /* Rectangular callout labels for planetary/system parts */
+    .part-callout-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-weight: 500;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #000000;
+      background-color: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
+      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.45);
+      white-space: nowrap;
+      transition: opacity 0.2s ease;
+    }
+
+    /* Simple rectangular bottom toggle button */
+    .key-toggle-btn {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-weight: 400;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      padding: 7px 14px;
+      border-radius: 0px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      background-color: #000000;
+      color: #ffffff;
+      cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .key-toggle-btn.is-off {
+      border-color: rgba(255, 255, 255, 0.25);
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    .key-toggle-btn:hover {
+      background-color: rgba(255, 255, 255, 0.14);
+      border-color: #ffffff;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 3D WebGL Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Dynamic 2D Screen Labels Layer -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Top-Left Black Rectangular Data Panel -->
+  <header id="telemetry-card" class="fixed top-4 left-4 z-20 max-w-[calc(100vw-2rem)] sm:max-w-sm data-panel p-4 transition-all duration-300">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h1 class="heading-montserrat-thin text-2xl sm:text-3xl text-white leading-none uppercase">Uranus</h1>
+      </div>
+      <button id="btn-toggle-telemetry" title="Collapse or expand notes" class="p-1.5 bg-black hover:bg-white/15 border border-white/35 text-white rect-control transition">
+        <svg id="icon-telemetry-chevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="telemetry-body" class="mt-3 pt-3 border-t border-white/25 space-y-2.5 text-xs ui-sans">
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-black p-2.5 border border-white/25 rect-control">
+          <div class="text-[10px] text-white/70">How it leans</div>
+          <div id="readout-tilt" class="text-xs text-white mt-1">97.77° on its side</div>
+        </div>
+        <div class="bg-black p-2.5 border border-white/25 rect-control">
+          <div class="text-[10px] text-white/70">Day length</div>
+          <div class="text-xs text-white mt-1">17h 14m backwards</div>
+        </div>
+      </div>
+      <div class="bg-black p-2.5 border border-white/25 rect-control flex items-center justify-between gap-2">
+        <div>
+          <div class="text-[10px] text-white/70">Skies</div>
+          <div class="text-xs text-white mt-1">Hydrogen, helium and methane</div>
+        </div>
+        <span class="px-2.5 py-1 bg-black border border-white/35 rect-control text-[11px] text-white whitespace-nowrap">51,118 km across</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Top-Right View Mode Switcher ("Solo" / "Full System View") and Collapsible Controls -->
+  <div class="fixed top-4 right-4 z-20 flex flex-col items-end gap-2.5 max-w-[calc(100vw-2rem)]">
+    <div class="flex items-center gap-1.5 data-panel p-1.5">
+      <button id="btn-mode-solo" class="ui-sans px-3.5 py-1.5 text-xs rect-control transition-all bg-white/15 text-white border border-white">
+        Solo
+      </button>
+      <button id="btn-mode-system" class="ui-sans px-3.5 py-1.5 text-xs rect-control transition-all text-white/75 hover:text-white border border-transparent">
+        Full System View
+      </button>
+      <button id="btn-toggle-panel" title="Show or hide controls" class="p-2 bg-black hover:bg-white/15 border border-white/35 text-white rect-control transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Collapsible Black Rectangular Control Panel -->
+    <aside id="control-panel" class="w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-11rem)] overflow-y-auto custom-scroll data-panel p-4 space-y-4 transition-all duration-300 ui-sans">
+      <!-- Camera Presets -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="heading-montserrat-thin text-xs text-white uppercase">Angles</h2>
+          <span class="text-[10px] text-white/60">Drag · Scroll</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-preset="solo" class="preset-btn px-2.5 py-2 text-xs rect-control bg-white/15 border border-white text-white transition text-left">
+            Solo View
+          </button>
+          <button data-preset="northpole" class="preset-btn px-2.5 py-2 text-xs rect-control bg-black border border-white/25 text-white/80 hover:text-white transition text-left">
+            North Pole
+          </button>
+          <button data-preset="ringplane" class="preset-btn px-2.5 py-2 text-xs rect-control bg-black border border-white/25 text-white/80 hover:text-white transition text-left">
+            Ring Edge
+          </button>
+          <button data-preset="overview" class="preset-btn px-2.5 py-2 text-xs rect-control bg-black border border-white/25 text-white/80 hover:text-white transition text-left">
+            Wide System
+          </button>
+        </div>
+      </div>
+
+      <!-- Motion and Tilt -->
+      <div class="pt-3 border-t border-white/25 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="heading-montserrat-thin text-xs text-white uppercase">Spin and Tilt</h2>
+          <button id="btn-play-pause" class="flex items-center gap-1.5 px-2.5 py-1 rect-control bg-black hover:bg-white/15 border border-white/35 text-white text-xs transition">
+            <span id="play-icon">❚❚</span>
+            <span id="play-label">Pause</span>
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-white/85">Spin pace</span>
+            <span id="val-speed" class="text-white">1.0x</span>
+          </div>
+          <input id="slider-speed" type="range" min="0" max="5" step="0.1" value="1.0" />
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center text-xs mb-1">
+            <span class="text-white/85">Tilt angle</span>
+            <div class="flex items-center gap-1">
+              <button id="btn-tilt-98" class="px-1.5 py-0.5 rect-control bg-black border border-white/25 text-[10px] text-white/80 hover:text-white">97.8°</button>
+              <button id="btn-tilt-0" class="px-1.5 py-0.5 rect-control bg-white/15 border border-white text-[10px] text-white">0°</button>
+              <span id="val-tilt" class="text-white w-11 text-right">0.0°</span>
+            </div>
+          </div>
+          <input id="slider-tilt" type="range" min="0" max="180" step="0.1" value="0" />
+        </div>
+      </div>
+
+      <!-- Cloud and Haze Layers -->
+      <div class="pt-3 border-t border-white/25 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="heading-montserrat-thin text-xs text-white uppercase">Clouds and Haze</h2>
+          <button id="btn-reset-shader" class="text-[10px] text-white/80 hover:text-white underline">Reset</button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-white/85">Polar hood glow</span>
+            <span id="val-hood" class="text-white">100%</span>
+          </div>
+          <input id="slider-hood" type="range" min="0" max="1.6" step="0.05" value="1.0" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-white/85">Vertical cloud band</span>
+            <span id="val-band" class="text-white">100%</span>
+          </div>
+          <input id="slider-band" type="range" min="0" max="2.0" step="0.05" value="1.0" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-white/85">Fine haze grain</span>
+            <span id="val-grain" class="text-white">100%</span>
+          </div>
+          <input id="slider-grain" type="range" min="0" max="2.0" step="0.05" value="1.0" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-white/85">Dark oval spot</span>
+            <span id="val-spot" class="text-white">100%</span>
+          </div>
+          <input id="slider-spot" type="range" min="0" max="2.0" step="0.05" value="1.0" />
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Bottom Simple Label Toggle Switch/Button ('Key: On' / 'Key: Off') -->
+  <div id="bottom-key-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 data-panel p-1.5">
+    <button id="btn-toggle-key" type="button" role="switch" aria-checked="true" class="key-toggle-btn" title="Toggle labels on or off">
+      <span id="key-toggle-label">Key: On</span>
+    </button>
+  </div>
+
+  <script>
+    /**
+     * URANUS 3D PLANET SIMULATION
+     * Calibrated to the reference photo (image_87645a.png) with custom UI styling:
+     * - Top-right "Solo" & "Full System View" toggle
+     * - Black data panels using Montserrat Thin (font-weight: 100)
+     * - Plain Calibri moon labels without boxes or overhead pins
+     * - Bottom interactive toggles for each part & label
+     */
+
+    // =========================================================================
+    // 1. SCENE, RENDERER & CAMERA SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const labelsLayer = document.getElementById('labels-layer');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+
+    const camera = new THREE.PerspectiveCamera(
+      36,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      500
+    );
+    camera.position.set(0, 0, 7.6);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.rotateSpeed = 0.75;
+    controls.zoomSpeed = 0.85;
+    controls.panSpeed = 0.7;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 42.0;
+
+    // =========================================================================
+    // 2. SIMULATION STATE
+    // =========================================================================
+    const simState = {
+      mode: 'solo', // 'solo' | 'system'
+      isPlaying: true,
+      rotationSpeed: 1.0,
+      axialTiltDeg: 0.0,
+      hoodIntensity: 1.0,
+      bandContrast: 1.0,
+      grainIntensity: 1.0,
+      spotIntensity: 1.0,
+      labelsEnabled: true,
+      showRings: false,
+      showMoons: false,
+      showPole: false,
+      showStars: true,
+      camTransition: null
+    };
+
+    // =========================================================================
+    // 3. URANUS PLANETARY GROUP AND ATMOSPHERIC SHADER
+    // =========================================================================
+    const uranusTiltGroup = new THREE.Group();
+    scene.add(uranusTiltGroup);
+
+    const uranusSpinGroup = new THREE.Group();
+    uranusTiltGroup.add(uranusSpinGroup);
+
+    const PLANET_RADIUS = 2.0;
+
+    const uranusUniforms = {
+      uTime: { value: 0.0 },
+      uHoodIntensity: { value: simState.hoodIntensity },
+      uBandContrast: { value: simState.bandContrast },
+      uGrainIntensity: { value: simState.grainIntensity },
+      uSpotIntensity: { value: simState.spotIntensity },
+      uSunDir: { value: new THREE.Vector3(-0.68, 0.14, 0.72).normalize() }
+    };
+
+    const uranusVertexShader = `
+      varying vec3 vLocalPos;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+
+      void main() {
+        vLocalPos = normalize(position);
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const uranusFragmentShader = `
+      uniform float uTime;
+      uniform float uHoodIntensity;
+      uniform float uBandContrast;
+      uniform float uGrainIntensity;
+      uniform float uSpotIntensity;
+      uniform vec3 uSunDir;
+
+      varying vec3 vLocalPos;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+
+      float hash31(vec3 p) {
+        p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+        p += dot(p, p.yxz + 19.19);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float noise3D(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+
+        float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+        float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+        float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+        float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+        float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+        float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+        float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+        float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+        float nx00 = mix(n000, n100, f.x);
+        float nx10 = mix(n010, n110, f.x);
+        float nx01 = mix(n001, n101, f.x);
+        float nx11 = mix(n011, n111, f.x);
+
+        float nxy0 = mix(nx00, nx10, f.y);
+        float nxy1 = mix(nx01, nx11, f.y);
+
+        return mix(nxy0, nxy1, f.z);
+      }
+
+      float fbm(vec3 p) {
+        float val = 0.0;
+        float amp = 0.5;
+        for (int i = 0; i < 4; i++) {
+          val += amp * noise3D(p);
+          p = p * 2.15 + vec3(13.1, 7.7, 5.3);
+          amp *= 0.5;
+        }
+        return val;
+      }
+
+      void main() {
+        vec3 nPos = normalize(vLocalPos);
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        vec3 wNorm = normalize(vWorldNormal);
+
+        float lat = nPos.y;
+        float lon = atan(nPos.x, nPos.z);
+
+        float zonalWave = sin(lon * 3.0 + uTime * 0.25) * 0.012
+                        + sin(lon * 7.0 - uTime * 0.15) * 0.006
+                        + (fbm(nPos * 5.0) - 0.5) * 0.018;
+        float effLat = lat + zonalWave;
+
+        vec3 deepCobalt = vec3(0.015, 0.36, 0.72);
+        vec3 midAzure   = vec3(0.055, 0.54, 0.86);
+        vec3 brightCyan = vec3(0.14,  0.76, 0.90);
+        vec3 polarMint  = vec3(0.76,  0.97, 0.94);
+
+        float hemiGrad = smoothstep(-0.85, 0.78, effLat);
+        vec3 baseColor = mix(deepCobalt, midAzure, hemiGrad);
+        baseColor = mix(baseColor, brightCyan, smoothstep(0.15, 0.85, effLat));
+
+        float bandCenter = -0.045;
+        float bandDist = abs(effLat - bandCenter);
+        float mainBand = exp(-pow(bandDist / 0.042, 2.0));
+        float darkTrough = exp(-pow((effLat - (bandCenter - 0.048)) / 0.032, 2.0));
+        float fineInnerLine = exp(-pow((effLat - (bandCenter + 0.008)) / 0.014, 2.0));
+        float secBand1 = exp(-pow((effLat - 0.28) / 0.055, 2.0)) * 0.25;
+        float secBand2 = exp(-pow((effLat + 0.36) / 0.06, 2.0)) * 0.22;
+
+        baseColor = mix(baseColor, vec3(0.24, 0.80, 0.92), clamp((mainBand * 0.48 + fineInnerLine * 0.28 + secBand1 + secBand2) * uBandContrast, 0.0, 0.85));
+        baseColor -= vec3(0.03, 0.09, 0.12) * darkTrough * 0.65 * uBandContrast;
+
+        float hoodCore = smoothstep(0.32, 0.66, effLat) * (1.0 - smoothstep(0.84, 0.985, effLat));
+        float hoodLonMod = 0.88 + 0.12 * cos(lon - 0.25);
+        float hoodStrength = clamp(hoodCore * hoodLonMod * uHoodIntensity, 0.0, 1.25);
+        float hoodHalo = smoothstep(0.20, 0.58, effLat) * (1.0 - smoothstep(0.86, 1.0, effLat));
+        baseColor = mix(baseColor, vec3(0.22, 0.86, 0.91), clamp(hoodHalo * 0.45 * uHoodIntensity, 0.0, 0.7));
+        baseColor = mix(baseColor, polarMint, clamp(hoodStrength * 0.88, 0.0, 0.96));
+
+        vec2 spotDelta = vec2((lon - 0.18) * 1.45, (effLat + 0.44) * 0.95);
+        if (spotDelta.x > 3.14159 * 1.45) spotDelta.x -= 6.28318 * 1.45;
+        if (spotDelta.x < -3.14159 * 1.45) spotDelta.x += 6.28318 * 1.45;
+        float spotDist = length(spotDelta);
+        float darkOval = exp(-pow(spotDist / 0.075, 2.2));
+        float spotBrightRim = exp(-pow((spotDist - 0.085) / 0.03, 2.0)) * 0.18;
+        baseColor -= vec3(0.03, 0.15, 0.24) * darkOval * 0.78 * uSpotIntensity;
+        baseColor += vec3(0.06, 0.16, 0.22) * spotBrightRim * uSpotIntensity;
+
+        float fineSpeckle = noise3D(nPos * 58.0);
+        float medCloud = fbm(nPos * 16.0);
+        float darkFlecks = smoothstep(0.76, 0.93, noise3D(nPos * 42.0 + vec3(4.2, 1.9, 8.1)));
+        float brightFlecks = smoothstep(0.79, 0.95, noise3D(nPos * 48.0 + vec3(9.4, 3.1, 2.7)));
+        float grainPattern = ((fineSpeckle - 0.5) * 0.11 + (medCloud - 0.5) * 0.09);
+        baseColor += vec3(grainPattern * 0.6, grainPattern * 0.95, grainPattern * 1.05) * uGrainIntensity;
+        baseColor -= vec3(0.04, 0.11, 0.14) * darkFlecks * 0.55 * uGrainIntensity;
+        baseColor += vec3(0.04, 0.12, 0.14) * brightFlecks * 0.35 * uGrainIntensity;
+
+        float ndotv = max(dot(wNorm, viewDir), 0.0);
+        float ndotl = dot(wNorm, normalize(uSunDir));
+        float solarLight = smoothstep(-0.65, 0.65, ndotl) * 0.32 + 0.74;
+        float limbDarkening = mix(0.42, 1.04, pow(ndotv, 0.34));
+        float rimGlow = pow(1.0 - ndotv, 3.6) * 0.22;
+
+        vec3 finalColor = baseColor * solarLight * limbDarkening + vec3(0.02, 0.35, 0.52) * rimGlow;
+        gl_FragColor = vec4(clamp(finalColor, 0.0, 1.0), 1.0);
+      }
+    `;
+
+    const uranusMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(PLANET_RADIUS, 128, 128),
+      new THREE.ShaderMaterial({
+        uniforms: uranusUniforms,
+        vertexShader: uranusVertexShader,
+        fragmentShader: uranusFragmentShader
+      })
+    );
+    uranusSpinGroup.add(uranusMesh);
+
+    const hoodAnchor = new THREE.Object3D();
+    hoodAnchor.position.set(0, 1.25, 1.56);
+    uranusTiltGroup.add(hoodAnchor);
+    const hoodLabelEl = document.createElement('div');
+    hoodLabelEl.className = 'part-callout-label';
+    hoodLabelEl.textContent = 'Polar Hood';
+    labelsLayer.appendChild(hoodLabelEl);
+
+    const bandAnchor = new THREE.Object3D();
+    bandAnchor.position.set(0, -0.09, 1.99);
+    uranusTiltGroup.add(bandAnchor);
+    const bandLabelEl = document.createElement('div');
+    bandLabelEl.className = 'part-callout-label';
+    bandLabelEl.textContent = 'Cloud Band';
+    labelsLayer.appendChild(bandLabelEl);
+
+    const spotAnchor = new THREE.Object3D();
+    spotAnchor.position.set(0.35, -0.88, 1.75);
+    uranusTiltGroup.add(spotAnchor);
+    const spotLabelEl = document.createElement('div');
+    spotLabelEl.className = 'part-callout-label';
+    spotLabelEl.textContent = 'Dark Vortex';
+    labelsLayer.appendChild(spotLabelEl);
+
+    const ringsGroup = new THREE.Group();
+    ringsGroup.visible = simState.showRings;
+    uranusTiltGroup.add(ringsGroup);
+
+    const ringDefinitions = [
+      { inner: 3.26, outer: 3.28, opacity: 0.16, color: 0x7dd3fc },
+      { inner: 3.30, outer: 3.32, opacity: 0.18, color: 0x7dd3fc },
+      { inner: 3.33, outer: 3.35, opacity: 0.18, color: 0x7dd3fc },
+      { inner: 3.49, outer: 3.52, opacity: 0.28, color: 0xbae6fd },
+      { inner: 3.57, outer: 3.60, opacity: 0.28, color: 0xbae6fd },
+      { inner: 3.69, outer: 3.71, opacity: 0.22, color: 0x93c5fd },
+      { inner: 3.72, outer: 3.74, opacity: 0.25, color: 0xbae6fd },
+      { inner: 3.78, outer: 3.80, opacity: 0.26, color: 0xbae6fd },
+      { inner: 3.91, outer: 3.925, opacity: 0.14, color: 0x67e8f9 },
+      { inner: 3.98, outer: 4.07, opacity: 0.56, color: 0xe0f2fe }
+    ];
+
+    ringDefinitions.forEach((r) => {
+      const geo = new THREE.RingGeometry(r.inner, r.outer, 160, 1);
+      geo.rotateX(Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color: r.color,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: r.opacity,
+        depthWrite: false
+      });
+      ringsGroup.add(new THREE.Mesh(geo, mat));
+    });
+
+    const ringsAnchor = new THREE.Object3D();
+    ringsAnchor.position.set(4.02, 0, 0);
+    ringsGroup.add(ringsAnchor);
+    const ringsLabelEl = document.createElement('div');
+    ringsLabelEl.className = 'part-callout-label';
+    ringsLabelEl.style.color = '#e0f2fe';
+    ringsLabelEl.textContent = 'Rings';
+    labelsLayer.appendChild(ringsLabelEl);
+
+    // =========================================================================
+    // 6. NORTH POLE AXIS AND MAJOR MOONS (Plain Calibri Words, No Box or Pin)
+    // =========================================================================
+    const poleGroup = new THREE.Group();
+    poleGroup.visible = simState.showPole;
+    uranusTiltGroup.add(poleGroup);
+
+    const axisGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, -3.4, 0),
+      new THREE.Vector3(0, 3.4, 0)
+    ]);
+    const axisMat = new THREE.LineDashedMaterial({
+      color: 0x7dd3fc,
+      dashSize: 0.16,
+      gapSize: 0.10,
+      transparent: true,
+      opacity: 0.55
+    });
+    const axisLine = new THREE.Line(axisGeo, axisMat);
+    axisLine.computeLineDistances();
+    poleGroup.add(axisLine);
+
+    const northMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+    );
+    northMarker.position.set(0, 3.4, 0);
+    poleGroup.add(northMarker);
+
+    const poleLabelEl = document.createElement('div');
+    poleLabelEl.className = 'part-callout-label';
+    poleLabelEl.textContent = 'North Pole';
+    labelsLayer.appendChild(poleLabelEl);
+
+    const moonsGroup = new THREE.Group();
+    moonsGroup.visible = simState.showMoons;
+    uranusTiltGroup.add(moonsGroup);
+
+    const moonConfigs = [
+      { name: 'Miranda', distance: 5.1,  radius: 0.055, speed: 1.45, phase: 0.4,  color: 0xcbd5e1 },
+      { name: 'Ariel',   distance: 6.4,  radius: 0.082, speed: 1.05, phase: 2.1,  color: 0xe2e8f0 },
+      { name: 'Umbriel', distance: 7.8,  radius: 0.080, speed: 0.78, phase: 4.0,  color: 0x94a3b8 },
+      { name: 'Titania', distance: 9.8,  radius: 0.105, speed: 0.52, phase: 1.2,  color: 0xf1f5f9 },
+      { name: 'Oberon',  distance: 11.8, radius: 0.100, speed: 0.38, phase: 5.1,  color: 0xdbeafe }
+    ];
+
+    const moonObjects = [];
+
+    moonConfigs.forEach((m) => {
+      const orbitCurvePts = [];
+      const segments = 128;
+      for (let i = 0; i <= segments; i++) {
+        const theta = (i / segments) * Math.PI * 2;
+        orbitCurvePts.push(new THREE.Vector3(Math.cos(theta) * m.distance, 0, Math.sin(theta) * m.distance));
+      }
+      const orbitGeo = new THREE.BufferGeometry().setFromPoints(orbitCurvePts);
+      const orbitMat = new THREE.LineBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.18
+      });
+      moonsGroup.add(new THREE.Line(orbitGeo, orbitMat));
+
+      const moonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(m.radius, 24, 24),
+        new THREE.MeshBasicMaterial({ color: m.color })
+      );
+      moonMesh.position.set(
+        Math.cos(m.phase) * m.distance,
+        0,
+        Math.sin(m.phase) * m.distance
+      );
+      moonsGroup.add(moonMesh);
+
+      const wordLabel = document.createElement('div');
+      wordLabel.className = 'moon-word-label';
+      wordLabel.textContent = m.name;
+      labelsLayer.appendChild(wordLabel);
+
+      moonObjects.push({
+        ...m,
+        angle: m.phase,
+        mesh: moonMesh,
+        label: wordLabel
+      });
+    });
+
+    // =========================================================================
+    // 7. DEEP SPACE STARFIELD
+    // =========================================================================
+    const starCount = 1600;
+    const starPositions = new Float32Array(starCount * 3);
+    const starColors = new Float32Array(starCount * 3);
+
+    for (let i = 0; i < starCount; i++) {
+      const r = 70 + Math.random() * 140;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+
+      starPositions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      starPositions[i * 3 + 2] = r * Math.cos(phi);
+
+      const tint = 0.75 + Math.random() * 0.25;
+      starColors[i * 3]     = tint * (0.85 + Math.random() * 0.15);
+      starColors[i * 3 + 1] = tint * (0.90 + Math.random() * 0.10);
+      starColors[i * 3 + 2] = 1.0;
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+
+    const starField = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({
+        size: 0.35,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        sizeAttenuation: true
+      })
+    );
+    starField.visible = true;
+    scene.add(starField);
+
+    // =========================================================================
+    // 8. STATE SYNC AND LABEL TOGGLE HELPERS
+    // =========================================================================
+    function syncKeyToggleUI() {
+      const btn = document.getElementById('btn-toggle-key');
+      const label = document.getElementById('key-toggle-label');
+
+      btn.setAttribute('aria-checked', String(simState.labelsEnabled));
+      btn.classList.toggle('is-off', !simState.labelsEnabled);
+      label.textContent = simState.labelsEnabled ? 'Key: On' : 'Key: Off';
+      labelsLayer.style.display = simState.labelsEnabled ? 'block' : 'none';
+    }
+
+    function syncSystemVisibilityUI() {
+      ringsGroup.visible = simState.showRings;
+      moonsGroup.visible = simState.showMoons;
+      poleGroup.visible = simState.showPole;
+    }
+
+    function applyAxialTilt(deg) {
+      simState.axialTiltDeg = deg;
+      uranusTiltGroup.rotation.z = THREE.MathUtils.degToRad(deg);
+
+      document.getElementById('val-tilt').textContent = `${deg.toFixed(1)}°`;
+      document.getElementById('slider-tilt').value = deg;
+      const sideNote = Math.abs(deg - 97.77) < 2.0 ? ' on its side' : (deg < 5 ? ' upright' : '');
+      document.getElementById('readout-tilt').textContent = `${deg.toFixed(2)}°${sideNote}`;
+    }
+
+    function setCameraPreset(presetName) {
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        const active = btn.dataset.preset === presetName;
+        btn.classList.toggle('bg-white/15', active);
+        btn.classList.toggle('border-white', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('bg-black', !active);
+        btn.classList.toggle('border-white/25', !active);
+        btn.classList.toggle('text-white/80', !active);
+      });
+
+      let targetPos = new THREE.Vector3(0, 0, 7.6);
+      const targetLook = new THREE.Vector3(0, 0, 0);
+
+      if (presetName === 'northpole') {
+        const tiltRad = THREE.MathUtils.degToRad(simState.axialTiltDeg);
+        targetPos.set(-Math.sin(tiltRad) * 8.5, Math.cos(tiltRad) * 8.5, 1.8);
+      } else if (presetName === 'ringplane') {
+        targetPos.set(3.2, 1.3, 9.8);
+      } else if (presetName === 'overview') {
+        targetPos.set(5.5, 4.2, 23.5);
+      }
+
+      simState.camTransition = {
+        startPos: camera.position.clone(),
+        endPos: targetPos,
+        startTarget: controls.target.clone(),
+        endTarget: targetLook,
+        progress: 0
+      };
+    }
+
+    function setViewMode(mode) {
+      simState.mode = mode;
+      const btnSolo = document.getElementById('btn-mode-solo');
+      const btnSys  = document.getElementById('btn-mode-system');
+
+      if (mode === 'solo') {
+        btnSolo.className = 'ui-sans px-3.5 py-1.5 text-xs rect-control transition-all bg-white/15 text-white border border-white';
+        btnSys.className  = 'ui-sans px-3.5 py-1.5 text-xs rect-control transition-all text-white/75 hover:text-white border border-transparent';
+
+        simState.showRings = false;
+        simState.showMoons = false;
+        simState.showPole  = false;
+        simState.showStars = true;
+        starField.visible = true;
+
+        syncSystemVisibilityUI();
+        applyAxialTilt(0.0);
+        setCameraPreset('solo');
+      } else {
+        btnSys.className  = 'ui-sans px-3.5 py-1.5 text-xs rect-control transition-all bg-white/15 text-white border border-white';
+        btnSolo.className = 'ui-sans px-3.5 py-1.5 text-xs rect-control transition-all text-white/75 hover:text-white border border-transparent';
+
+        simState.showRings = true;
+        simState.showMoons = true;
+        simState.showPole  = true;
+        simState.showStars = true;
+        starField.visible = true;
+
+        syncSystemVisibilityUI();
+        setCameraPreset('overview');
+      }
+    }
+
+    // =========================================================================
+    // 9. UI EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('btn-mode-solo').addEventListener('click', () => setViewMode('solo'));
+    document.getElementById('btn-mode-system').addEventListener('click', () => setViewMode('system'));
+
+    const controlPanel = document.getElementById('control-panel');
+    document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+      controlPanel.classList.toggle('hidden');
+    });
+
+    const telemetryBody = document.getElementById('telemetry-body');
+    const telemetryChevron = document.getElementById('icon-telemetry-chevron');
+    document.getElementById('btn-toggle-telemetry').addEventListener('click', () => {
+      telemetryBody.classList.toggle('hidden');
+      telemetryChevron.classList.toggle('rotate-180');
+    });
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('btn-play-pause').addEventListener('click', () => {
+      simState.isPlaying = !simState.isPlaying;
+      document.getElementById('play-icon').textContent = simState.isPlaying ? '❚❚' : '▶';
+      document.getElementById('play-label').textContent = simState.isPlaying ? 'Pause' : 'Resume';
+    });
+
+    document.getElementById('slider-speed').addEventListener('input', (e) => {
+      simState.rotationSpeed = parseFloat(e.target.value);
+      document.getElementById('val-speed').textContent = `${simState.rotationSpeed.toFixed(1)}x`;
+    });
+
+    document.getElementById('slider-tilt').addEventListener('input', (e) => {
+      applyAxialTilt(parseFloat(e.target.value));
+    });
+    document.getElementById('btn-tilt-98').addEventListener('click', () => {
+      applyAxialTilt(97.77);
+      document.getElementById('btn-tilt-98').className = 'px-1.5 py-0.5 rect-control bg-white/15 border border-white text-[10px] text-white';
+      document.getElementById('btn-tilt-0').className = 'px-1.5 py-0.5 rect-control bg-black border border-white/25 text-[10px] text-white/80 hover:text-white';
+    });
+    document.getElementById('btn-tilt-0').addEventListener('click', () => {
+      applyAxialTilt(0.0);
+      document.getElementById('btn-tilt-0').className = 'px-1.5 py-0.5 rect-control bg-white/15 border border-white text-[10px] text-white';
+      document.getElementById('btn-tilt-98').className = 'px-1.5 py-0.5 rect-control bg-black border border-white/25 text-[10px] text-white/80 hover:text-white';
+    });
+
+    document.getElementById('slider-hood').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      simState.hoodIntensity = val;
+      uranusUniforms.uHoodIntensity.value = val;
+      document.getElementById('val-hood').textContent = `${Math.round(val * 100)}%`;
+    });
+
+    document.getElementById('slider-band').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      simState.bandContrast = val;
+      uranusUniforms.uBandContrast.value = val;
+      document.getElementById('val-band').textContent = `${Math.round(val * 100)}%`;
+    });
+
+    document.getElementById('slider-grain').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      simState.grainIntensity = val;
+      uranusUniforms.uGrainIntensity.value = val;
+      document.getElementById('val-grain').textContent = `${Math.round(val * 100)}%`;
+    });
+
+    document.getElementById('slider-spot').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      simState.spotIntensity = val;
+      uranusUniforms.uSpotIntensity.value = val;
+      document.getElementById('val-spot').textContent = `${Math.round(val * 100)}%`;
+    });
+
+    document.getElementById('btn-reset-shader').addEventListener('click', () => {
+      simState.hoodIntensity = 1.0;
+      simState.bandContrast = 1.0;
+      simState.grainIntensity = 1.0;
+      simState.spotIntensity = 1.0;
+
+      uranusUniforms.uHoodIntensity.value = 1.0;
+      uranusUniforms.uBandContrast.value = 1.0;
+      uranusUniforms.uGrainIntensity.value = 1.0;
+      uranusUniforms.uSpotIntensity.value = 1.0;
+
+      document.getElementById('slider-hood').value = 1.0;
+      document.getElementById('slider-band').value = 1.0;
+      document.getElementById('slider-grain').value = 1.0;
+      document.getElementById('slider-spot').value = 1.0;
+
+      document.getElementById('val-hood').textContent = '100%';
+      document.getElementById('val-band').textContent = '100%';
+      document.getElementById('val-grain').textContent = '100%';
+      document.getElementById('val-spot').textContent = '100%';
+
+      uranusSpinGroup.rotation.y = 0;
+    });
+
+    // Bottom Key: On / Key: Off Switch Listener
+    document.getElementById('btn-toggle-key').addEventListener('click', () => {
+      simState.labelsEnabled = !simState.labelsEnabled;
+      syncKeyToggleUI();
+    });
+
+    controls.addEventListener('start', () => {
+      simState.camTransition = null;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    });
+
+    // =========================================================================
+    // 10. 2D SCREEN PROJECTION FOR MOON WORDS AND PART LABELS
+    // =========================================================================
+    const tempVec = new THREE.Vector3();
+
+    function placeElementAtObject(obj3D, htmlEl, visibleFlag) {
+      if (!visibleFlag) {
+        htmlEl.style.opacity = '0';
+        return;
+      }
+      obj3D.getWorldPosition(tempVec);
+      tempVec.project(camera);
+      if (tempVec.z < 1) {
+        const x = (tempVec.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-tempVec.y * 0.5 + 0.5) * window.innerHeight;
+        htmlEl.style.left = `${x}px`;
+        htmlEl.style.top = `${y}px`;
+        htmlEl.style.opacity = '1';
+      } else {
+        htmlEl.style.opacity = '0';
+      }
+    }
+
+    function updateProjectedLabels() {
+      if (!simState.labelsEnabled) return;
+
+      // Plain Calibri moon words
+      moonObjects.forEach((m) => {
+        placeElementAtObject(m.mesh, m.label, simState.showMoons);
+      });
+
+      // Individual part callout labels
+      placeElementAtObject(hoodAnchor, hoodLabelEl, true);
+      placeElementAtObject(bandAnchor, bandLabelEl, true);
+      placeElementAtObject(spotAnchor, spotLabelEl, true);
+      placeElementAtObject(ringsAnchor, ringsLabelEl, simState.showRings);
+      placeElementAtObject(northMarker, poleLabelEl, simState.showPole);
+    }
+
+    // =========================================================================
+    // 11. MAIN ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = Math.min(clock.getDelta(), 0.1);
+
+      if (simState.isPlaying) {
+        uranusUniforms.uTime.value += delta * simState.rotationSpeed;
+        uranusSpinGroup.rotation.y -= delta * 0.22 * simState.rotationSpeed;
+
+        moonObjects.forEach((m) => {
+          m.angle -= delta * m.speed * 0.35 * simState.rotationSpeed;
+          m.mesh.position.set(
+            Math.cos(m.angle) * m.distance,
+            0,
+            Math.sin(m.angle) * m.distance
+          );
+        });
+      } else {
+        moonObjects.forEach((m) => {
+          m.mesh.position.set(
+            Math.cos(m.angle) * m.distance,
+            0,
+            Math.sin(m.angle) * m.distance
+          );
+        });
+      }
+
+      if (simState.camTransition) {
+        const tr = simState.camTransition;
+        tr.progress = Math.min(tr.progress + delta * 1.8, 1.0);
+        const ease = tr.progress < 0.5
+          ? 4 * tr.progress * tr.progress * tr.progress
+          : 1 - Math.pow(-2 * tr.progress + 2, 3) / 2;
+
+        camera.position.lerpVectors(tr.startPos, tr.endPos, ease);
+        controls.target.lerpVectors(tr.startTarget, tr.endTarget, ease);
+
+        if (tr.progress >= 1.0) {
+          simState.camTransition = null;
+        }
+      }
+
+      controls.update();
+      updateProjectedLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      simState.showStars = true;
+      starField.visible = true;
+      applyAxialTilt(97.77);
+      syncSystemVisibilityUI();
+      syncKeyToggleUI();
+      if (window.innerWidth < 640) {
+        controlPanel.classList.add('hidden');
+        telemetryBody.classList.add('hidden');
+        telemetryChevron.classList.add('rotate-180');
+      }
+      animate();
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "planet": {
+    "name": "Uranus",
+    "planet_radius_scene_units": 2.0,
+    "default_axial_tilt_deg": 97.77,
+    "spin_rate_rad_per_sec": -0.22
+  },
+  "moons": [
+    {
+      "name": "Miranda",
+      "distance": 5.1,
+      "radius": 0.055,
+      "speed": 1.45,
+      "phase": 0.4
+    },
+    {
+      "name": "Ariel",
+      "distance": 6.4,
+      "radius": 0.082,
+      "speed": 1.05,
+      "phase": 2.1
+    },
+    {
+      "name": "Umbriel",
+      "distance": 7.8,
+      "radius": 0.08,
+      "speed": 0.78,
+      "phase": 4.0
+    },
+    {
+      "name": "Titania",
+      "distance": 9.8,
+      "radius": 0.105,
+      "speed": 0.52,
+      "phase": 1.2
+    },
+    {
+      "name": "Oberon",
+      "distance": 11.8,
+      "radius": 0.1,
+      "speed": 0.38,
+      "phase": 5.1
+    }
+  ]
+}
