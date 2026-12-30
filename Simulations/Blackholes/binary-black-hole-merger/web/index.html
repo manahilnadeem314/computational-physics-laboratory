@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Interactive binary black-hole inspiral and merger visualization with gravitational lensing and a model gravitational-wave strain trace." />
+  <title>Binary Black Hole Merger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #ffffff;
+      --ink-soft: rgba(255, 255, 255, 0.78);
+      --ink-dim: rgba(255, 255, 255, 0.62);
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+      --sans: "Montserrat", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #03050a; color: #ffffff; font-family: var(--sans); user-select: none; }
+    #canvasContainer { position: fixed; inset: 0; overflow: hidden; background: #03050a; }
+    #glCanvas, #overlayCanvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+    #glCanvas { cursor: grab; touch-action: none; }
+    #glCanvas:active { cursor: grabbing; }
+    #overlayCanvas { pointer-events: none; }
+
+    .mono { font-family: var(--mono) !important; font-variant-numeric: tabular-nums; }
+    .panel-scroll { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.30) transparent; }
+    .panel-scroll::-webkit-scrollbar { width: 4px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 0px; }
+
+    /* Rectangular, lightly frosted panel with show/hide transition */
+    #rightPanel {
+      position: fixed; z-index: 20; top: 16px; right: 16px;
+      width: min(310px, calc(100vw - 28px)); max-height: calc(100vh - 112px); overflow-y: auto;
+      padding: 17px 17px 15px; border-radius: 0px;
+      background: rgba(3, 5, 10, 0.19);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      -webkit-backdrop-filter: blur(3px) saturate(112%);
+      backdrop-filter: blur(3px) saturate(112%);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #rightPanel.is-hidden {
+      opacity: 0;
+      transform: translateX(16px);
+      pointer-events: none;
+    }
+
+    #showPanelBtn {
+      position: fixed; z-index: 21; top: 16px; right: 16px;
+      padding: 8px 12px; border-radius: 0px;
+      background: rgba(3, 5, 10, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      -webkit-backdrop-filter: blur(4px) saturate(112%);
+      backdrop-filter: blur(4px) saturate(112%);
+      color: #ffffff; font-family: var(--sans); font-size: 10px; font-weight: 300;
+      letter-spacing: 0.13em; text-transform: uppercase; cursor: pointer;
+      display: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    #showPanelBtn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+    #showPanelBtn.is-visible {
+      display: block;
+    }
+
+    #rightPanel, #rightPanel * {
+      font-family: var(--sans) !important;
+      font-weight: 300 !important;
+      color: #ffffff !important;
+      letter-spacing: 0.025em;
+    }
+    .panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
+    .panel-head-actions { display:flex; align-items:center; gap:6px; flex:0 0 auto; }
+    .panel-title {
+      color: #ffffff !important; font-size: 13px; font-weight: 300 !important;
+      letter-spacing: 0.13em !important; text-transform: uppercase;
+    }
+    .panel-chip {
+      flex:0 0 auto; padding:4px 7px; border:1px solid rgba(255,255,255,.24);
+      border-radius:0px; background:rgba(255,255,255,.055); color:#ffffff !important;
+      font-family:var(--sans) !important; font-size:8px; font-weight:300 !important;
+      letter-spacing:.12em !important; white-space:nowrap;
+    }
+    .panel-hide-btn {
+      padding:4px 7px; border:1px solid rgba(255,255,255,.24);
+      border-radius:0px; background:rgba(255,255,255,.08); color:#ffffff !important;
+      font-family:var(--sans) !important; font-size:8px; font-weight:300 !important;
+      letter-spacing:.12em !important; text-transform:uppercase; cursor:pointer;
+      transition:background .15s ease, border-color .15s ease;
+    }
+    .panel-hide-btn:hover { background:rgba(255,255,255,.18); border-color:rgba(255,255,255,.45); }
+    .panel-intro { color:rgba(255,255,255,.78) !important; font-size:10.5px; line-height:1.6; margin-bottom:15px; font-weight:300 !important; }
+    .control { margin-bottom:13px; }
+    .control-label {
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      margin-bottom:6px; color:#ffffff !important; font-size:10.5px; font-weight:300 !important;
+    }
+    .control-value {
+      color:#ffffff !important; font-family:var(--sans) !important; font-size:10px;
+      font-weight:300 !important; letter-spacing:.035em; white-space:nowrap;
+      font-variant-numeric:tabular-nums;
+    }
+
+    #rightPanel input[type="range"] {
+      appearance:none; -webkit-appearance:none; display:block; width:100%; height:4px;
+      border-radius:10px; outline:none; cursor:pointer;
+      background:rgba(255,255,255,.30); box-shadow:inset 0 1px 2px rgba(0,0,0,.25);
+    }
+    #rightPanel input[type="range"]::-webkit-slider-thumb {
+      appearance:none; -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
+      background:#ffffff; border:1px solid rgba(255,255,255,.85);
+      box-shadow:0 0 8px rgba(255,255,255,.30);
+    }
+    #rightPanel input[type="range"]::-moz-range-thumb {
+      width:11px; height:11px; border-radius:50%; background:#ffffff;
+      border:1px solid rgba(255,255,255,.85); box-shadow:0 0 8px rgba(255,255,255,.30);
+    }
+
+    .section-kicker {
+      margin:16px 0 7px; color:rgba(255,255,255,.76) !important;
+      font-size:9px; font-weight:300 !important; letter-spacing:.19em !important; text-transform:uppercase;
+    }
+    .toggle-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+    .panel-button {
+      min-height:30px; border-radius:0px; padding:6px 5px; cursor:pointer;
+      color:#ffffff !important; background:rgba(255,255,255,.07);
+      border:1px solid rgba(255,255,255,.22); font-family:var(--sans) !important;
+      font-size:9.5px; font-weight:300 !important; letter-spacing:.04em;
+      transition:background .15s ease, transform .12s ease, border-color .15s ease;
+    }
+    .panel-button:hover { background:rgba(255,255,255,.14); border-color:rgba(255,255,255,.38); }
+    .panel-button:active { transform:translateY(1px); }
+    .panel-button.is-off { background:rgba(255,255,255,.025); color:rgba(255,255,255,.62) !important; border-color:rgba(255,255,255,.12); }
+    #rightStats { border-top:1px solid rgba(255,255,255,.20); margin-top:14px; padding-top:11px; display:grid; gap:7px; }
+    .stat-row { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; color:rgba(255,255,255,.78) !important; font-size:9.5px; line-height:1.5; font-weight:300 !important; }
+    .stat-row .value {
+      color:#ffffff !important; font-family:var(--sans) !important; font-size:9.5px;
+      font-weight:300 !important; letter-spacing:.025em; text-align:right; font-variant-numeric:tabular-nums;
+    }
+    .panel-note { margin-top:12px; padding-top:9px; border-top:1px solid rgba(255,255,255,.15); color:rgba(255,255,255,.66) !important; font-size:8px; font-weight:300 !important; line-height:1.55; }
+
+    #transport { position:fixed; z-index:20; left:50%; bottom:13px; transform:translateX(-50%); width:min(94vw,810px); }
+    .transport-shell { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid rgba(146,174,221,.2); border-radius:13px; background:rgba(6,10,19,.84); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:0 12px 34px rgba(0,0,0,.42); }
+    .transport-controls { display:flex; align-items:center; gap:5px; flex:0 0 auto; }
+    .transport-button { min-height:29px; padding:6px 9px; border-radius:7px; background:rgba(44,54,73,.75); border:1px solid rgba(154,178,215,.17); color:#eaf1fb; font:500 9px var(--sans); cursor:pointer; }
+    .transport-button:hover { background:rgba(65,79,105,.85); }
+    .transport-button.active { background:#a85a2e; border-color:rgba(255,211,168,.62); color:#fff6ed; }
+    .transport-divider { height:17px; width:1px; margin:0 2px; background:rgba(166,190,230,.2); }
+    #strainWrap { position:relative; height:39px; min-width:130px; flex:1; overflow:hidden; border-radius:8px; border:1px solid rgba(145,175,224,.2); background:rgba(10,18,33,.9); }
+    #strainCanvas { display:block; width:100%; height:100%; }
+    .strain-label, .strain-value { position:absolute; z-index:1; pointer-events:none; color:rgba(191,217,255,.86); font:8px var(--mono); }
+    .strain-label { top:5px; left:7px; }
+    .strain-value { bottom:4px; right:7px; color:#ffd39b; }
+    #errorBanner { display:none; position:fixed; z-index:40; inset:20px; align-items:center; justify-content:center; padding:25px; background:rgba(35,9,6,.94); border:1px solid rgba(255,173,125,.45); color:#fff0e4; font:12px var(--mono); white-space:pre-wrap; text-align:left; }
+
+    @media (max-width:650px) {
+      #rightPanel, #showPanelBtn { top:9px; right:9px; }
+      #rightPanel { width:min(285px,calc(100vw - 18px)); max-height:calc(100vh - 92px); padding:13px; }
+      #transport { bottom:7px; width:calc(100vw - 14px); }
+      .transport-shell { flex-direction:column; align-items:stretch; gap:7px; }
+      .transport-controls { justify-content:center; flex-wrap:wrap; }
+      #strainWrap { width:100%; flex:none; }
+      .panel-title { font-size:12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvasContainer">
+    <canvas id="glCanvas" aria-label="Interactive binary black-hole merger visualization"></canvas>
+    <canvas id="overlayCanvas"></canvas>
+  </div>
+  <div id="errorBanner"></div>
+
+  <button id="showPanelBtn" title="Show controls (H)">Controls</button>
+
+  <aside id="rightPanel" class="panel-scroll">
+    <div class="panel-head">
+      <h1 class="panel-title">Merging Black Holes</h1>
+      <div class="panel-head-actions">
+        <span class="panel-chip">INSPIRAL MODEL</span>
+        <button id="hidePanelBtn" class="panel-hide-btn" title="Hide panel (H)">Hide</button>
+      </div>
+    </div>
+    <p class="panel-intro">Drag to orbit the scene. Scroll to zoom. Adjust the component masses and starting separation to explore the binary.</p>
+
+    <div class="control">
+      <label class="control-label" for="massA"><span>Black hole 1 mass</span><span id="massAVal" class="control-value">36 M☉</span></label>
+      <input id="massA" type="range" min="10" max="80" step="1" value="36" />
+    </div>
+    <div class="control">
+      <label class="control-label" for="massB"><span>Black hole 2 mass</span><span id="massBVal" class="control-value">29 M☉</span></label>
+      <input id="massB" type="range" min="10" max="80" step="1" value="29" />
+    </div>
+    <div class="control">
+      <label class="control-label" for="sepSlider"><span>Initial separation</span><span id="sepVal" class="control-value">1.00×</span></label>
+      <input id="sepSlider" type="range" min="0.55" max="1.35" step="0.05" value="1.00" />
+    </div>
+
+    <div class="section-kicker">Display overlays</div>
+    <div class="toggle-grid">
+      <button id="toggleTrails" class="panel-button">Trails</button>
+      <button id="toggleWaves" class="panel-button">Ripples</button>
+      <button id="toggleLabels" class="panel-button">Labels</button>
+    </div>
+
+    <div id="rightStats" aria-live="polite">
+      <div class="stat-row"><span>Total mass</span><span class="value">65 M☉</span></div>
+      <div class="stat-row"><span>Chirp mass</span><span class="value">28.1 M☉</span></div>
+      <div class="stat-row"><span>Mass ratio</span><span class="value">0.81</span></div>
+    </div>
+    <p class="panel-note"><strong>Quick side note before you begin!</strong> The inspiral follows a quadrupole-inspired radiation-reaction model with an accelerated visual time scale. The merger and remnant ringdown are illustrative approximations, not a numerical-relativity solution.</p>
+  </aside>
+
+  <footer id="transport">
+    <div class="transport-shell">
+      <div class="transport-controls">
+        <button id="playPauseBtn" class="transport-button" style="min-width:55px">Pause</button>
+        <span class="transport-divider"></span>
+        <button class="transport-button speed-btn" data-speed="0.5">0.5×</button>
+        <button class="transport-button speed-btn active" data-speed="1">1×</button>
+        <button class="transport-button speed-btn" data-speed="2">2×</button>
+        <button class="transport-button speed-btn" data-speed="4">4×</button>
+        <span class="transport-divider"></span>
+        <button id="resetBtn" class="transport-button">Reset</button>
+      </div>
+      <div id="strainWrap">
+        <canvas id="strainCanvas"></canvas>
+        <span class="strain-label">MODEL GW STRAIN h₊(t)</span>
+        <span id="gwPeakReadout" class="strain-value">f_gw: 32 Hz</span>
+      </div>
+    </div>
+  </footer>
+
+  <script id="vsSource" type="x-shader/x-vertex">#version 300 es
+    in vec2 aPosition;
+    out vec2 vUv;
+    void main() { vUv = aPosition * 0.5 + 0.5; gl_Position = vec4(aPosition, 0.0, 1.0); }
+  </script>
+
+  <script id="fsSource" type="x-shader/x-fragment">#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+    uniform vec2 uResolution;
+    uniform float uTime;
+    uniform float uPhase;
+    uniform vec3 uCamPos;
+    uniform vec3 uCamTarget;
+    uniform float uFov;
+    uniform vec3 uPosA;
+    uniform vec3 uPosB;
+    uniform float uRsA;
+    uniform float uRsB;
+    uniform float uMerged;
+    uniform float uMergerBlend;
+    uniform float uRingdownAmp;
+    uniform float uBurstRadius;
+    uniform float uBurstStrength;
+    uniform float uShowWaves;
+
+    const float PI = 3.14159265359;
+    float hash13(vec3 p) {
+      p = fract(p * 0.1031);
+      p += dot(p, p.zyx + 31.32);
+      return fract((p.x + p.y) * p.z);
+    }
+    vec3 hash33(vec3 p) {
+      p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+      p += dot(p, p.yxz + 33.33);
+      return fract((p.xxy + p.yxx) * p.zyx);
+    }
+    float noise3(vec3 p) {
+      vec3 i = floor(p), f = fract(p);
+      f = f*f*(3.0-2.0*f);
+      float a = hash13(i+vec3(0,0,0)), b = hash13(i+vec3(1,0,0));
+      float c = hash13(i+vec3(0,1,0)), d = hash13(i+vec3(1,1,0));
+      float e = hash13(i+vec3(0,0,1)), f1 = hash13(i+vec3(1,0,1));
+      float g = hash13(i+vec3(0,1,1)), h = hash13(i+vec3(1,1,1));
+      return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y),mix(mix(e,f1,f.x),mix(g,h,f.x),f.y),f.z);
+    }
+    float fbm(vec3 p) {
+      float v=0.0, amp=.5;
+      for(int i=0;i<4;i++){ v += amp*noise3(p); p=p*2.03+vec3(17.1,31.7,11.3); amp*=.5; }
+      return v;
+    }
+    vec3 starLayer(vec3 dir,float scale,float density,float brightness) {
+      vec3 p=dir*scale, cell=floor(p), local=fract(p)-.5, rnd=hash33(cell);
+      if(rnd.x>density) return vec3(0.0);
+      vec3 offset=(rnd-.5)*.68;
+      float d=length(local-offset), size=mix(.018,.052,rnd.y);
+      float core=smoothstep(size,0.0,d);
+      float halo=exp(-d*22.0)*.22;
+      float twinkle=.68+.32*sin(uTime*(.75+rnd.z*2.2)+rnd.y*31.0);
+      vec3 c=mix(vec3(.65,.78,1.0),vec3(1.0,.82,.62),rnd.z);
+      c=mix(c,vec3(1.0),.45);
+      float glint=pow(max(0.0,1.0-d/(size*2.8)),8.0)*step(.88,rnd.y)*.35;
+      return c*(core*core+halo+glint)*brightness*twinkle*(.56+.44*rnd.y);
+    }
+    vec3 sampleSky(vec3 dir) {
+      dir=normalize(dir);
+      vec3 galN=normalize(vec3(.36,.84,-.40));
+      float lat=dot(dir,galN), band=exp(-lat*lat*13.0), halo=exp(-lat*lat*3.4);
+      float n1=fbm(dir*3.4+vec3(1.2,4.5,2.1));
+      float n2=fbm(dir*8.2-vec3(3.1,1.7,5.4));
+      float dust=smoothstep(.39,.72,n2)*exp(-lat*lat*40.0);
+      vec3 col=vec3(.006,.009,.018);
+      vec3 nebulaWarm=vec3(.14,.10,.18)*band*n1;
+      vec3 nebulaCool=vec3(.05,.11,.24)*halo*(.4+.6*n1);
+      col += (nebulaWarm+nebulaCool)*(1.0-.72*dust);
+      col += vec3(.22,.26,.36)*pow(band,1.6)*smoothstep(.32,.85,n1)*(1.0-.85*dust);
+      col += starLayer(dir,55.0,.14,1.65);
+      col += starLayer(dir,115.0,.18,1.05);
+      col += starLayer(dir,220.0,.22,.55);
+      return col;
+    }
+    float smin(float a,float b,float k) {
+      float h=clamp(.5+.5*(b-a)/k,0.0,1.0);
+      return mix(b,a,h)-k*h*(1.0-h);
+    }
+    void main() {
+      vec2 ndc=(vUv*2.0-1.0); ndc.x*=uResolution.x/max(uResolution.y,1.0);
+      vec3 fwd=normalize(uCamTarget-uCamPos), worldUp=vec3(0,1,0);
+      vec3 right=normalize(cross(fwd,worldUp)), up=cross(right,fwd);
+      vec3 rayPos=uCamPos, rayDir=normalize(fwd+(ndc.x*right+ndc.y*up)*uFov);
+      const int STEPS=124;
+      bool captured=false;
+      float nearA=1e5, nearB=1e5, minBridge=1e5, photonGlow=0.0, waveGlow=0.0, doppler=0.0;
+      vec3 velA=normalize(vec3(-uPosA.z,0.0,uPosA.x)+vec3(1e-5,0,0));
+      vec3 velB=normalize(vec3(-uPosB.z,0.0,uPosB.x)+vec3(-1e-5,0,0));
+      for(int i=0;i<STEPS;i++) {
+        vec3 toA=uPosA-rayPos, toB=uPosB-rayPos;
+        float dA=length(toA), dB=length(toB);
+        float rA=uRsA, rB=uRsB;
+        if(uMerged>.5) {
+          float nrm=length(toA)>1e-4?toA.y/length(toA):0.0;
+          rA*=1.0+uRingdownAmp*cos(2.0*atan(toA.z,toA.x)-uPhase*2.0)*(1.0-nrm*nrm);
+        }
+        float surfA=dA-rA, surfB=uMerged>.5?1e4:dB-rB;
+        float bridge=smin(surfA,surfB,mix(.06,max(rA,rB)*.9,uMergerBlend));
+        nearA=min(nearA,dA/max(rA,.01));
+        if(uMerged<.5) nearB=min(nearB,dB/max(rB,.01));
+        minBridge=min(minBridge,bridge);
+        if(bridge<=0.0){captured=true;break;}
+        float nearest=uMerged>.5?dA:min(dA,dB);
+        float ds=clamp(nearest*.10,.025,.22);
+        float shellA=exp(-abs(dA-rA*1.52)*5.0/max(rA,.15));
+        float betaA=clamp(sqrt(rA/max(2.0*length(uPosA)+rA,.5))*.55,0.0,.62);
+        float beamA=1.0/max(.34,1.0-betaA*dot(-rayDir,velA));
+        photonGlow+=shellA*ds*.56*mix(1.0,beamA,.65);
+        doppler+=shellA*ds*(beamA-1.0);
+        if(uMerged<.5){
+          float shellB=exp(-abs(dB-rB*1.52)*5.0/max(rB,.15));
+          float betaB=clamp(sqrt(rB/max(2.0*length(uPosB)+rB,.5))*.55,0.0,.62);
+          float beamB=1.0/max(.34,1.0-betaB*dot(-rayDir,velB));
+          photonGlow+=shellB*ds*.56*mix(1.0,beamB,.65);
+          doppler+=shellB*ds*(beamB-1.0);
+        }
+        if(uShowWaves>.5){
+          float plane=abs(rayPos.y), rad=length(rayPos.xz), th=atan(rayPos.z,rayPos.x);
+          float phase=2.0*th-uPhase*2.0+rad*1.28;
+          waveGlow+=max(0.0,cos(phase))*exp(-plane*1.8)*exp(-rad*.11)*smoothstep(1.0,2.6,rad)*ds*.045;
+        }
+        vec3 accel=vec3(0.0);
+        float r2a=max(dot(toA,toA),rA*rA*.7), invA=inversesqrt(r2a);
+        accel+=(toA*invA)*(1.5*rA/r2a)*(1.0+1.25*rA*invA);
+        if(uMerged<.5){
+          float r2b=max(dot(toB,toB),rB*rB*.7), invB=inversesqrt(r2b);
+          accel+=(toB*invB)*(1.5*rB/r2b)*(1.0+1.25*rB*invB);
+        }
+        if(uShowWaves>.5){
+          float rad=length(rayPos.xz)+.5, th=atan(rayPos.z,rayPos.x);
+          float hplus=.010*cos(2.0*th-uPhase*2.0+rad*1.25)/sqrt(rad);
+          accel.xz+=normalize(rayPos.xz+vec2(1e-4))*hplus;
+        }
+        rayDir=normalize(rayDir+accel*ds);
+        rayPos+=rayDir*ds;
+        if(dot(rayPos,rayPos)>42.0*42.0) break;
+      }
+      vec3 col=captured?vec3(0.0):sampleSky(rayDir);
+      if(!captured){
+        float ringA=exp(-max(0.0,nearA-1.02)*3.5);
+        float ringB=uMerged<.5?exp(-max(0.0,nearB-1.02)*3.5):0.0;
+        float bridgeGlow=exp(-max(0.0,minBridge)*5.2)*uMergerBlend;
+        col*=1.0+.7*(ringA+ringB)+1.12*bridgeGlow;
+        vec3 base=mix(vec3(.76,.88,1.0),vec3(1.0,.82,.62),clamp(-doppler*1.2+.35,0.0,1.0));
+        vec3 blue=vec3(.61,.82,1.0);
+        vec3 rim=mix(base,blue,clamp(doppler*1.45,0.0,.82));
+        col+=rim*photonGlow*.82+vec3(.83,.91,1.0)*bridgeGlow*.36;
+        if(uShowWaves>.5) col+=vec3(.34,.57,.95)*waveGlow;
+        if(uBurstStrength>.001){
+          float t=-uCamPos.y/(rayDir.y+(abs(rayDir.y)<.001?.001:0.0));
+          if(t>0.0&&t<40.0){vec3 hit=uCamPos+rayDir*t;float rr=length(hit.xz);float pulse=exp(-pow((rr-uBurstRadius)*1.4,2.0));col+=vec3(.55,.76,1.0)*pulse*uBurstStrength*.75;}
+        }
+      }
+      col=col/(1.0+col*.42);
+      col=pow(max(col,vec3(0.0)),vec3(.94));
+      vec2 v=vUv*(1.0-vUv.yx);
+      col*=pow(max(v.x*v.y*16.0,.0001),.14);
+      fragColor=vec4(col,1.0);
+    }
+  </script>
+
+  <script>
+  (() => {
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const glCanvas=$("glCanvas"), overlayCanvas=$("overlayCanvas"), strainCanvas=$("strainCanvas");
+    const container=$("canvasContainer"), errorBanner=$("errorBanner");
+    const overlay=overlayCanvas.getContext("2d"), strainCtx=strainCanvas.getContext("2d");
+    const gl=glCanvas.getContext("webgl2",{antialias:false,alpha:false,powerPreference:"high-performance"});
+    if(!gl){errorBanner.style.display="flex";errorBanner.textContent="WebGL2 is unavailable in this browser. Try a current version of Chrome, Edge or Firefox with hardware acceleration enabled.";return;}
+
+    function compile(type,source){
+      const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);
+      if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)){const msg=gl.getShaderInfoLog(sh)||"Unknown shader error";gl.deleteShader(sh);throw new Error(msg);}
+      return sh;
+    }
+    let program, vao, uniforms={};
+    try{
+      program=gl.createProgram();
+      gl.attachShader(program,compile(gl.VERTEX_SHADER,$("vsSource").textContent));
+      gl.attachShader(program,compile(gl.FRAGMENT_SHADER,$("fsSource").textContent));
+      gl.linkProgram(program);
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"Program linking failed");
+      vao=gl.createVertexArray();gl.bindVertexArray(vao);
+      const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
+      const loc=gl.getAttribLocation(program,"aPosition");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+      ["uResolution","uTime","uPhase","uCamPos","uCamTarget","uFov","uPosA","uPosB","uRsA","uRsB","uMerged","uMergerBlend","uRingdownAmp","uBurstRadius","uBurstStrength","uShowWaves"].forEach(n=>uniforms[n]=gl.getUniformLocation(program,n));
+    }catch(err){errorBanner.style.display="flex";errorBanner.textContent="WebGL shader setup failed:\n\n"+err.message;return;}
+
+    let width=1,height=1,dpr=1;
+    function resize(){
+      const r=container.getBoundingClientRect();width=Math.max(1,r.width);height=Math.max(1,r.height);dpr=Math.min(devicePixelRatio||1,1.6);
+      glCanvas.width=Math.floor(width*dpr);glCanvas.height=Math.floor(height*dpr);gl.viewport(0,0,glCanvas.width,glCanvas.height);
+      overlayCanvas.width=Math.floor(width*dpr);overlayCanvas.height=Math.floor(height*dpr);overlay.setTransform(dpr,0,0,dpr,0,0);
+      const sr=strainCanvas.getBoundingClientRect();strainCanvas.width=Math.max(1,Math.floor(sr.width*dpr));strainCanvas.height=Math.max(1,Math.floor(sr.height*dpr));strainCtx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    addEventListener("resize",resize);resize();
+
+    const rightPanel=$("rightPanel"), hidePanelBtn=$("hidePanelBtn"), showPanelBtn=$("showPanelBtn");
+    let panelVisible=true;
+    function setPanelVisible(visible){
+      panelVisible=visible;
+      rightPanel.classList.toggle("is-hidden",!visible);
+      showPanelBtn.classList.toggle("is-visible",!visible);
+    }
+    hidePanelBtn.addEventListener("click",()=>setPanelVisible(false));
+    showPanelBtn.addEventListener("click",()=>setPanelVisible(true));
+    addEventListener("keydown",e=>{
+      if(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA")return;
+      if(e.key.toLowerCase()==="h")setPanelVisible(!panelVisible);
+    });
+
+    const massA=$("massA"),massB=$("massB"),sepSlider=$("sepSlider"),massAVal=$("massAVal"),massBVal=$("massBVal"),sepVal=$("sepVal");
+    const playPause=$("playPauseBtn"),resetBtn=$("resetBtn"),trailsBtn=$("toggleTrails"),wavesBtn=$("toggleWaves"),labelsBtn=$("toggleLabels"),stats=$("rightStats"),gwReadout=$("gwPeakReadout");
+    let running=true,speed=1,showTrails=true,showWaves=true,showLabels=true;
+    let yaw=.28,pitch=.56,distance=12.2,targetYaw=yaw,targetPitch=pitch,targetDistance=distance;
+    const fov=.68;
+    let simTime=0,phase=0,separation=4.6,merged=false,ringdownTime=0,burstRadius=0,burstStrength=0;
+    let trailA=[],trailB=[],strain=new Array(240).fill(0),lastFrame=performance.now();
+
+    function params(){
+      const a=Number(massA.value),b=Number(massB.value),total=a+b;
+      return {a,b,total,eta:(a*b)/(total*total),rsA:.46*(a/36),rsB:.46*(b/36),chirp:Math.pow(a*b,.6)/Math.pow(total,.2)};
+    }
+    function syncLabels(){massAVal.textContent=massA.value+" M☉";massBVal.textContent=massB.value+" M☉";sepVal.textContent=Number(sepSlider.value).toFixed(2)+"×";}
+    function reset(){simTime=0;phase=0;separation=4.6*Number(sepSlider.value);merged=false;ringdownTime=0;burstRadius=0;burstStrength=0;trailA=[];trailB=[];strain.fill(0);}
+    [massA,massB,sepSlider].forEach(el=>el.addEventListener("input",()=>{syncLabels();reset();}));syncLabels();
+    playPause.addEventListener("click",()=>{running=!running;playPause.textContent=running?"Pause":"Play";});
+    resetBtn.addEventListener("click",reset);
+    document.querySelectorAll(".speed-btn").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".speed-btn").forEach(b=>b.classList.remove("active"));btn.classList.add("active");speed=Number(btn.dataset.speed);}));
+    function toggle(btn,on){btn.classList.toggle("is-off",!on);}
+    trailsBtn.addEventListener("click",()=>{showTrails=!showTrails;toggle(trailsBtn,showTrails);});
+    wavesBtn.addEventListener("click",()=>{showWaves=!showWaves;toggle(wavesBtn,showWaves);});
+    labelsBtn.addEventListener("click",()=>{showLabels=!showLabels;toggle(labelsBtn,showLabels);});
+
+    let dragging=false,lastX=0,lastY=0;
+    glCanvas.addEventListener("pointerdown",e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;glCanvas.setPointerCapture?.(e.pointerId);});
+    glCanvas.addEventListener("pointermove",e=>{if(!dragging)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;targetYaw-=dx*.006;targetPitch=Math.max(.04,Math.min(1.48,targetPitch+dy*.0055));});
+    glCanvas.addEventListener("pointerup",()=>dragging=false);glCanvas.addEventListener("pointercancel",()=>dragging=false);
+    glCanvas.addEventListener("wheel",e=>{e.preventDefault();targetDistance=Math.max(4.6,Math.min(22,targetDistance*(e.deltaY>0?1.07:.93)));},{passive:false});
+    let initialPinchDistance=null,initialPinchZoom=12.2;
+    glCanvas.addEventListener("touchstart",e=>{
+      if(e.touches.length===2){
+        const dx=e.touches[0].clientX-e.touches[1].clientX;
+        const dy=e.touches[0].clientY-e.touches[1].clientY;
+        initialPinchDistance=Math.hypot(dx,dy);initialPinchZoom=targetDistance;
+      }
+    },{passive:true});
+    glCanvas.addEventListener("touchmove",e=>{
+      if(e.touches.length===2&&initialPinchDistance){
+        const dx=e.touches[0].clientX-e.touches[1].clientX;
+        const dy=e.touches[0].clientY-e.touches[1].clientY;
+        const currentDistance=Math.hypot(dx,dy);
+        targetDistance=Math.max(4.6,Math.min(22,initialPinchZoom*initialPinchDistance/Math.max(currentDistance,10)));
+      }
+    },{passive:true});
+    glCanvas.addEventListener("touchend",()=>{initialPinchDistance=null;});
+
+    const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+    const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);};
+    function camera(){return [distance*Math.cos(pitch)*Math.sin(yaw),distance*Math.sin(pitch),distance*Math.cos(pitch)*Math.cos(yaw)];}
+    function project(point,cam,target=[0,0,0]){
+      const f=norm(sub(target,cam)),r=norm(cross(f,[0,1,0])),u=cross(r,f),rel=sub(point,cam),z=dot(rel,f);if(z<=.05)return null;
+      const aspect=width/Math.max(height,1),nx=dot(rel,r)/(z*fov*aspect),ny=dot(rel,u)/(z*fov);
+      return {x:(nx*.5+.5)*width,y:(1-(ny*.5+.5))*height,z};
+    }
+    function step(dt){
+      const p=params();yaw+=(targetYaw-yaw)*Math.min(1,dt*8);pitch+=(targetPitch-pitch)*Math.min(1,dt*8);distance+=(targetDistance-distance)*Math.min(1,dt*8);
+      if(!running)return;
+      const t=dt*speed;simTime+=t;
+      const contact=(p.rsA+p.rsB)*1.15;
+      if(!merged){
+        const safe=Math.max(separation,contact*.92);
+        const massNorm=p.total/65.0;
+        const k=6.2*(p.eta/.247)*Math.pow(massNorm,1.35);
+        separation-=k/Math.pow(safe,3)*t;
+        const omega=15.5*Math.sqrt(massNorm)/Math.pow(safe,1.5)*(1+.45*(p.rsA+p.rsB)/safe);
+        phase+=omega*t;
+        const amp=Math.min(.95,.14*Math.pow(p.eta/.247,.7)*(4.6/Math.max(safe,.4)));
+        strain.push(amp*Math.cos(2*phase));
+        if(separation<=contact){separation=0;merged=true;ringdownTime=0;burstRadius=(p.rsA+p.rsB)*1.2;burstStrength=1;}
+      }else{
+        ringdownTime+=t;const qnm=18.0*Math.sqrt(p.total/65);phase+=qnm*.5*t;const damp=Math.exp(-ringdownTime*1.55);
+        strain.push(.96*damp*Math.cos(qnm*ringdownTime));burstRadius+=t*7.5;burstStrength=Math.max(0,burstStrength-t*.55);
+      }
+      if(strain.length>240)strain.shift();
+    }
+    function drawWave(){
+      const w=strainCanvas.width/dpr,h=strainCanvas.height/dpr;strainCtx.clearRect(0,0,w,h);
+      strainCtx.strokeStyle="rgba(194,211,238,.22)";strainCtx.lineWidth=1;strainCtx.beginPath();strainCtx.moveTo(0,h*.5);strainCtx.lineTo(w,h*.5);strainCtx.stroke();
+      const grad=strainCtx.createLinearGradient(0,0,w,0);grad.addColorStop(0,"rgba(110,174,245,.32)");grad.addColorStop(.72,"rgba(137,190,255,.92)");grad.addColorStop(1,"rgba(255,194,126,1)");
+      strainCtx.strokeStyle=grad;strainCtx.lineWidth=1.5;strainCtx.beginPath();
+      for(let i=0;i<strain.length;i++){const x=i/(strain.length-1)*w,y=h*.5-strain[i]*(h*.38);if(i===0)strainCtx.moveTo(x,y);else strainCtx.lineTo(x,y);}strainCtx.stroke();
+    }
+    function drawOverlay(cam,posA,posB,p){
+      overlay.clearRect(0,0,width,height);
+      const drawTrail=(points,color)=>{if(points.length<2)return;for(let i=1;i<points.length;i++){const a=project(points[i-1],cam),b=project(points[i],cam);if(!a||!b)continue;overlay.strokeStyle=color.replace("ALPHA",String((i/points.length)*.55));overlay.lineWidth=1.5;overlay.beginPath();overlay.moveTo(a.x,a.y);overlay.lineTo(b.x,b.y);overlay.stroke();}};
+      if(showTrails){drawTrail(trailA,"rgba(116,184,255,ALPHA)");drawTrail(trailB,"rgba(255,190,116,ALPHA)");}
+      if(!showLabels)return;
+      function tag(pos,rs,text,color){const q=project(pos,cam);if(!q)return;const px=(rs/(q.z*fov))*(height*.5),y=q.y+Math.max(21,px*1.35+10);overlay.font="500 10px Montserrat, sans-serif";overlay.textAlign="center";const tw=overlay.measureText(text).width;overlay.fillStyle="rgba(3,5,10,.68)";overlay.fillRect(q.x-tw*.5-6,y-11,tw+12,16);overlay.fillStyle=color;overlay.fillText(text,q.x,y);}
+      if(merged){const rem=(p.total*.95).toFixed(1),rr=Math.sqrt(p.rsA*p.rsA+p.rsB*p.rsB)*1.12;tag([0,0,0],rr,`Remnant (${rem} M☉)`,"#fff0d8");}
+      else{const ra=separation*(p.b/p.total),rb=separation*(p.a/p.total);const a=[Math.cos(phase)*ra,0,Math.sin(phase)*ra],b=[-Math.cos(phase)*rb,0,-Math.sin(phase)*rb];tag(a,p.rsA,`1 (${p.a} M☉)`,"#c6e4ff");tag(b,p.rsB,`2 (${p.b} M☉)`,"#ffe0b4");}
+    }
+    function frame(now){
+      const dt=Math.min(Math.max((now-lastFrame)/1000,0),.05);lastFrame=now;step(dt);
+      const p=params(),cam=camera(),posA=[0,0,0],posB=[0,0,0];let rsA=p.rsA,rsB=p.rsB,blend=0,ringAmp=0;
+      if(merged){rsA=Math.sqrt(p.rsA*p.rsA+p.rsB*p.rsB)*1.10;rsB=.001;blend=1;ringAmp=.13*Math.exp(-ringdownTime*1.55);}
+      else{
+        const ra=separation*(p.b/p.total),rb=separation*(p.a/p.total);
+        posA[0]=Math.cos(phase)*ra;posA[2]=Math.sin(phase)*ra;posB[0]=-Math.cos(phase)*rb;posB[2]=-Math.sin(phase)*rb;
+        const threshold=2.45*(p.rsA+p.rsB);if(separation<threshold)blend=Math.max(0,Math.min(1,1-(separation-(p.rsA+p.rsB)*1.15)/(threshold-(p.rsA+p.rsB)*1.15)));
+        if(running){trailA.push([...posA]);trailB.push([...posB]);if(trailA.length>140)trailA.shift();if(trailB.length>140)trailB.shift();}
+      }
+      if(running&&merged&&trailA.length){trailA.shift();trailB.shift();}
+      gl.useProgram(program);gl.bindVertexArray(vao);
+      gl.uniform2f(uniforms.uResolution,glCanvas.width,glCanvas.height);gl.uniform1f(uniforms.uTime,simTime);gl.uniform1f(uniforms.uPhase,phase);
+      gl.uniform3f(uniforms.uCamPos,...cam);gl.uniform3f(uniforms.uCamTarget,0,0,0);gl.uniform1f(uniforms.uFov,fov);
+      gl.uniform3f(uniforms.uPosA,...posA);gl.uniform3f(uniforms.uPosB,...posB);gl.uniform1f(uniforms.uRsA,rsA);gl.uniform1f(uniforms.uRsB,rsB);
+      gl.uniform1f(uniforms.uMerged,merged?1:0);gl.uniform1f(uniforms.uMergerBlend,blend);gl.uniform1f(uniforms.uRingdownAmp,ringAmp);
+      gl.uniform1f(uniforms.uBurstRadius,burstRadius);gl.uniform1f(uniforms.uBurstStrength,burstStrength);gl.uniform1f(uniforms.uShowWaves,showWaves?1:0);
+      gl.drawArrays(gl.TRIANGLES,0,6);
+      drawOverlay(cam,posA,posB,p);drawWave();
+      const ratio=(Math.min(p.a,p.b)/Math.max(p.a,p.b)).toFixed(2),radiated=(p.total*.048*(p.eta/.25)).toFixed(2);
+      const gwFreqHz=merged
+        ? Math.round(240*(65/p.total))
+        : Math.min(260,Math.max(28,Math.round(32*Math.pow(4.6/Math.max(separation,.9),1.5)*Math.sqrt(65/p.total))));
+      gwReadout.textContent=`f_gw: ${gwFreqHz} Hz`;
+      stats.innerHTML=`
+        <div class="stat-row"><span>Total mass</span><span class="value">${p.total} M☉</span></div>
+        <div class="stat-row"><span>Chirp mass</span><span class="value">${p.chirp.toFixed(1)} M☉</span></div>
+        <div class="stat-row"><span>Mass ratio</span><span class="value">${ratio}</span></div>
+        <div class="stat-row"><span>Model radiated energy</span><span class="value">~${radiated} M☉c²</span></div>
+        <div class="stat-row"><span>Simulation phase</span><span class="value">${merged?"RINGDOWN":"INSPIRAL"}</span></div>`;
+      requestAnimationFrame(frame);
+    }
+    reset();requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
