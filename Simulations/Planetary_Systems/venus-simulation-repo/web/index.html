@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VENUS</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      border-radius: 0px !important;
+      font-family: Calibri, "Segoe UI", Arial, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: #ffffff;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Unenclosed large top-left title */
+    #title-header {
+      position: fixed;
+      top: 24px;
+      left: 28px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #title-header h1 {
+      margin: 0;
+      font-size: 54px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Top-right action buttons */
+    #top-actions {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 20;
+      display: flex;
+      gap: 10px;
+    }
+
+    .bw-btn {
+      background: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .bw-btn:hover,
+    .bw-btn.active {
+      background: #ffffff;
+      color: #000000;
+    }
+
+    /* Right control panel */
+    #control-panel {
+      position: fixed;
+      top: 74px;
+      right: 24px;
+      width: 310px;
+      max-height: calc(100vh - 104px);
+      overflow-y: auto;
+      z-index: 15;
+      background: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      padding: 16px;
+    }
+
+    #control-panel.hidden {
+      display: none;
+    }
+
+    .panel-section {
+      border-bottom: 1px solid #ffffff;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+    }
+
+    .panel-section:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ffffff;
+      margin-bottom: 10px;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .toggle-label {
+      font-size: 13px;
+      color: #ffffff;
+    }
+
+    .bw-switch {
+      width: 42px;
+      height: 20px;
+      border: 1px solid #ffffff;
+      background: #000000;
+      position: relative;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .bw-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      background: #ffffff;
+      transition: transform 0.15s ease;
+    }
+
+    .bw-switch.on {
+      background: #ffffff;
+    }
+
+    .bw-switch.on::after {
+      background: #000000;
+      transform: translateX(22px);
+    }
+
+    .slider-group {
+      margin-top: 12px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+
+    input[type="range"].bw-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: #ffffff;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].bw-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+
+    /* Circular feature buttons with no text beneath */
+    .circle-presets {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .circle-btn {
+      width: 60px;
+      height: 60px;
+      border-radius: 999px !important;
+      border: 1px solid #ffffff;
+      background: #000000;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.15;
+      text-align: center;
+      padding: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .circle-btn:hover,
+    .circle-btn.active {
+      background: #ffffff;
+      color: #000000;
+    }
+
+    /* Plain bold black unboxed labels on the planet */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .planet-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      color: #000000;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      text-shadow:
+        -1px -1px 0 rgba(255, 255, 255, 0.75),
+         1px -1px 0 rgba(255, 255, 255, 0.75),
+        -1px  1px 0 rgba(255, 255, 255, 0.75),
+         1px  1px 0 rgba(255, 255, 255, 0.75);
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .planet-label.hidden {
+      display: none;
+    }
+
+    /* Bottom-left readout without title */
+    #bottom-left-readout {
+      position: fixed;
+      bottom: 22px;
+      left: 28px;
+      z-index: 12;
+      max-width: 380px;
+      pointer-events: none;
+    }
+
+    #coord-readout {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    #region-readout {
+      font-size: 13px;
+      line-height: 1.35;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <header id="title-header">
+    <h1>VENUS</h1>
+  </header>
+
+  <div id="top-actions">
+    <button id="toggle-labels-btn" class="bw-btn active" type="button">Labels: On</button>
+    <button id="toggle-panel-btn" class="bw-btn active" type="button">Controls</button>
+  </div>
+
+  <div id="labels-layer"></div>
+
+  <aside id="control-panel">
+    <div class="panel-section">
+      <div class="section-title">Surface View Mode</div>
+      <div class="btn-row">
+        <button id="mode-radar-btn" class="bw-btn active" type="button">Radar Surface</button>
+        <button id="mode-relief-btn" class="bw-btn" type="button">Relief Tint</button>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-label">Sulfuric Cloud Veil</span>
+        <button id="cloud-toggle" class="bw-switch" type="button" aria-label="Toggle Sulfuric Cloud Veil"></button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Rotation and Motion</div>
+      <div class="btn-row">
+        <button id="motion-retrograde-btn" class="bw-btn active" type="button">Retrograde Slow</button>
+        <button id="motion-showcase-btn" class="bw-btn" type="button">Showcase Spin</button>
+      </div>
+      <div class="slider-group">
+        <div class="slider-header">
+          <span>Rotation Rate</span>
+          <span id="rotation-val">-0.06x</span>
+        </div>
+        <input id="rotation-slider" class="bw-slider" type="range" min="-1.0" max="1.0" step="0.02" value="-0.06" />
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Lighting and Atmosphere</div>
+      <div class="slider-group" style="margin-top: 0;">
+        <div class="slider-header">
+          <span>Sun Light Angle</span>
+          <span id="sun-val">38°</span>
+        </div>
+        <input id="sun-slider" class="bw-slider" type="range" min="-180" max="180" step="1" value="38" />
+      </div>
+      <div class="slider-group">
+        <div class="slider-header">
+          <span>Atmospheric Limb Glow</span>
+          <span id="limb-val">75%</span>
+        </div>
+        <input id="limb-slider" class="bw-slider" type="range" min="0" max="100" step="1" value="75" />
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-title">Radar Features</div>
+      <div class="circle-presets">
+        <button class="circle-btn active" data-preset="overview" type="button">Global</button>
+        <button class="circle-btn" data-preset="tesserae" type="button">Highland Tesserae</button>
+        <button class="circle-btn" data-preset="chasma" type="button">Rift Chasma</button>
+        <button class="circle-btn" data-preset="plains" type="button">Volcanic Plains</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="bottom-left-readout">
+    <div id="coord-readout">0°N, 0°E</div>
+    <div id="region-readout">Drag to orbit smoothly, scroll to zoom, or select a radar feature to inspect tesserae, chasmata, and volcanic plains.</div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const container = document.getElementById("canvas-container");
+    const labelsLayer = document.getElementById("labels-layer");
+    const coordReadout = document.getElementById("coord-readout");
+    const regionReadout = document.getElementById("region-readout");
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0.35, 3.3);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 1.55;
+    controls.maxDistance = 6.5;
+    controls.enablePan = false;
+
+    // Deterministic pseudo-random & 3D value noise for Magellan-style radar synthesis
+    function hash3(x, y, z) {
+      let n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    function noise3D(x, y, z) {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      const fx = x - ix, fy = y - iy, fz = z - iz;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const uz = fz * fz * (3 - 2 * fz);
+
+      const n000 = hash3(ix, iy, iz);
+      const n100 = hash3(ix + 1, iy, iz);
+      const n010 = hash3(ix, iy + 1, iz);
+      const n110 = hash3(ix + 1, iy + 1, iz);
+      const n001 = hash3(ix, iy, iz + 1);
+      const n101 = hash3(ix + 1, iy, iz + 1);
+      const n011 = hash3(ix, iy + 1, iz + 1);
+      const n111 = hash3(ix + 1, iy + 1, iz + 1);
+
+      const nx00 = n000 + (n100 - n000) * ux;
+      const nx10 = n010 + (n110 - n010) * ux;
+      const nx01 = n001 + (n101 - n001) * ux;
+      const nx11 = n011 + (n111 - n011) * ux;
+
+      const nxy0 = nx00 + (nx10 - nx00) * uy;
+      const nxy1 = nx01 + (nx11 - nx01) * uy;
+
+      return nxy0 + (nxy1 - nxy0) * uz;
+    }
+
+    function fbm3D(x, y, z, octaves = 5) {
+      let value = 0;
+      let amp = 0.5;
+      let freq = 1.0;
+      for (let i = 0; i < octaves; i++) {
+        value += amp * noise3D(x * freq, y * freq, z * freq);
+        freq *= 2.05;
+        amp *= 0.5;
+      }
+      return value;
+    }
+
+    function ridged3D(x, y, z, octaves = 4) {
+      let sum = 0;
+      let amp = 0.5;
+      let freq = 1.0;
+      for (let i = 0; i < octaves; i++) {
+        const n = 1.0 - Math.abs(noise3D(x * freq, y * freq, z * freq) * 2.0 - 1.0);
+        sum += n * n * amp;
+        freq *= 2.1;
+        amp *= 0.5;
+      }
+      return sum;
+    }
+
+    function generateRadarTextures(mode = "radar") {
+      const width = 512;
+      const height = 256;
+      const colorCanvas = document.createElement("canvas");
+      colorCanvas.width = width;
+      colorCanvas.height = height;
+      const colorCtx = colorCanvas.getContext("2d");
+      const colorImg = colorCtx.createImageData(width, height);
+
+      const bumpCanvas = document.createElement("canvas");
+      bumpCanvas.width = width;
+      bumpCanvas.height = height;
+      const bumpCtx = bumpCanvas.getContext("2d");
+      const bumpImg = bumpCtx.createImageData(width, height);
+
+      for (let y = 0; y < height; y++) {
+        const v = y / (height - 1);
+        const phi = (1.0 - v) * Math.PI;
+        const sinPhi = Math.sin(phi);
+        const cosPhi = Math.cos(phi);
+
+        for (let x = 0; x < width; x++) {
+          const u = x / width;
+          const theta = u * Math.PI * 2.0;
+
+          const nx = sinPhi * Math.cos(theta);
+          const ny = cosPhi;
+          const nz = sinPhi * Math.sin(theta);
+
+          const baseFbm = fbm3D(nx * 2.6, ny * 2.6, nz * 2.6, 5);
+          const ridges = ridged3D(nx * 4.2 + baseFbm * 1.4, ny * 4.2, nz * 4.2 - baseFbm * 1.1, 4);
+
+          // Equatorial rift / chasma band
+          const riftWave = Math.sin(theta * 2.0 + baseFbm * 4.2) * 0.16;
+          const riftDist = Math.abs(ny - riftWave);
+          const riftFactor = Math.max(0, 1.0 - riftDist / 0.24);
+
+          // Highland tesserae bright fractured patches
+          const tesseraField = fbm3D(nx * 3.1 + 4.5, ny * 3.1 - 2.1, nz * 3.1 + 1.7, 4);
+          const tesseraMask = Math.pow(Math.max(0, (tesseraField - 0.52) / 0.48), 1.4);
+
+          // Dark volcanic calderas / basins
+          const basinField = noise3D(nx * 5.0 - 3.2, ny * 5.0 + 1.8, nz * 5.0 - 4.4);
+          const basinMask = basinField < 0.24 ? (0.24 - basinField) / 0.24 : 0;
+
+          let radarReturn = baseFbm * 0.58 + ridges * 0.35 + tesseraMask * 0.42 - basinMask * 0.45 - riftFactor * 0.15;
+          radarReturn = Math.max(0, Math.min(1, radarReturn));
+
+          let r, g, b;
+          if (mode === "radar") {
+            // Magellan-inspired amber, ochre, bright pale-gold tesserae, deep rust-brown basins
+            r = 56 + radarReturn * 199;
+            g = 22 + Math.pow(radarReturn, 1.15) * 182;
+            b = 6 + Math.pow(radarReturn, 2.2) * 86;
+          } else {
+            // Relief Tint mode: high-contrast topographic amber-to-cream elevation ramp
+            r = 42 + radarReturn * 213;
+            g = 34 + Math.pow(radarReturn, 0.95) * 204;
+            b = 18 + Math.pow(radarReturn, 1.6) * 145;
+          }
+
+          const idx = (y * width + x) * 4;
+          colorImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+          colorImg.data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+          colorImg.data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+          colorImg.data[idx + 3] = 255;
+
+          const hVal = Math.max(0, Math.min(255, Math.round((radarReturn * 0.75 + ridges * 0.25) * 255)));
+          bumpImg.data[idx] = hVal;
+          bumpImg.data[idx + 1] = hVal;
+          bumpImg.data[idx + 2] = hVal;
+          bumpImg.data[idx + 3] = 255;
+        }
+      }
+
+      colorCtx.putImageData(colorImg, 0, 0);
+      bumpCtx.putImageData(bumpImg, 0, 0);
+
+      const colorTex = new THREE.CanvasTexture(colorCanvas);
+      colorTex.colorSpace = THREE.SRGBColorSpace;
+      colorTex.wrapS = THREE.RepeatWrapping;
+      colorTex.wrapT = THREE.ClampToEdgeWrapping;
+
+      const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+      bumpTex.wrapS = THREE.RepeatWrapping;
+      bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+
+      return { colorTex, bumpTex };
+    }
+
+    let currentMode = "radar";
+    let { colorTex, bumpTex } = generateRadarTextures(currentMode);
+
+    const venusGeo = new THREE.SphereGeometry(1.0, 96, 64);
+    const venusMat = new THREE.MeshStandardMaterial({
+      map: colorTex,
+      bumpMap: bumpTex,
+      bumpScale: 0.032,
+      roughness: 0.82,
+      metalness: 0.08
+    });
+    const venusMesh = new THREE.Mesh(venusGeo, venusMat);
+    scene.add(venusMesh);
+
+    // Toggleable Sulfuric Cloud Veil
+    function generateCloudTexture() {
+      const w = 512, h = 256;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      const img = ctx.createImageData(w, h);
+
+      for (let y = 0; y < h; y++) {
+        const v = y / (h - 1);
+        const phi = (1.0 - v) * Math.PI;
+        const sinPhi = Math.sin(phi);
+        const cosPhi = Math.cos(phi);
+
+        for (let x = 0; x < w; x++) {
+          const u = x / w;
+          const theta = u * Math.PI * 2.0;
+          // Chevron-like super-rotation banding
+          const chevron = Math.sin(theta * 2.0 + cosPhi * 3.2) * 0.12;
+          const n = fbm3D(sinPhi * Math.cos(theta + chevron) * 3.0, cosPhi * 5.2, sinPhi * Math.sin(theta + chevron) * 3.0, 4);
+          const alpha = Math.max(0, Math.min(1, (n - 0.34) * 1.55)) * 0.42;
+
+          const idx = (y * w + x) * 4;
+          img.data[idx] = 246;
+          img.data[idx + 1] = 214;
+          img.data[idx + 2] = 148;
+          img.data[idx + 3] = Math.round(alpha * 255);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      return tex;
+    }
+
+    const cloudTex = generateCloudTexture();
+    const cloudMat = new THREE.MeshStandardMaterial({
+      map: cloudTex,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.9,
+      metalness: 0.0,
+      depthWrite: false
+    });
+    const cloudMesh = new THREE.Mesh(new THREE.SphereGeometry(1.018, 72, 48), cloudMat);
+    cloudMesh.visible = false;
+    scene.add(cloudMesh);
+
+    // Fresnel Atmospheric Limb Glow
+    const limbUniforms = {
+      uGlowColor: { value: new THREE.Color(0xffbe6b) },
+      uIntensity: { value: 0.75 },
+      uSunDir: { value: new THREE.Vector3(0.6, 0.25, 0.76).normalize() }
+    };
+
+    const limbMat = new THREE.ShaderMaterial({
+      uniforms: limbUniforms,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      vertexShader: `
+        varying vec3 vNormalWorld;
+        varying vec3 vViewDir;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vNormalWorld = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - worldPos.xyz);
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uGlowColor;
+        uniform float uIntensity;
+        uniform vec3 uSunDir;
+        varying vec3 vNormalWorld;
+        varying vec3 vViewDir;
+        void main() {
+          float rim = 1.0 - max(dot(normalize(vViewDir), normalize(vNormalWorld)), 0.0);
+          float fresnel = pow(rim, 3.2);
+          float daySide = smoothstep(-0.35, 0.85, dot(normalize(vNormalWorld), normalize(uSunDir)));
+          float alpha = fresnel * uIntensity * (0.35 + 0.65 * daySide);
+          gl_FragColor = vec4(uGlowColor, alpha);
+        }
+      `
+    });
+    const limbMesh = new THREE.Mesh(new THREE.SphereGeometry(1.045, 72, 48), limbMat);
+    scene.add(limbMesh);
+
+    // Lighting
+    const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.8);
+    const ambientLight = new THREE.AmbientLight(0x52341b, 0.75);
+    scene.add(sunLight);
+    scene.add(ambientLight);
+
+    function updateSunAngle(deg) {
+      const rad = THREE.MathUtils.degToRad(deg);
+      const x = Math.sin(rad) * 4.2;
+      const z = Math.cos(rad) * 4.2;
+      const y = 1.15;
+      sunLight.position.set(x, y, z);
+      limbUniforms.uSunDir.value.set(x, y, z).normalize();
+    }
+    updateSunAngle(38);
+
+    // Planet feature markers (plain bold black unboxed text on globe)
+    const features = [
+      {
+        id: "tesserae",
+        name: "Highland Tesserae",
+        lat: 28,
+        lon: 24,
+        camPos: new THREE.Vector3(0.9, 1.0, 2.25),
+        desc: "Highland Tesserae: Complex radar-bright fractured plateaus elevated above surrounding volcanic plains."
+      },
+      {
+        id: "chasma",
+        name: "Rift Chasma",
+        lat: -10,
+        lon: 48,
+        camPos: new THREE.Vector3(1.65, -0.3, 1.85),
+        desc: "Rift Chasma: Deep tectonic trough belts and extensional fault valleys cutting across equatorial terrain."
+      },
+      {
+        id: "plains",
+        name: "Volcanic Plains",
+        lat: -24,
+        lon: -35,
+        camPos: new THREE.Vector3(-1.35, -0.75, 2.15),
+        desc: "Volcanic Plains: Broad basaltic lowlands and shield fields shaped by extensive lava flooding."
+      },
+      {
+        id: "basins",
+        name: "Dark Basins",
+        lat: 14,
+        lon: -52,
+        camPos: new THREE.Vector3(-1.65, 0.55, 1.95),
+        desc: "Dark Basins: Radar-dark depressions and volcanic calderas with smoother radar backscatter."
+      }
+    ];
+
+    const labelElements = features.map((feat) => {
+      const el = document.createElement("div");
+      el.className = "planet-label";
+      el.textContent = feat.name;
+      el.addEventListener("click", () => {
+        focusPreset(feat.id);
+      });
+      labelsLayer.appendChild(el);
+
+      const latRad = THREE.MathUtils.degToRad(feat.lat);
+      const lonRad = THREE.MathUtils.degToRad(feat.lon);
+      const localPos = new THREE.Vector3(
+        Math.cos(latRad) * Math.cos(lonRad),
+        Math.sin(latRad),
+        Math.cos(latRad) * Math.sin(lonRad)
+      ).multiplyScalar(1.015);
+
+      return { feat, el, localPos };
+    });
+
+    function updateLabels() {
+      const showLabels = labelsVisible;
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+
+      for (const item of labelElements) {
+        if (!showLabels) {
+          item.el.classList.add("hidden");
+          continue;
+        }
+        const worldPos = item.localPos.clone().applyMatrix4(venusMesh.matrixWorld);
+        const normalWorld = worldPos.clone().sub(venusMesh.position).normalize();
+        const toCam = camera.position.clone().sub(worldPos).normalize();
+
+        if (normalWorld.dot(toCam) < 0.08) {
+          item.el.classList.add("hidden");
+          continue;
+        }
+
+        const projected = worldPos.clone().project(camera);
+        if (projected.z > 1) {
+          item.el.classList.add("hidden");
+          continue;
+        }
+
+        const sx = (projected.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+        item.el.style.left = `${sx}px`;
+        item.el.style.top = `${sy}px`;
+        item.el.classList.remove("hidden");
+      }
+    }
+
+    // Camera transition state
+    let targetCamPos = null;
+
+    function focusPreset(presetId) {
+      document.querySelectorAll(".circle-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === presetId);
+      });
+
+      if (presetId === "overview") {
+        targetCamPos = new THREE.Vector3(0, 0.35, 3.3);
+        regionReadout.textContent = "Drag to orbit smoothly, scroll to zoom, or select a radar feature to inspect tesserae, chasmata, and volcanic plains.";
+        return;
+      }
+
+      const found = features.find((f) => f.id === presetId);
+      if (found) {
+        targetCamPos = found.camPos.clone();
+        regionReadout.textContent = found.desc;
+      }
+    }
+
+    document.querySelectorAll(".circle-btn").forEach((btn) => {
+      btn.addEventListener("click", () => focusPreset(btn.dataset.preset));
+    });
+
+    // UI Controls wiring
+    let labelsVisible = true;
+    const toggleLabelsBtn = document.getElementById("toggle-labels-btn");
+    toggleLabelsBtn.addEventListener("click", () => {
+      labelsVisible = !labelsVisible;
+      toggleLabelsBtn.textContent = labelsVisible ? "Labels: On" : "Labels: Off";
+      toggleLabelsBtn.classList.toggle("active", labelsVisible);
+    });
+
+    const togglePanelBtn = document.getElementById("toggle-panel-btn");
+    const controlPanel = document.getElementById("control-panel");
+    togglePanelBtn.addEventListener("click", () => {
+      const isHidden = controlPanel.classList.toggle("hidden");
+      togglePanelBtn.classList.toggle("active", !isHidden);
+    });
+
+    const modeRadarBtn = document.getElementById("mode-radar-btn");
+    const modeReliefBtn = document.getElementById("mode-relief-btn");
+    function setSurfaceMode(mode) {
+      currentMode = mode;
+      modeRadarBtn.classList.toggle("active", mode === "radar");
+      modeReliefBtn.classList.toggle("active", mode === "relief");
+      const next = generateRadarTextures(mode);
+      colorTex.dispose();
+      bumpTex.dispose();
+      colorTex = next.colorTex;
+      bumpTex = next.bumpTex;
+      venusMat.map = colorTex;
+      venusMat.bumpMap = bumpTex;
+      venusMat.bumpScale = mode === "relief" ? 0.052 : 0.032;
+      venusMat.needsUpdate = true;
+    }
+    modeRadarBtn.addEventListener("click", () => setSurfaceMode("radar"));
+    modeReliefBtn.addEventListener("click", () => setSurfaceMode("relief"));
+
+    const cloudToggle = document.getElementById("cloud-toggle");
+    cloudToggle.addEventListener("click", () => {
+      cloudMesh.visible = !cloudMesh.visible;
+      cloudToggle.classList.toggle("on", cloudMesh.visible);
+    });
+
+    let rotationRate = -0.06;
+    const rotationSlider = document.getElementById("rotation-slider");
+    const rotationVal = document.getElementById("rotation-val");
+    const motionRetrogradeBtn = document.getElementById("motion-retrograde-btn");
+    const motionShowcaseBtn = document.getElementById("motion-showcase-btn");
+
+    function setRotationRate(val, modeTag = null) {
+      rotationRate = parseFloat(val);
+      rotationSlider.value = rotationRate;
+      rotationVal.textContent = `${rotationRate >= 0 ? "+" : ""}${rotationRate.toFixed(2)}x`;
+      if (modeTag === "retrograde") {
+        motionRetrogradeBtn.classList.add("active");
+        motionShowcaseBtn.classList.remove("active");
+      } else if (modeTag === "showcase") {
+        motionShowcaseBtn.classList.add("active");
+        motionRetrogradeBtn.classList.remove("active");
+      } else {
+        motionRetrogradeBtn.classList.toggle("active", Math.abs(rotationRate + 0.06) < 0.01);
+        motionShowcaseBtn.classList.toggle("active", Math.abs(rotationRate - 0.35) < 0.01);
+      }
+    }
+
+    rotationSlider.addEventListener("input", (e) => setRotationRate(e.target.value));
+    motionRetrogradeBtn.addEventListener("click", () => setRotationRate(-0.06, "retrograde"));
+    motionShowcaseBtn.addEventListener("click", () => setRotationRate(0.35, "showcase"));
+
+    const sunSlider = document.getElementById("sun-slider");
+    const sunVal = document.getElementById("sun-val");
+    sunSlider.addEventListener("input", (e) => {
+      const deg = parseInt(e.target.value, 10);
+      sunVal.textContent = `${deg > 0 ? "+" : ""}${deg}°`;
+      updateSunAngle(deg);
+    });
+
+    const limbSlider = document.getElementById("limb-slider");
+    const limbVal = document.getElementById("limb-val");
+    limbSlider.addEventListener("input", (e) => {
+      const pct = parseInt(e.target.value, 10);
+      limbVal.textContent = `${pct}%`;
+      limbUniforms.uIntensity.value = pct / 100.0;
+    });
+
+    // Stop scripted camera lerp when user drags manually
+    controls.addEventListener("start", () => {
+      targetCamPos = null;
+    });
+
+    function updateCoordinates() {
+      const dir = camera.position.clone().sub(venusMesh.position).normalize();
+      const lat = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)));
+      let lon = THREE.MathUtils.radToDeg(Math.atan2(dir.z, dir.x)) - THREE.MathUtils.radToDeg(venusMesh.rotation.y);
+      lon = ((lon + 180) % 360 + 360) % 360 - 180;
+
+      const latHem = lat >= 0 ? "N" : "S";
+      const lonHem = lon >= 0 ? "E" : "W";
+      coordReadout.textContent = `${Math.abs(lat).toFixed(0)}°${latHem}, ${Math.abs(lon).toFixed(0)}°${lonHem}`;
+    }
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      venusMesh.rotation.y += rotationRate * dt * 0.65;
+      if (cloudMesh.visible) {
+        cloudMesh.rotation.y += (rotationRate * 0.65 - 0.14) * dt;
+      }
+
+      if (targetCamPos) {
+        camera.position.lerp(targetCamPos, 1.0 - Math.exp(-4.0 * dt));
+        if (camera.position.distanceTo(targetCamPos) < 0.01) {
+          targetCamPos = null;
+        }
+      }
+
+      controls.update();
+      updateLabels();
+      updateCoordinates();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
