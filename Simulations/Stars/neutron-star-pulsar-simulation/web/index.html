@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neutron Star &amp; Pulsar Simulation</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500&family=Montserrat:wght@100;200&display=swap"
+    rel="stylesheet"
+  />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            montserrat: ['"Montserrat"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    h1,
+    h2,
+    h3,
+    .heading-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.16em;
+    }
+
+    #canvasMount {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #canvasMount canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #canvasMount canvas:active {
+      cursor: grabbing;
+    }
+
+    .sharp-panel {
+      background-color: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 0px;
+    }
+
+    .sharp-subpanel {
+      background-color: #050505;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 0px;
+    }
+
+    .sharp-btn {
+      border-radius: 0px;
+    }
+
+    input[type='range'].pulsar-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.22);
+      height: 2px;
+      border-radius: 0px;
+      outline: none;
+    }
+
+    input[type='range'].pulsar-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 0px;
+      background: #e2e8f0;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+
+    input[type='range'].pulsar-slider::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 0px;
+      background: #e2e8f0;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvasMount" aria-label="Interactive 3D Neutron Star and Pulsar Simulation"></div>
+
+  <div
+    id="beamFlashOverlay"
+    class="pointer-events-none fixed inset-0 z-10 opacity-0 transition-opacity duration-75"
+    style="background: radial-gradient(circle at 50% 50%, rgba(186, 230, 253, 0.18), rgba(168, 85, 247, 0.08) 46%, transparent 75%);"
+  ></div>
+
+  <div
+    id="hoverTooltip"
+    class="pointer-events-none fixed z-30 hidden sharp-panel px-2.5 py-1 text-[11px] text-slate-100"
+  ></div>
+
+  <div class="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3.5 sm:p-5 md:flex-row md:items-start">
+    <header class="pointer-events-auto max-w-xs sharp-panel px-4 py-3">
+      <h1 class="text-lg sm:text-2xl uppercase text-slate-100">
+        Neutron Star
+      </h1>
+      <p class="mt-1 text-[11px] text-slate-400">
+        Drag to orbit &bull; Scroll to zoom &bull; Click core, beams, or field loops
+      </p>
+    </header>
+
+    <aside
+      aria-label="Pulsar Telemetry and Controls"
+      class="pointer-events-auto mt-auto md:mt-0 w-full md:w-72 sharp-panel p-4 text-slate-200"
+    >
+      <div class="flex items-center justify-between border-b border-white/15 pb-2.5">
+        <h2 class="text-xs sm:text-sm uppercase text-slate-100">
+          Pulsar Magnetosphere
+        </h2>
+        <span id="beamSignalTag" class="sharp-btn border border-white/25 bg-black px-2 py-0.5 font-mono text-[10px] text-slate-200">
+          BEAM
+        </span>
+      </div>
+
+      <div class="mt-3 grid grid-cols-3 gap-2 sharp-subpanel p-2.5 font-mono text-[11px]">
+        <div>
+          <span class="block text-[9px] uppercase tracking-wider text-slate-500">Spin</span>
+          <span id="metricSpinHz" class="text-sky-200">30.2 Hz</span>
+        </div>
+        <div>
+          <span class="block text-[9px] uppercase tracking-wider text-slate-500">Field</span>
+          <span id="metricBField" class="text-purple-200">3.8&times;10&sup1;&sup2; G</span>
+        </div>
+        <div>
+          <span class="block text-[9px] uppercase tracking-wider text-slate-500">Signal</span>
+          <div class="mt-1 h-2 w-full overflow-hidden bg-neutral-900">
+            <div id="pulseSignalBar" class="h-full w-1/6 bg-sky-300 transition-all duration-75"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-3 sharp-subpanel p-2.5">
+        <h3 id="selectedTitle" class="text-xs uppercase text-slate-100">
+          Neutron Star Core
+        </h3>
+        <p id="selectedSummary" class="mt-1 text-[11px] leading-relaxed text-slate-300">
+          Ultra-dense stellar remnant (~1.4 M&#9737; in ~20 km) wrapped in a superheated magnetized plasma crust.
+        </p>
+      </div>
+
+      <div class="mt-3.5 space-y-3">
+        <div>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <label for="sliderSpin">Spin Speed</label>
+            <span id="valSpin" class="font-mono text-slate-200">1.0x</span>
+          </div>
+          <input
+            id="sliderSpin"
+            type="range"
+            min="0.1"
+            max="3.0"
+            step="0.05"
+            value="1.0"
+            class="pulsar-slider w-full"
+          />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <label for="sliderTilt">Magnetic Tilt</label>
+            <span id="valTilt" class="font-mono text-slate-200">28&deg;</span>
+          </div>
+          <input
+            id="sliderTilt"
+            type="range"
+            min="0"
+            max="65"
+            step="1"
+            value="28"
+            class="pulsar-slider w-full"
+          />
+        </div>
+
+        <div class="flex items-center gap-2 pt-0.5">
+          <button
+            id="btnPlayPause"
+            type="button"
+            class="sharp-btn flex-1 border border-white/25 bg-black px-3 py-1.5 text-xs text-slate-100 hover:bg-neutral-900 active:scale-[0.99] transition"
+          >
+            <span id="playPauseIcon">&#10074;&#10074;</span>
+            <span id="playPauseLabel">Pause</span>
+          </button>
+
+          <button
+            id="btnResetView"
+            type="button"
+            class="sharp-btn border border-white/25 bg-black px-3 py-1.5 text-xs text-slate-200 hover:bg-neutral-900 active:scale-[0.99] transition"
+          >
+            Reset View
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const mount = document.getElementById('canvasMount');
+      const beamFlashOverlay = document.getElementById('beamFlashOverlay');
+      const hoverTooltip = document.getElementById('hoverTooltip');
+      const beamSignalTag = document.getElementById('beamSignalTag');
+
+      const metricSpinHz = document.getElementById('metricSpinHz');
+      const metricBField = document.getElementById('metricBField');
+      const pulseSignalBar = document.getElementById('pulseSignalBar');
+
+      const selectedTitle = document.getElementById('selectedTitle');
+      const selectedSummary = document.getElementById('selectedSummary');
+
+      const sliderSpin = document.getElementById('sliderSpin');
+      const valSpin = document.getElementById('valSpin');
+      const sliderTilt = document.getElementById('sliderTilt');
+      const valTilt = document.getElementById('valTilt');
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseLabel = document.getElementById('playPauseLabel');
+      const btnResetView = document.getElementById('btnResetView');
+
+      const COMPONENT_NOTES = {
+        core: {
+          title: 'Neutron Star Core',
+          summary:
+            'Ultra-dense stellar remnant (~1.4 M☉ in ~20 km) wrapped in a superheated magnetized plasma crust.'
+        },
+        beam: {
+          title: 'Relativistic Pulsar Beams',
+          summary:
+            'Narrow beams of synchrotron and curvature radiation accelerated along the tilted magnetic poles.'
+        },
+        field: {
+          title: 'Dipole Magnetic Field',
+          summary:
+            'Trillion-gauss closed magnetic field lines co-rotating with the star and guiding trapped plasma.'
+        }
+      };
+
+      const state = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        isPlaying: true,
+        spinMultiplier: 1.0,
+        magneticTiltDeg: 28,
+        spinPhase: 0.4,
+        simTime: 0,
+        selectedKey: 'core',
+
+        camRadius: 11.2,
+        targetCamRadius: 11.2,
+        camTheta: 0.34,
+        targetCamTheta: 0.34,
+        camPhi: 1.38,
+        targetCamPhi: 1.38,
+        camRollZ: -0.38
+      };
+
+      let scene, camera, renderer, orbitControls;
+      let spinRootGroup, magneticAxisGroup;
+      let coreMesh, coreCanvas, coreCtx, coreTexture;
+      let rimGlowSprite, outerCoronaSprite, uvCoronaSprite;
+      let northPolarFlare, southPolarFlare, northUvWisp, southUvWisp;
+      let northBeamGroup, southBeamGroup, beamParticles, gammaHaloParticles;
+      let fieldLinesGroup, fieldLoopMaterials = [], fieldPulseNodes = [];
+      let selectionRingGroup;
+      let raycaster, pointerNdc;
+      let clickableMeshes = [];
+
+      function createGlowTexture(innerColor, midColor, outerColor) {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        const half = size * 0.5;
+        const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+        grad.addColorStop(0.0, innerColor);
+        grad.addColorStop(0.42, midColor);
+        grad.addColorStop(1.0, outerColor);
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createBeamAlphaTexture() {
+        const width = 64;
+        const height = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        const grad = ctx.createLinearGradient(0, height, 0, 0);
+        grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+        grad.addColorStop(0.22, 'rgba(255, 255, 255, 0.72)');
+        grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.24)');
+        grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function initCorePlasmaTexture() {
+        coreCanvas = document.createElement('canvas');
+        coreCanvas.width = 512;
+        coreCanvas.height = 256;
+        coreCtx = coreCanvas.getContext('2d');
+        coreTexture = new THREE.CanvasTexture(coreCanvas);
+        coreTexture.wrapS = THREE.RepeatWrapping;
+        coreTexture.wrapT = THREE.ClampToEdgeWrapping;
+        updateCorePlasmaTexture(0);
+        return coreTexture;
+      }
+
+      function updateCorePlasmaTexture(timeSec) {
+        if (!coreCtx || !coreTexture) return;
+        const w = coreCanvas.width;
+        const h = coreCanvas.height;
+
+        const baseGrad = coreCtx.createLinearGradient(0, 0, 0, h);
+        baseGrad.addColorStop(0.0, '#f0f9ff');
+        baseGrad.addColorStop(0.14, '#38bdf8');
+        baseGrad.addColorStop(0.5, '#0369a1');
+        baseGrad.addColorStop(0.86, '#38bdf8');
+        baseGrad.addColorStop(1.0, '#f0f9ff');
+
+        coreCtx.fillStyle = baseGrad;
+        coreCtx.fillRect(0, 0, w, h);
+
+        for (let i = 0; i < 68; i++) {
+          const seed = i * 47.13;
+          const x = (((seed * 23.7 + timeSec * (16 + (i % 6) * 4)) % w) + w) % w;
+          const y = 20 + (((seed * 13.1 + Math.sin(timeSec * 1.1 + i) * 14) % (h - 40)) + (h - 40)) % (h - 40);
+          const rx = 18 + (i % 5) * 11;
+          const ry = 5 + (i % 3) * 3.5;
+
+          coreCtx.save();
+          coreCtx.translate(x, y);
+          coreCtx.rotate(Math.sin(timeSec * 0.7 + i) * 0.35);
+
+          const cellGrad = coreCtx.createRadialGradient(0, 0, 1, 0, 0, rx);
+          cellGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.75)');
+          cellGrad.addColorStop(0.45, 'rgba(125, 211, 252, 0.42)');
+          cellGrad.addColorStop(1.0, 'rgba(14, 165, 233, 0.0)');
+
+          coreCtx.fillStyle = cellGrad;
+          coreCtx.beginPath();
+          coreCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          coreCtx.fill();
+          coreCtx.restore();
+        }
+
+        coreTexture.needsUpdate = true;
+      }
+
+      function buildSinglePulsarBeam(beamTex, directionSign) {
+        const group = new THREE.Group();
+        const beamLength = 15.5;
+
+        const innerGeo = new THREE.CylinderGeometry(0.14, 0.03, beamLength, 24, 1, true);
+        innerGeo.translate(0, beamLength * 0.5, 0);
+        const innerMat = new THREE.MeshBasicMaterial({
+          map: beamTex,
+          color: 0xe0f7ff,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const innerMesh = new THREE.Mesh(innerGeo, innerMat);
+        innerMesh.userData = { key: 'beam', label: 'Relativistic Pulsar Beam' };
+
+        const midGeo = new THREE.CylinderGeometry(0.56, 0.09, beamLength, 28, 1, true);
+        midGeo.translate(0, beamLength * 0.5, 0);
+        const midMat = new THREE.MeshBasicMaterial({
+          map: beamTex,
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.34,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const midMesh = new THREE.Mesh(midGeo, midMat);
+        midMesh.userData = { key: 'beam', label: 'Relativistic Pulsar Beam' };
+
+        const violetGeo = new THREE.CylinderGeometry(0.95, 0.14, beamLength * 1.04, 28, 1, true);
+        violetGeo.translate(0, beamLength * 0.52, 0);
+        const violetMat = new THREE.MeshBasicMaterial({
+          map: beamTex,
+          color: 0xa855f7,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const violetMesh = new THREE.Mesh(violetGeo, violetMat);
+        violetMesh.userData = { key: 'beam', label: 'Relativistic Pulsar Beam' };
+
+        group.add(innerMesh, midMesh, violetMesh);
+        group.position.y = directionSign * 1.18;
+        if (directionSign < 0) {
+          group.rotation.z = Math.PI;
+        }
+
+        clickableMeshes.push(innerMesh, midMesh, violetMesh);
+        return group;
+      }
+
+      function buildDipoleMagnetosphere() {
+        fieldLinesGroup = new THREE.Group();
+        fieldLoopMaterials = [];
+        fieldPulseNodes = [];
+
+        const azimuthAngles = [
+          0,
+          Math.PI,
+          0.38,
+          Math.PI + 0.38,
+          -0.38,
+          Math.PI - 0.38,
+          Math.PI * 0.5,
+          -Math.PI * 0.5
+        ];
+
+        const shellRadii = [2.35, 3.25, 4.35, 5.55];
+        const shellColors = [0x7dd3fc, 0x38bdf8, 0x8b5cf6, 0xa855f7];
+
+        const cyanPulseGeo = new THREE.SphereGeometry(0.045, 10, 10);
+        const cyanPulseMat = new THREE.MeshBasicMaterial({
+          color: 0xe0f7ff,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending
+        });
+
+        const violetPulseGeo = new THREE.SphereGeometry(0.052, 10, 10);
+        const violetPulseMat = new THREE.MeshBasicMaterial({
+          color: 0xd8b4fe,
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending
+        });
+
+        for (let aIdx = 0; aIdx < azimuthAngles.length; aIdx++) {
+          const phi = azimuthAngles[aIdx];
+          const isPrimaryPlane = aIdx < 2;
+
+          for (let sIdx = 0; sIdx < shellRadii.length; sIdx++) {
+            const rMax = shellRadii[sIdx];
+            const isOuterLoop = sIdx >= 2;
+            if (!isPrimaryPlane && sIdx === shellRadii.length - 1) continue;
+
+            const points = [];
+            const segments = 76;
+            const thetaStart = 0.22;
+            const thetaEnd = Math.PI - 0.22;
+
+            for (let i = 0; i <= segments; i++) {
+              const t = i / segments;
+              const theta = thetaStart + t * (thetaEnd - thetaStart);
+              const sinT = Math.sin(theta);
+              const r = Math.max(1.18, rMax * sinT * sinT);
+
+              const x = r * sinT * Math.cos(phi);
+              const y = r * Math.cos(theta);
+              const z = r * sinT * Math.sin(phi);
+              points.push(new THREE.Vector3(x, y, z));
+            }
+
+            const curve = new THREE.CatmullRomCurve3(points);
+            const tubeRadius = isPrimaryPlane ? 0.022 : 0.015;
+            const tubeGeo = new THREE.TubeGeometry(curve, 72, tubeRadius, 8, false);
+            const baseOpacity = isPrimaryPlane
+              ? 0.46 - sIdx * 0.045
+              : 0.24 - sIdx * 0.025;
+
+            const tubeMat = new THREE.MeshBasicMaterial({
+              color: shellColors[sIdx],
+              transparent: true,
+              opacity: Math.max(0.14, baseOpacity),
+              depthWrite: false,
+              blending: THREE.AdditiveBlending
+            });
+            tubeMat.userData = { baseOpacity: Math.max(0.14, baseOpacity) };
+            fieldLoopMaterials.push(tubeMat);
+
+            const loopMesh = new THREE.Mesh(tubeGeo, tubeMat);
+            loopMesh.userData = { key: 'field', label: 'Dipole Magnetic Field Loop' };
+            fieldLinesGroup.add(loopMesh);
+            clickableMeshes.push(loopMesh);
+
+            if (isPrimaryPlane) {
+              const bead = new THREE.Mesh(
+                isOuterLoop ? violetPulseGeo : cyanPulseGeo,
+                isOuterLoop ? violetPulseMat : cyanPulseMat
+              );
+              fieldLinesGroup.add(bead);
+              fieldPulseNodes.push({
+                mesh: bead,
+                curve,
+                phase: (aIdx * 0.37 + sIdx * 0.29) % 1,
+                speed: 0.21 + sIdx * 0.035
+              });
+            }
+          }
+        }
+
+        magneticAxisGroup.add(fieldLinesGroup);
+      }
+
+      function buildStarfield() {
+        const count = 1450;
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+
+        for (let i = 0; i < count; i++) {
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const dist = 42 + Math.random() * 68;
+
+          positions[i * 3] = dist * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = dist * Math.cos(phi);
+          positions[i * 3 + 2] = dist * Math.sin(phi) * Math.sin(theta);
+
+          const tint = Math.random();
+          if (tint > 0.80) {
+            colors[i * 3] = 0.84;
+            colors[i * 3 + 1] = 0.70;
+            colors[i * 3 + 2] = 1.0;
+          } else if (tint > 0.56) {
+            colors[i * 3] = 0.72;
+            colors[i * 3 + 1] = 0.88;
+            colors[i * 3 + 2] = 1.0;
+          } else if (tint > 0.30) {
+            colors[i * 3] = 0.92;
+            colors[i * 3 + 1] = 0.95;
+            colors[i * 3 + 2] = 1.0;
+          } else {
+            colors[i * 3] = 0.65;
+            colors[i * 3 + 1] = 0.70;
+            colors[i * 3 + 2] = 0.94;
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const mat = new THREE.PointsMaterial({
+          size: 0.22,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.84
+        });
+
+        const stars = new THREE.Points(geo, mat);
+        scene.add(stars);
+
+        const nebulaTex = createGlowTexture(
+          'rgba(139, 92, 246, 0.14)',
+          'rgba(99, 102, 241, 0.06)',
+          'rgba(14, 165, 233, 0.0)'
+        );
+        const nebulaLeft = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: nebulaTex,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        nebulaLeft.position.set(-18, 9, -34);
+        nebulaLeft.scale.set(28, 22, 1);
+        scene.add(nebulaLeft);
+
+        const nebulaRight = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: nebulaTex,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        nebulaRight.position.set(20, -10, -36);
+        nebulaRight.scale.set(30, 24, 1);
+        scene.add(nebulaRight);
+
+        const brightStarTex = createGlowTexture(
+          'rgba(255, 255, 255, 1)',
+          'rgba(165, 180, 252, 0.55)',
+          'rgba(139, 92, 246, 0.12)'
+        );
+        const brightMat = new THREE.SpriteMaterial({
+          map: brightStarTex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+
+        const leftStar = new THREE.Sprite(brightMat);
+        leftStar.position.set(-14.5, 5.2, -16);
+        leftStar.scale.set(1.5, 1.5, 1);
+        scene.add(leftStar);
+
+        const rightStar = new THREE.Sprite(brightMat);
+        rightStar.position.set(13.2, -2.6, -14);
+        rightStar.scale.set(1.15, 1.15, 1);
+        scene.add(rightStar);
+      }
+
+      function initScene() {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(state.width, state.height);
+        mount.innerHTML = '';
+        mount.appendChild(renderer.domElement);
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x02040a);
+        scene.fog = new THREE.FogExp2(0x02040a, 0.0075);
+
+        camera = new THREE.PerspectiveCamera(44, state.width / state.height, 0.1, 220);
+        updateCameraTransform();
+
+        if (typeof THREE.OrbitControls === 'function') {
+          orbitControls = new THREE.OrbitControls(camera, renderer.domElement);
+          orbitControls.enableDamping = true;
+          orbitControls.dampingFactor = 0.08;
+          orbitControls.enablePan = false;
+          orbitControls.minDistance = 4.5;
+          orbitControls.maxDistance = 26;
+        }
+
+        buildStarfield();
+
+        spinRootGroup = new THREE.Group();
+        scene.add(spinRootGroup);
+
+        magneticAxisGroup = new THREE.Group();
+        magneticAxisGroup.rotation.z = THREE.MathUtils.degToRad(state.magneticTiltDeg);
+        spinRootGroup.add(magneticAxisGroup);
+
+        const plasmaTex = initCorePlasmaTexture();
+        const coreGeo = new THREE.SphereGeometry(1.22, 64, 64);
+        const coreMat = new THREE.MeshBasicMaterial({
+          map: plasmaTex,
+          color: 0xffffff
+        });
+        coreMesh = new THREE.Mesh(coreGeo, coreMat);
+        coreMesh.userData = { key: 'core', label: 'Neutron Star Core' };
+        magneticAxisGroup.add(coreMesh);
+        clickableMeshes.push(coreMesh);
+
+        const rimTex = createGlowTexture(
+          'rgba(255, 255, 255, 0.98)',
+          'rgba(186, 230, 253, 0.72)',
+          'rgba(14, 165, 233, 0.18)'
+        );
+        rimGlowSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: rimTex,
+            transparent: true,
+            opacity: 0.92,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        rimGlowSprite.scale.set(3.55, 3.55, 1);
+        magneticAxisGroup.add(rimGlowSprite);
+
+        const outerTex = createGlowTexture(
+          'rgba(125, 211, 252, 0.40)',
+          'rgba(2, 132, 199, 0.16)',
+          'rgba(3, 105, 161, 0.03)'
+        );
+        outerCoronaSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: outerTex,
+            transparent: true,
+            opacity: 0.82,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        outerCoronaSprite.scale.set(6.2, 6.2, 1);
+        magneticAxisGroup.add(outerCoronaSprite);
+
+        const uvCoronaTex = createGlowTexture(
+          'rgba(168, 85, 247, 0.24)',
+          'rgba(129, 140, 248, 0.12)',
+          'rgba(79, 70, 229, 0.0)'
+        );
+        uvCoronaSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: uvCoronaTex,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        uvCoronaSprite.scale.set(7.6, 7.6, 1);
+        magneticAxisGroup.add(uvCoronaSprite);
+
+        const flareTex = createGlowTexture(
+          'rgba(255, 255, 255, 1.0)',
+          'rgba(186, 230, 253, 0.75)',
+          'rgba(56, 189, 248, 0.0)'
+        );
+        const flareMat = new THREE.SpriteMaterial({
+          map: flareTex,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        northPolarFlare = new THREE.Sprite(flareMat);
+        northPolarFlare.position.set(0, 1.24, 0);
+        northPolarFlare.scale.set(1.65, 1.65, 1);
+
+        southPolarFlare = new THREE.Sprite(flareMat);
+        southPolarFlare.position.set(0, -1.24, 0);
+        southPolarFlare.scale.set(1.65, 1.65, 1);
+
+        const uvWispTex = createGlowTexture(
+          'rgba(216, 180, 254, 0.65)',
+          'rgba(168, 85, 247, 0.28)',
+          'rgba(139, 92, 246, 0.0)'
+        );
+        const uvWispMat = new THREE.SpriteMaterial({
+          map: uvWispTex,
+          transparent: true,
+          opacity: 0.75,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        northUvWisp = new THREE.Sprite(uvWispMat);
+        northUvWisp.position.set(0, 1.42, 0);
+        northUvWisp.scale.set(2.35, 1.85, 1);
+
+        southUvWisp = new THREE.Sprite(uvWispMat);
+        southUvWisp.position.set(0, -1.42, 0);
+        southUvWisp.scale.set(2.35, 1.85, 1);
+
+        magneticAxisGroup.add(northPolarFlare, southPolarFlare, northUvWisp, southUvWisp);
+
+        const beamTex = createBeamAlphaTexture();
+        northBeamGroup = buildSinglePulsarBeam(beamTex, 1);
+        southBeamGroup = buildSinglePulsarBeam(beamTex, -1);
+        magneticAxisGroup.add(northBeamGroup, southBeamGroup);
+
+        const pCount = 140;
+        const pPos = new Float32Array(pCount * 3);
+        const pMeta = [];
+        for (let i = 0; i < pCount; i++) {
+          const sign = i % 2 === 0 ? 1 : -1;
+          const dist = 1.3 + Math.random() * 14.0;
+          const spread = (dist - 1.2) * 0.025;
+          const ang = Math.random() * Math.PI * 2;
+          pPos[i * 3] = Math.cos(ang) * spread * Math.random();
+          pPos[i * 3 + 1] = sign * dist;
+          pPos[i * 3 + 2] = Math.sin(ang) * spread * Math.random();
+          pMeta.push({ sign, dist, ang, speed: 7.5 + Math.random() * 6.5 });
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        const pMat = new THREE.PointsMaterial({
+          color: 0xe0f7ff,
+          size: 0.075,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        beamParticles = new THREE.Points(pGeo, pMat);
+        beamParticles.userData = { meta: pMeta };
+        magneticAxisGroup.add(beamParticles);
+
+        const gCount = 110;
+        const gPos = new Float32Array(gCount * 3);
+        const gMeta = [];
+        for (let i = 0; i < gCount; i++) {
+          const sign = i % 2 === 0 ? 1 : -1;
+          const dist = 1.45 + Math.random() * 14.2;
+          const spread = (dist - 1.2) * 0.052;
+          const ang = Math.random() * Math.PI * 2;
+          gPos[i * 3] = Math.cos(ang) * spread;
+          gPos[i * 3 + 1] = sign * dist;
+          gPos[i * 3 + 2] = Math.sin(ang) * spread;
+          gMeta.push({ sign, dist, ang, speed: 6.2 + Math.random() * 5.5 });
+        }
+        const gGeo = new THREE.BufferGeometry();
+        gGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3));
+        const gMat = new THREE.PointsMaterial({
+          color: 0xc084fc,
+          size: 0.085,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        gammaHaloParticles = new THREE.Points(gGeo, gMat);
+        gammaHaloParticles.userData = { meta: gMeta };
+        magneticAxisGroup.add(gammaHaloParticles);
+
+        buildDipoleMagnetosphere();
+
+        selectionRingGroup = new THREE.Group();
+        const selRing = new THREE.Mesh(
+          new THREE.RingGeometry(1.52, 1.56, 64),
+          new THREE.MeshBasicMaterial({
+            color: 0xd8b4fe,
+            transparent: true,
+            opacity: 0.48,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        selectionRingGroup.add(selRing);
+        scene.add(selectionRingGroup);
+
+        raycaster = new THREE.Raycaster();
+        raycaster.params.Line.threshold = 0.25;
+        pointerNdc = new THREE.Vector2();
+      }
+
+      function updateCameraTransform() {
+        if (!camera) return;
+        const sinPhi = Math.sin(state.camPhi);
+        camera.position.set(
+          state.camRadius * sinPhi * Math.sin(state.camTheta),
+          state.camRadius * Math.cos(state.camPhi),
+          state.camRadius * sinPhi * Math.cos(state.camTheta)
+        );
+        camera.up.set(Math.sin(state.camRollZ), Math.cos(state.camRollZ), 0);
+        camera.lookAt(0, 0, 0);
+      }
+
+      function setSelectedComponent(key) {
+        const info = COMPONENT_NOTES[key] || COMPONENT_NOTES.core;
+        state.selectedKey = key;
+        if (selectedTitle) selectedTitle.textContent = info.title;
+        if (selectedSummary) selectedSummary.textContent = info.summary;
+
+        for (let i = 0; i < fieldLoopMaterials.length; i++) {
+          const mat = fieldLoopMaterials[i];
+          const base = mat.userData.baseOpacity || 0.3;
+          mat.opacity = key === 'field' ? Math.min(0.85, base * 1.65) : base;
+        }
+      }
+
+      function updatePulsarLighthouseSignal() {
+        if (!magneticAxisGroup || !camera) return;
+
+        const poleWorld = new THREE.Vector3(0, 1, 0)
+          .applyQuaternion(magneticAxisGroup.getWorldQuaternion(new THREE.Quaternion()))
+          .normalize();
+
+        const viewDir = camera.position.clone().normalize();
+        const alignment = Math.abs(poleWorld.dot(viewDir));
+        const pulseStrength = Math.pow(alignment, 12);
+
+        const pct = Math.max(8, Math.min(100, Math.round(pulseStrength * 100)));
+        if (pulseSignalBar) pulseSignalBar.style.width = `${pct}%`;
+
+        if (pulseStrength > 0.35) {
+          if (beamFlashOverlay) {
+            beamFlashOverlay.style.opacity = ((pulseStrength - 0.35) * 0.85).toFixed(3);
+          }
+          if (beamSignalTag) {
+            beamSignalTag.className =
+              'sharp-btn border border-sky-200/80 bg-neutral-900 px-2 py-0.5 font-mono text-[10px] text-white';
+          }
+        } else {
+          if (beamFlashOverlay) beamFlashOverlay.style.opacity = '0';
+          if (beamSignalTag) {
+            beamSignalTag.className =
+              'sharp-btn border border-white/25 bg-black px-2 py-0.5 font-mono text-[10px] text-slate-200';
+          }
+        }
+      }
+
+      function animate(timestamp) {
+        const nowSec = (timestamp || 0) * 0.001;
+        const dt = Math.min(0.05, Math.max(0.001, nowSec - (animate._lastSec || nowSec)));
+        animate._lastSec = nowSec;
+
+        if (orbitControls) {
+          orbitControls.update();
+        } else {
+          state.camRadius += (state.targetCamRadius - state.camRadius) * 0.12;
+          state.camTheta += (state.targetCamTheta - state.camTheta) * 0.12;
+          state.camPhi += (state.targetCamPhi - state.camPhi) * 0.12;
+          updateCameraTransform();
+        }
+
+        if (state.isPlaying) {
+          state.simTime += dt * state.spinMultiplier;
+          state.spinPhase += dt * 1.95 * state.spinMultiplier;
+        }
+
+        updateCorePlasmaTexture(state.simTime);
+        if (spinRootGroup) spinRootGroup.rotation.y = state.spinPhase;
+
+        const shimmer = 1 + Math.sin(state.simTime * 5.2) * 0.035;
+        if (rimGlowSprite) rimGlowSprite.scale.set(3.55 * shimmer, 3.55 * shimmer, 1);
+        if (uvCoronaSprite) uvCoronaSprite.scale.set(7.6 * shimmer, 7.6 * shimmer, 1);
+        if (northPolarFlare) northPolarFlare.scale.set(1.65 * shimmer, 1.65 * shimmer, 1);
+        if (southPolarFlare) southPolarFlare.scale.set(1.65 * shimmer, 1.65 * shimmer, 1);
+        if (northUvWisp && southUvWisp) {
+          northUvWisp.scale.set(2.35 * shimmer, 1.85 * shimmer, 1);
+          southUvWisp.scale.set(2.35 * shimmer, 1.85 * shimmer, 1);
+        }
+
+        if (beamParticles && state.isPlaying) {
+          const posAttr = beamParticles.geometry.attributes.position;
+          const arr = posAttr.array;
+          const meta = beamParticles.userData.meta;
+          for (let i = 0; i < meta.length; i++) {
+            const m = meta[i];
+            m.dist += m.speed * dt * state.spinMultiplier;
+            if (m.dist > 15.2) {
+              m.dist = 1.3;
+            }
+            const spread = (m.dist - 1.2) * 0.024;
+            arr[i * 3] = Math.cos(m.ang) * spread;
+            arr[i * 3 + 1] = m.sign * m.dist;
+            arr[i * 3 + 2] = Math.sin(m.ang) * spread;
+          }
+          posAttr.needsUpdate = true;
+        }
+
+        if (gammaHaloParticles && state.isPlaying) {
+          const gAttr = gammaHaloParticles.geometry.attributes.position;
+          const gArr = gAttr.array;
+          const gMeta = gammaHaloParticles.userData.meta;
+          for (let i = 0; i < gMeta.length; i++) {
+            const m = gMeta[i];
+            m.dist += m.speed * dt * state.spinMultiplier;
+            if (m.dist > 15.5) {
+              m.dist = 1.45;
+            }
+            const spread = (m.dist - 1.2) * 0.052;
+            gArr[i * 3] = Math.cos(m.ang) * spread;
+            gArr[i * 3 + 1] = m.sign * m.dist;
+            gArr[i * 3 + 2] = Math.sin(m.ang) * spread;
+          }
+          gAttr.needsUpdate = true;
+        }
+
+        if (state.isPlaying) {
+          for (let i = 0; i < fieldPulseNodes.length; i++) {
+            const node = fieldPulseNodes[i];
+            node.phase = (node.phase + node.speed * dt * state.spinMultiplier) % 1;
+            const pt = node.curve.getPointAt(node.phase);
+            node.mesh.position.copy(pt);
+          }
+        }
+
+        if (selectionRingGroup && camera) {
+          selectionRingGroup.visible = state.selectedKey === 'core';
+          selectionRingGroup.lookAt(camera.position);
+        }
+
+        updatePulsarLighthouseSignal();
+
+        if (renderer && scene && camera) {
+          renderer.render(scene, camera);
+        }
+        requestAnimationFrame(animate);
+      }
+
+      function handleRaycast(clientX, clientY, isClick) {
+        if (!raycaster || !camera || !renderer || !hoverTooltip) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(clickableMeshes, false);
+
+        if (hits.length > 0) {
+          const hit = hits[0].object;
+          const key = (hit.userData && hit.userData.key) || 'core';
+          const label = (hit.userData && hit.userData.label) || 'Neutron Star';
+
+          renderer.domElement.style.cursor = 'pointer';
+          hoverTooltip.textContent = label;
+          hoverTooltip.style.left = `${Math.min(window.innerWidth - 180, clientX + 14)}px`;
+          hoverTooltip.style.top = `${Math.max(12, clientY - 26)}px`;
+          hoverTooltip.classList.remove('hidden');
+
+          if (isClick) {
+            setSelectedComponent(key);
+          }
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+          hoverTooltip.classList.add('hidden');
+        }
+      }
+
+      function bindEvents() {
+        window.addEventListener('resize', () => {
+          state.width = window.innerWidth;
+          state.height = window.innerHeight;
+          if (camera && renderer) {
+            camera.aspect = state.width / Math.max(1, state.height);
+            camera.updateProjectionMatrix();
+            renderer.setSize(state.width, state.height);
+          }
+        });
+
+        let isDragging = false;
+        let downX = 0;
+        let downY = 0;
+        let lastX = 0;
+        let lastY = 0;
+        let pinchDist = null;
+
+        if (mount) {
+          mount.addEventListener('pointerdown', (e) => {
+            isDragging = true;
+            downX = e.clientX;
+            downY = e.clientY;
+            lastX = e.clientX;
+            lastY = e.clientY;
+          });
+
+          mount.addEventListener(
+            'touchstart',
+            (e) => {
+              if (e.touches.length === 2) {
+                isDragging = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                pinchDist = Math.hypot(dx, dy);
+              }
+            },
+            { passive: true }
+          );
+
+          mount.addEventListener(
+            'touchmove',
+            (e) => {
+              if (e.touches.length === 2 && pinchDist) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const nextDist = Math.hypot(dx, dy);
+                const ratio = pinchDist / Math.max(10, nextDist);
+                state.targetCamRadius = Math.max(4.5, Math.min(26, state.targetCamRadius * ratio));
+                pinchDist = nextDist;
+              }
+            },
+            { passive: true }
+          );
+
+          mount.addEventListener('touchend', () => {
+            pinchDist = null;
+          });
+
+          mount.addEventListener(
+            'wheel',
+            (e) => {
+              e.preventDefault();
+              const factor = e.deltaY < 0 ? 0.9 : 1.11;
+              state.targetCamRadius = Math.max(4.5, Math.min(26, state.targetCamRadius * factor));
+            },
+            { passive: false }
+          );
+        }
+
+        window.addEventListener('pointermove', (e) => {
+          if (isDragging && pinchDist === null) {
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            state.targetCamTheta -= dx * 0.0075;
+            state.targetCamPhi = Math.max(
+              0.16,
+              Math.min(Math.PI - 0.16, state.targetCamPhi - dy * 0.0075)
+            );
+          }
+          lastX = e.clientX;
+          lastY = e.clientY;
+          handleRaycast(e.clientX, e.clientY, false);
+        });
+
+        window.addEventListener('pointerup', (e) => {
+          const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+          isDragging = false;
+          if (moved < 6) {
+            handleRaycast(e.clientX, e.clientY, true);
+          }
+        });
+
+        if (sliderSpin) {
+          sliderSpin.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (Number.isFinite(val)) {
+              state.spinMultiplier = val;
+              if (valSpin) valSpin.textContent = `${val.toFixed(1)}x`;
+              if (metricSpinHz) metricSpinHz.textContent = `${(30.2 * val).toFixed(1)} Hz`;
+            }
+          });
+        }
+
+        if (sliderTilt) {
+          sliderTilt.addEventListener('input', (e) => {
+            const deg = parseFloat(e.target.value);
+            if (Number.isFinite(deg)) {
+              state.magneticTiltDeg = deg;
+              if (valTilt) valTilt.textContent = `${Math.round(deg)}°`;
+              if (magneticAxisGroup) {
+                magneticAxisGroup.rotation.z = THREE.MathUtils.degToRad(deg);
+              }
+            }
+          });
+        }
+
+        if (btnPlayPause) {
+          btnPlayPause.addEventListener('click', () => {
+            state.isPlaying = !state.isPlaying;
+            if (playPauseIcon) playPauseIcon.innerHTML = state.isPlaying ? '&#10074;&#10074;' : '&#9654;';
+            if (playPauseLabel) playPauseLabel.textContent = state.isPlaying ? 'Pause' : 'Play';
+          });
+        }
+
+        if (btnResetView) {
+          btnResetView.addEventListener('click', () => {
+            state.targetCamRadius = 11.2;
+            state.targetCamTheta = 0.34;
+            state.targetCamPhi = 1.38;
+            if (orbitControls) {
+              state.camRadius = 11.2;
+              state.camTheta = 0.34;
+              state.camPhi = 1.38;
+              updateCameraTransform();
+              orbitControls.target.set(0, 0, 0);
+              orbitControls.update();
+            }
+          });
+        }
+      }
+
+      window.addEventListener('load', () => {
+        try {
+          initScene();
+          bindEvents();
+          setSelectedComponent('core');
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error('Failed to initialize Neutron Star simulation:', err);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
