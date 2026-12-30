@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neptune 3D Simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* Sharp rectangular tokens, pure #000000 surfaces, no blur or glow */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #f4f6fa;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top header bar with unenclosed NEPTUNE title */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .title-block {
+      background-color: transparent;
+      border: none;
+      padding: 4px 2px;
+      pointer-events: none;
+    }
+
+    .title-block h1 {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 32px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #ffffff;
+      line-height: 1.1;
+    }
+
+    .hud-toggle-btn {
+      background-color: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      padding: 9px 14px;
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .hud-toggle-btn:hover {
+      background-color: #ffffff;
+      color: #000000;
+    }
+
+    /* Rectangular side panels */
+    .panel {
+      position: fixed;
+      top: 68px;
+      width: 276px;
+      max-height: calc(100vh - 120px);
+      overflow-y: auto;
+      background-color: #000000;
+      border: 1px solid #262b36;
+      padding: 16px;
+      z-index: 10;
+    }
+
+    .panel-left {
+      left: 16px;
+    }
+
+    .panel-right {
+      right: 16px;
+    }
+
+    .panel.hidden {
+      display: none;
+    }
+
+    .panel h2 {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #ffffff;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #1d222c;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px solid #11141a;
+      font-size: 12px;
+    }
+
+    .stat-row:last-child {
+      border-bottom: none;
+    }
+
+    .stat-label {
+      color: #9aa3b5;
+    }
+
+    .stat-value {
+      color: #f4f6fa;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .control-group {
+      margin-bottom: 16px;
+    }
+
+    .control-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .control-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .control-value {
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+
+    /* Camera view buttons with white borders and solid white active state */
+    .view-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .view-btn {
+      background-color: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      padding: 8px 10px;
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .view-btn:hover {
+      background-color: #1c1c1c;
+      color: #ffffff;
+    }
+
+    .view-btn.active {
+      background-color: #ffffff;
+      border-color: #ffffff;
+      color: #000000;
+      font-weight: 500;
+    }
+
+    .view-btn.active:hover {
+      background-color: #ffffff;
+      color: #000000;
+    }
+
+    /* White sliders with YouTube play-button right-pointing triangle thumbs */
+    input[type="range"].white-triangle-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 18px;
+      background: transparent;
+      accent-color: #ffffff;
+      cursor: pointer;
+      display: block;
+      margin: 2px 0;
+    }
+
+    input[type="range"].white-triangle-slider:focus {
+      outline: none;
+    }
+
+    input[type="range"].white-triangle-slider::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 2px;
+      background: var(--track-fill, linear-gradient(to right, #ffffff 0%, #ffffff 20%, #3a3d45 20%, #3a3d45 100%));
+      border: none;
+    }
+
+    input[type="range"].white-triangle-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 0;
+      height: 0;
+      background: transparent;
+      border-style: solid;
+      border-width: 7px 0 7px 13px;
+      border-color: transparent transparent transparent #ffffff;
+      margin-top: -6px;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"].white-triangle-slider::-webkit-slider-thumb:hover,
+    input[type="range"].white-triangle-slider:active::-webkit-slider-thumb {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].white-triangle-slider::-moz-range-track {
+      width: 100%;
+      height: 2px;
+      background: #3a3d45;
+      border: none;
+    }
+
+    input[type="range"].white-triangle-slider::-moz-range-progress {
+      height: 2px;
+      background: #ffffff;
+      border: none;
+    }
+
+    input[type="range"].white-triangle-slider::-moz-range-thumb {
+      width: 0;
+      height: 0;
+      background: transparent;
+      border-style: solid;
+      border-width: 7px 0 7px 13px;
+      border-color: transparent transparent transparent #ffffff;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"].white-triangle-slider::-moz-range-thumb:hover,
+    input[type="range"].white-triangle-slider:active::-moz-range-thumb {
+      transform: scale(1.12);
+    }
+
+    /* Axial tilt preset buttons with white borders and solid white active styling */
+    .tilt-quick-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .mini-btn {
+      flex: 1;
+      background-color: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      padding: 6px 8px;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      background-color: #1c1c1c;
+      color: #ffffff;
+    }
+
+    .mini-btn.active {
+      background-color: #ffffff;
+      border-color: #ffffff;
+      color: #000000;
+      font-weight: 500;
+    }
+
+    .mini-btn.active:hover {
+      background-color: #ffffff;
+      color: #000000;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 14px;
+      height: 14px;
+      accent-color: #ffffff;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Unenclosed bottom-left navigation hint */
+    .bottom-left-hint {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      background-color: transparent;
+      border: none;
+      padding: 0;
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #cfd6e3;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .bottom-left-hint.hidden {
+      display: none;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+      .title-block h1 {
+        font-size: 26px;
+      }
+
+      .panel {
+        width: calc(50% - 22px);
+        max-height: calc(100vh - 118px);
+        padding: 12px;
+      }
+
+      .panel-left {
+        left: 14px;
+      }
+
+      .panel-right {
+        right: 14px;
+      }
+
+      .bottom-left-hint {
+        left: 14px;
+        bottom: 14px;
+      }
+
+      .view-buttons,
+      .tilt-quick-row {
+        grid-template-columns: 1fr;
+        flex-direction: column;
+        gap: 6px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .title-block h1 {
+        font-size: 22px;
+      }
+
+      .bottom-left-hint {
+        top: 56px;
+        bottom: auto;
+        left: 12px;
+        font-size: 11px;
+      }
+
+      .panel {
+        top: auto;
+        bottom: 12px;
+        width: calc(100% - 24px);
+        left: 12px !important;
+        right: 12px !important;
+        max-height: 34vh;
+      }
+
+      .panel-left:not(.hidden) + .panel-right:not(.hidden) {
+        bottom: calc(34vh + 22px);
+        max-height: 28vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top header bar -->
+  <header class="top-bar">
+    <div class="title-block">
+      <h1>Neptune</h1>
+    </div>
+    <button id="toggleHudBtn" class="hud-toggle-btn" type="button">Hide HUD</button>
+  </header>
+
+  <!-- Left panel: Planetary Data -->
+  <aside id="leftPanel" class="panel panel-left">
+    <h2>Planetary Data</h2>
+    <div class="stat-row">
+      <span class="stat-label">Classification</span>
+      <span class="stat-value">Ice Giant</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Mean Radius</span>
+      <span class="stat-value">24,622 km</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Orbital Distance</span>
+      <span class="stat-value">30.07 AU</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Sidereal Day</span>
+      <span class="stat-value">16h 06m</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Orbital Period</span>
+      <span class="stat-value">164.8 yr</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Axial Tilt</span>
+      <span class="stat-value">28.32°</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Cloud-Top Temp</span>
+      <span class="stat-value">~72 K (-201 °C)</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Major Moon</span>
+      <span class="stat-value">Triton (Retrograde)</span>
+    </div>
+  </aside>
+
+  <!-- Right panel: Camera View and Simulation Controls -->
+  <aside id="rightPanel" class="panel panel-right">
+    <h2>Camera View</h2>
+
+    <div class="control-group">
+      <div class="view-buttons">
+        <button id="viewFullBtn" class="view-btn active" type="button">Full Globe</button>
+        <button id="viewBandsBtn" class="view-btn" type="button">Southern Bands</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label-row">
+        <span>Rotation Speed</span>
+        <span id="speedValue" class="control-value">1.0x</span>
+      </div>
+      <input id="speedSlider" class="white-triangle-slider" type="range" min="0" max="5" step="0.1" value="1.0" />
+    </div>
+
+    <div class="control-group">
+      <div class="control-label-row">
+        <span>Axial Tilt</span>
+        <span id="tiltValue" class="control-value">28.32°</span>
+      </div>
+      <input id="tiltSlider" class="white-triangle-slider" type="range" min="0" max="45" step="0.01" value="28.32" />
+      <div class="tilt-quick-row">
+        <button id="tiltZeroBtn" class="mini-btn" type="button">0° Tilt</button>
+        <button id="tiltRealBtn" class="mini-btn active" type="button">28.32° Tilt</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label class="checkbox-row">
+        <input id="ringsTritonToggle" type="checkbox" checked />
+        <span>Faint Rings and Triton Orbit</span>
+      </label>
+    </div>
+  </aside>
+
+  <!-- Unenclosed bottom-left navigation hint -->
+  <div id="bottomLeftHint" class="bottom-left-hint">
+    Drag to orbit around Neptune. Scroll or pinch to zoom.
+  </div>
+
+  <script>
+    /**
+     * Self-contained Neptune simulation supporting Three.js + OrbitControls with
+     * an automatic 2D spherical canvas fallback when WebGL or external scripts fail.
+     */
+    (function () {
+      'use strict';
+
+      const TRUE_TILT_DEG = 28.32;
+      const FULL_GLOBE_POS = [0, 0.7, 4.6];
+      const SOUTHERN_BANDS_POS = [0.4, -1.65, 2.9];
+
+      function seededRandom(seed) {
+        let s = seed >>> 0;
+        return function () {
+          s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      /**
+       * Creates a Voyager 2-inspired equirectangular cloud texture with zonal
+       * blue bands and high-altitude cirrus streaks.
+       */
+      function createNeptuneTextureCanvas(width = 1024, height = 512) {
+        const rand = seededRandom(2832);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0.0, '#1e429c');
+        grad.addColorStop(0.22, '#2554c7');
+        grad.addColorStop(0.45, '#1b3f96');
+        grad.addColorStop(0.68, '#2b62db');
+        grad.addColorStop(0.86, '#183682');
+        grad.addColorStop(1.0, '#11255c');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        for (let i = 0; i < 65; i++) {
+          const y = rand() * height;
+          const bandH = 1.5 + rand() * 6.5;
+          const alpha = 0.04 + rand() * 0.14;
+          const isBright = rand() > 0.35;
+          ctx.fillStyle = isBright
+            ? `rgba(148, 194, 255, ${alpha.toFixed(3)})`
+            : `rgba(12, 26, 74, ${(alpha * 1.2).toFixed(3)})`;
+          ctx.fillRect(0, y, width, bandH);
+        }
+
+        for (let i = 0; i < 24; i++) {
+          const x = rand() * width;
+          const y = height * (0.15 + rand() * 0.72);
+          const len = 40 + rand() * 190;
+          const streakGrad = ctx.createLinearGradient(x, y, x + len, y);
+          streakGrad.addColorStop(0, 'rgba(210, 234, 255, 0)');
+          streakGrad.addColorStop(0.5, 'rgba(210, 234, 255, 0.28)');
+          streakGrad.addColorStop(1, 'rgba(210, 234, 255, 0)');
+          ctx.fillStyle = streakGrad;
+          ctx.fillRect(x, y, len, 1.4 + rand() * 1.6);
+        }
+
+        return canvas;
+      }
+
+      function createStarfieldCanvas(width = 1600, height = 900, count = 1400) {
+        const rand = seededRandom(891989);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, width, height);
+
+        for (let i = 0; i < count; i++) {
+          const x = rand() * width;
+          const y = rand() * height;
+          const r = rand() > 0.985 ? 1.4 : 0.8;
+          const alpha = 0.3 + rand() * 0.65;
+          ctx.fillStyle = `rgba(184, 198, 224, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return canvas;
+      }
+
+      function hasWebGLSupport() {
+        try {
+          const testCanvas = document.createElement('canvas');
+          return Boolean(
+            window.WebGLRenderingContext &&
+              (testCanvas.getContext('webgl2') || testCanvas.getContext('webgl'))
+          );
+        } catch (_err) {
+          return false;
+        }
+      }
+
+      const container = document.getElementById('canvas-container');
+      const toggleHudBtn = document.getElementById('toggleHudBtn');
+      const leftPanel = document.getElementById('leftPanel');
+      const rightPanel = document.getElementById('rightPanel');
+      const bottomLeftHint = document.getElementById('bottomLeftHint');
+      const viewFullBtn = document.getElementById('viewFullBtn');
+      const viewBandsBtn = document.getElementById('viewBandsBtn');
+      const speedSlider = document.getElementById('speedSlider');
+      const speedValue = document.getElementById('speedValue');
+      const tiltSlider = document.getElementById('tiltSlider');
+      const tiltValue = document.getElementById('tiltValue');
+      const tiltZeroBtn = document.getElementById('tiltZeroBtn');
+      const tiltRealBtn = document.getElementById('tiltRealBtn');
+      const ringsTritonToggle = document.getElementById('ringsTritonToggle');
+
+      function syncSliderTrackFill(slider) {
+        const min = parseFloat(slider.min) || 0;
+        const max = parseFloat(slider.max) || 100;
+        const val = parseFloat(slider.value) || 0;
+        const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+        slider.style.setProperty(
+          '--track-fill',
+          `linear-gradient(to right, #ffffff 0%, #ffffff ${pct.toFixed(2)}%, #3a3d45 ${pct.toFixed(2)}%, #3a3d45 100%)`
+        );
+      }
+
+      function syncTiltPresetButtons(degVal) {
+        const isZero = Math.abs(degVal) < 0.005;
+        const isReal = Math.abs(degVal - TRUE_TILT_DEG) < 0.005;
+        tiltZeroBtn.classList.toggle('active', isZero);
+        tiltRealBtn.classList.toggle('active', isReal);
+      }
+
+      const simState = {
+        speed: 1.0,
+        tiltDeg: TRUE_TILT_DEG,
+        showRingsAndTriton: true,
+        activeView: 'full',
+        spinAngle: 0,
+        tritonAngle: 0,
+        cameraRequest: null
+      };
+
+      syncSliderTrackFill(speedSlider);
+      syncSliderTrackFill(tiltSlider);
+      syncTiltPresetButtons(simState.tiltDeg);
+
+      let hudVisible = true;
+      toggleHudBtn.addEventListener('click', () => {
+        hudVisible = !hudVisible;
+        leftPanel.classList.toggle('hidden', !hudVisible);
+        rightPanel.classList.toggle('hidden', !hudVisible);
+        bottomLeftHint.classList.toggle('hidden', !hudVisible);
+        toggleHudBtn.textContent = hudVisible ? 'Hide HUD' : 'Show HUD';
+      });
+
+      function setActiveViewButton(viewKey) {
+        simState.activeView = viewKey;
+        viewFullBtn.classList.toggle('active', viewKey === 'full');
+        viewBandsBtn.classList.toggle('active', viewKey === 'bands');
+      }
+
+      viewFullBtn.addEventListener('click', () => {
+        setActiveViewButton('full');
+        simState.cameraRequest = {
+          pos: FULL_GLOBE_POS.slice(),
+          target: [0, 0, 0]
+        };
+      });
+
+      viewBandsBtn.addEventListener('click', () => {
+        setActiveViewButton('bands');
+        simState.cameraRequest = {
+          pos: SOUTHERN_BANDS_POS.slice(),
+          target: [0, -0.25, 0]
+        };
+      });
+
+      speedSlider.addEventListener('input', () => {
+        const val = parseFloat(speedSlider.value);
+        simState.speed = Number.isNaN(val) ? 1.0 : val;
+        speedValue.textContent = `${simState.speed.toFixed(1)}x`;
+        syncSliderTrackFill(speedSlider);
+      });
+
+      function updateTilt(degVal) {
+        const numeric = parseFloat(degVal);
+        const clamped = Math.max(0, Math.min(45, Number.isNaN(numeric) ? TRUE_TILT_DEG : numeric));
+        simState.tiltDeg = clamped;
+        tiltSlider.value = clamped.toFixed(2);
+        tiltValue.textContent = `${clamped.toFixed(2)}°`;
+        syncSliderTrackFill(tiltSlider);
+        syncTiltPresetButtons(clamped);
+      }
+
+      tiltSlider.addEventListener('input', (e) => updateTilt(e.target.value));
+      tiltZeroBtn.addEventListener('click', () => updateTilt(0));
+      tiltRealBtn.addEventListener('click', () => updateTilt(TRUE_TILT_DEG));
+
+      ringsTritonToggle.addEventListener('change', (e) => {
+        simState.showRingsAndTriton = Boolean(e.target.checked);
+      });
+
+      const neptuneCanvas = createNeptuneTextureCanvas(1024, 512);
+      const starfieldCanvas = createStarfieldCanvas(1600, 900, 1400);
+
+      let cleanupSimulation = null;
+
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = src;
+          script.async = true;
+          script.onload = () => resolve(true);
+          script.onerror = () => reject(new Error(`Failed to load ${src}`));
+          document.head.appendChild(script);
+        });
+      }
+
+      async function bootThreeJS() {
+        if (!hasWebGLSupport()) {
+          throw new Error('WebGL not available');
+        }
+
+        if (!window.THREE) {
+          await loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');
+        }
+        if (!window.THREE || !window.THREE.OrbitControls) {
+          await loadScript('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js');
+        }
+
+        const THREE = window.THREE;
+        if (!THREE || !THREE.OrbitControls) {
+          throw new Error('Three.js or OrbitControls missing');
+        }
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000);
+
+        const camera = new THREE.PerspectiveCamera(
+          42,
+          (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
+          0.1,
+          200
+        );
+        camera.position.set(FULL_GLOBE_POS[0], FULL_GLOBE_POS[1], FULL_GLOBE_POS[2]);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+
+        container.innerHTML = '';
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.minDistance = 2.0;
+        controls.maxDistance = 12.0;
+
+        const starTex = new THREE.CanvasTexture(starfieldCanvas);
+        starTex.needsUpdate = true;
+        const starsMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(65, 48, 32),
+          new THREE.MeshBasicMaterial({ map: starTex, side: THREE.BackSide, depthWrite: false })
+        );
+        scene.add(starsMesh);
+
+        const neptuneSystem = new THREE.Group();
+        neptuneSystem.rotation.z = THREE.MathUtils.degToRad(simState.tiltDeg);
+        scene.add(neptuneSystem);
+
+        const planetRadius = 1.15;
+        const planetTex = new THREE.CanvasTexture(neptuneCanvas);
+        planetTex.wrapS = THREE.RepeatWrapping;
+        planetTex.wrapT = THREE.ClampToEdgeWrapping;
+        if (THREE.sRGBEncoding) {
+          planetTex.encoding = THREE.sRGBEncoding;
+        }
+
+        const neptuneMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(planetRadius, 96, 96),
+          new THREE.MeshStandardMaterial({
+            map: planetTex,
+            roughness: 0.65,
+            metalness: 0.05
+          })
+        );
+        neptuneSystem.add(neptuneMesh);
+
+        const atmosphereMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(planetRadius * 1.03, 64, 64),
+          new THREE.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            vertexShader: `
+              varying vec3 vNormal;
+              varying vec3 vViewDir;
+              void main() {
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vNormal = normalize(normalMatrix * normal);
+                vViewDir = normalize(-mvPos.xyz);
+                gl_Position = projectionMatrix * mvPos;
+              }
+            `,
+            fragmentShader: `
+              varying vec3 vNormal;
+              varying vec3 vViewDir;
+              void main() {
+                float fresnel = pow(1.0 - max(dot(vNormal, vViewDir), 0.0), 3.2);
+                gl_FragColor = vec4(0.28, 0.56, 1.0, fresnel * 0.45);
+              }
+            `
+          })
+        );
+        neptuneSystem.add(atmosphereMesh);
+
+        const ringsAndTritonGroup = new THREE.Group();
+        ringsAndTritonGroup.visible = simState.showRingsAndTriton;
+        neptuneSystem.add(ringsAndTritonGroup);
+
+        const ringRadii = [1.55, 1.82, 2.15];
+        ringRadii.forEach((r, idx) => {
+          const ringGeo = new THREE.RingGeometry(r - 0.015, r + 0.015, 128);
+          const ringMat = new THREE.MeshBasicMaterial({
+            color: idx === 2 ? 0x9ab8eb : 0x5d7bb0,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: idx === 2 ? 0.34 : 0.18
+          });
+          const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+          ringMesh.rotation.x = Math.PI / 2;
+          ringsAndTritonGroup.add(ringMesh);
+        });
+
+        const tritonOrbitRadius = 2.65;
+        const orbitPts = [];
+        for (let i = 0; i <= 128; i++) {
+          const a = (i / 128) * Math.PI * 2;
+          orbitPts.push(new THREE.Vector3(Math.cos(a) * tritonOrbitRadius, 0, Math.sin(a) * tritonOrbitRadius));
+        }
+
+        const tritonOrbitGroup = new THREE.Group();
+        tritonOrbitGroup.rotation.x = THREE.MathUtils.degToRad(23);
+        const tritonOrbitLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(orbitPts),
+          new THREE.LineBasicMaterial({
+            color: 0x7a96c7,
+            transparent: true,
+            opacity: 0.45
+          })
+        );
+        tritonOrbitGroup.add(tritonOrbitLine);
+
+        const tritonMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.085, 24, 24),
+          new THREE.MeshStandardMaterial({
+            color: 0xc5d0e3,
+            roughness: 0.8
+          })
+        );
+        tritonOrbitGroup.add(tritonMesh);
+        ringsAndTritonGroup.add(tritonOrbitGroup);
+
+        const sunLight = new THREE.DirectionalLight(0xffffff, 2.4);
+        sunLight.position.set(5.5, 2.2, 4.0);
+        scene.add(sunLight);
+
+        const ambientLight = new THREE.AmbientLight(0x1b2d5c, 0.7);
+        scene.add(ambientLight);
+
+        function onResize() {
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+        window.addEventListener('resize', onResize);
+
+        let lastTime = performance.now();
+        let rafId = null;
+        const desiredPos = new THREE.Vector3();
+        const desiredTarget = new THREE.Vector3();
+
+        function animate(now) {
+          rafId = requestAnimationFrame(animate);
+          const dt = Math.min((now - lastTime) / 1000, 0.05);
+          lastTime = now;
+
+          neptuneSystem.rotation.z = THREE.MathUtils.degToRad(simState.tiltDeg);
+          ringsAndTritonGroup.visible = simState.showRingsAndTriton;
+
+          simState.spinAngle += dt * 0.35 * simState.speed;
+          neptuneMesh.rotation.y = simState.spinAngle;
+
+          simState.tritonAngle -= dt * 0.25 * (0.2 + simState.speed * 0.8);
+          tritonMesh.position.set(
+            Math.cos(simState.tritonAngle) * tritonOrbitRadius,
+            0,
+            Math.sin(simState.tritonAngle) * tritonOrbitRadius
+          );
+
+          if (simState.cameraRequest) {
+            desiredPos.set(
+              simState.cameraRequest.pos[0],
+              simState.cameraRequest.pos[1],
+              simState.cameraRequest.pos[2]
+            );
+            desiredTarget.set(
+              simState.cameraRequest.target[0],
+              simState.cameraRequest.target[1],
+              simState.cameraRequest.target[2]
+            );
+            camera.position.lerp(desiredPos, 0.06);
+            controls.target.lerp(desiredTarget, 0.08);
+            if (camera.position.distanceTo(desiredPos) < 0.015) {
+              simState.cameraRequest = null;
+            }
+          }
+
+          controls.update();
+          renderer.render(scene, camera);
+        }
+
+        rafId = requestAnimationFrame(animate);
+
+        return () => {
+          if (rafId) cancelAnimationFrame(rafId);
+          window.removeEventListener('resize', onResize);
+          controls.dispose();
+          renderer.dispose();
+        };
+      }
+
+      function start2DFallback() {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        container.innerHTML = '';
+        container.appendChild(canvas);
+
+        const sphereSize = 360;
+        const sphereCanvas = document.createElement('canvas');
+        sphereCanvas.width = sphereSize;
+        sphereCanvas.height = sphereSize;
+        const sCtx = sphereCanvas.getContext('2d');
+
+        const texCtx = neptuneCanvas.getContext('2d');
+        const texData = texCtx.getImageData(0, 0, neptuneCanvas.width, neptuneCanvas.height).data;
+        const tw = neptuneCanvas.width;
+        const th = neptuneCanvas.height;
+
+        let yaw = 0.25;
+        let pitch = 0.15;
+        let zoomScale = 1.0;
+
+        function resizeCanvas() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        let dragging = false;
+        let lastX = 0;
+        let lastY = 0;
+        let pinchDist = null;
+
+        function onPointerDown(e) {
+          dragging = true;
+          lastX = e.clientX;
+          lastY = e.clientY;
+        }
+
+        function onPointerMove(e) {
+          if (!dragging) return;
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          yaw -= dx * 0.006;
+          pitch = Math.max(-1.1, Math.min(1.1, pitch - dy * 0.006));
+        }
+
+        function onPointerUp() {
+          dragging = false;
+        }
+
+        function onWheel(e) {
+          e.preventDefault();
+          zoomScale = Math.max(0.65, Math.min(1.85, zoomScale - e.deltaY * 0.0008));
+        }
+
+        function onTouchStart(e) {
+          if (e.touches.length === 1) {
+            dragging = true;
+            pinchDist = null;
+            lastX = e.touches[0].clientX;
+            lastY = e.touches[0].clientY;
+          } else if (e.touches.length === 2) {
+            dragging = false;
+            pinchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+          }
+        }
+
+        function onTouchMove(e) {
+          e.preventDefault();
+          if (e.touches.length === 1 && dragging) {
+            const tx = e.touches[0].clientX;
+            const ty = e.touches[0].clientY;
+            yaw -= (tx - lastX) * 0.006;
+            pitch = Math.max(-1.1, Math.min(1.1, pitch - (ty - lastY) * 0.006));
+            lastX = tx;
+            lastY = ty;
+          } else if (e.touches.length === 2 && pinchDist !== null) {
+            const nd = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            zoomScale = Math.max(0.65, Math.min(1.85, zoomScale + (nd - pinchDist) * 0.004));
+            pinchDist = nd;
+          }
+        }
+
+        function onTouchEnd(e) {
+          if (e.touches.length === 0) {
+            dragging = false;
+            pinchDist = null;
+          }
+        }
+
+        canvas.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+        canvas.addEventListener('wheel', onWheel, { passive: false });
+        canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+        canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+        canvas.addEventListener('touchend', onTouchEnd);
+
+        let lastTime = performance.now();
+        let rafId = null;
+
+        function renderFrame(now) {
+          rafId = requestAnimationFrame(renderFrame);
+          const dt = Math.min((now - lastTime) / 1000, 0.05);
+          lastTime = now;
+
+          simState.spinAngle += dt * 0.35 * simState.speed;
+          simState.tritonAngle -= dt * 0.25 * (0.2 + simState.speed * 0.8);
+
+          if (simState.cameraRequest) {
+            if (simState.activeView === 'bands') {
+              pitch += (-0.45 - pitch) * 0.08;
+              zoomScale += (1.28 - zoomScale) * 0.08;
+            } else {
+              pitch += (0.15 - pitch) * 0.08;
+              zoomScale += (1.0 - zoomScale) * 0.08;
+            }
+            if (Math.abs(zoomScale - (simState.activeView === 'bands' ? 1.28 : 1.0)) < 0.01) {
+              simState.cameraRequest = null;
+            }
+          }
+
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          const cx = w * 0.5;
+          const cy = h * 0.5;
+          const radius = Math.min(w, h) * 0.22 * zoomScale;
+
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(starfieldCanvas, 0, 0, w, h);
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((simState.tiltDeg * Math.PI) / 180);
+
+          if (simState.showRingsAndTriton) {
+            ctx.strokeStyle = 'rgba(122, 150, 199, 0.28)';
+            ctx.lineWidth = 1;
+            [1.35, 1.58, 1.85].forEach((mult) => {
+              ctx.beginPath();
+              ctx.ellipse(0, 0, radius * mult, radius * mult * 0.24, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+
+            const tx = Math.cos(simState.tritonAngle) * radius * 2.25;
+            const ty = Math.sin(simState.tritonAngle) * radius * 0.52;
+            ctx.fillStyle = '#c5d0e3';
+            ctx.beginPath();
+            ctx.arc(tx, ty, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const imgData = sCtx.createImageData(sphereSize, sphereSize);
+          const out = imgData.data;
+          const half = sphereSize * 0.5;
+          const cosP = Math.cos(pitch);
+          const sinP = Math.sin(pitch);
+
+          for (let y = 0; y < sphereSize; y++) {
+            const ny = (y - half) / half;
+            for (let x = 0; x < sphereSize; x++) {
+              const nx = (x - half) / half;
+              const r2 = nx * nx + ny * ny;
+              const idx = (y * sphereSize + x) * 4;
+              if (r2 > 1.0) {
+                out[idx + 3] = 0;
+                continue;
+              }
+              const nz = Math.sqrt(1.0 - r2);
+              const yp = ny * cosP - nz * sinP;
+              const zp = ny * sinP + nz * cosP;
+
+              const lat = Math.acos(Math.max(-1, Math.min(1, -yp)));
+              const lon = Math.atan2(nx, zp) + yaw - simState.spinAngle;
+              const u = (((lon / (Math.PI * 2)) % 1) + 1) % 1;
+              const v = Math.max(0, Math.min(1, lat / Math.PI));
+
+              const sx = Math.min(tw - 1, Math.floor(u * tw));
+              const sy = Math.min(th - 1, Math.floor(v * th));
+              const sIdx = (sy * tw + sx) * 4;
+
+              const diff = Math.max(0.18, nx * 0.65 + ny * 0.2 + nz * 0.72);
+              const rim = Math.pow(1.0 - nz, 3.0) * 0.35;
+
+              out[idx] = Math.min(255, Math.round(texData[sIdx] * diff + rim * 72));
+              out[idx + 1] = Math.min(255, Math.round(texData[sIdx + 1] * diff + rim * 143));
+              out[idx + 2] = Math.min(255, Math.round(texData[sIdx + 2] * diff + rim * 255));
+              out[idx + 3] = 255;
+            }
+          }
+
+          sCtx.putImageData(imgData, 0, 0);
+          ctx.drawImage(sphereCanvas, -radius, -radius, radius * 2, radius * 2);
+          ctx.restore();
+        }
+
+        rafId = requestAnimationFrame(renderFrame);
+
+        return () => {
+          if (rafId) cancelAnimationFrame(rafId);
+          window.removeEventListener('resize', resizeCanvas);
+          canvas.removeEventListener('pointerdown', onPointerDown);
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          canvas.removeEventListener('wheel', onWheel);
+          canvas.removeEventListener('touchstart', onTouchStart);
+          canvas.removeEventListener('touchmove', onTouchMove);
+          canvas.removeEventListener('touchend', onTouchEnd);
+        };
+      }
+
+      window.addEventListener('load', () => {
+        bootThreeJS()
+          .then((cleanup) => {
+            cleanupSimulation = cleanup;
+          })
+          .catch(() => {
+            cleanupSimulation = start2DFallback();
+          });
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (typeof cleanupSimulation === 'function') {
+          cleanupSimulation();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
