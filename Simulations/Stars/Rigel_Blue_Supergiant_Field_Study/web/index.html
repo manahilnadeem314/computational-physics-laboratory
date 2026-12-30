@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rigel — Blue Supergiant Field Study</title>
+
+  <!-- Google Fonts: Montserrat 100 (Thin) for the entire human-centered UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            montserrat: ['"Montserrat"', 'sans-serif'],
+            sans: ['"Montserrat"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* Use Montserrat Thin (100) throughout the entire interface */
+    *,
+    *::before,
+    *::after {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050811;
+      color: #f3efe6;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #canvasMount {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #canvasMount canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #canvasMount canvas:active {
+      cursor: grabbing;
+    }
+
+    .rigel-label {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.28em;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.92), 0 0 22px rgba(103, 232, 249, 0.28);
+    }
+
+    /* Warm, understated astronomy-notebook slider */
+    input[type='range'].notebook-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(243, 239, 230, 0.16);
+      height: 2px;
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type='range'].notebook-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #f3efe6;
+      border: 1.5px solid #67e8f9;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(103, 232, 249, 0.45);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type='range'].notebook-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background: #ffffff;
+    }
+
+    input[type='range'].notebook-slider::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #f3efe6;
+      border: 1.5px solid #67e8f9;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(103, 232, 249, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-Viewport Interactive 3D WebGL Mount -->
+  <div id="canvasMount" aria-label="Interactive 3D Rigel Blue Supergiant Simulation"></div>
+
+  <!-- Screen-Projected RIGEL Title beneath the star -->
+  <div id="rigelTitleLayer" class="pointer-events-none fixed inset-0 z-15 overflow-hidden">
+    <div
+      id="labelRigelBottom"
+      class="rigel-label fixed -translate-x-1/2 whitespace-nowrap text-2xl sm:text-3xl uppercase text-[#f3efe6]/95"
+    >
+      RIGEL
+    </div>
+  </div>
+
+  <!-- Gentle Hover Note -->
+  <div
+    id="hoverTooltip"
+    class="pointer-events-none fixed z-30 hidden rounded-lg border border-[#f3efe6]/20 bg-[#121622]/85 px-3 py-1.5 text-xs tracking-wider text-[#f3efe6] backdrop-blur-md shadow-lg"
+  ></div>
+
+  <!-- Warm Astronomy-Notebook Overlay -->
+  <div class="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 md:flex-row md:items-start">
+    <!-- Top-Left Field Note Header -->
+    <header class="pointer-events-auto max-w-sm rounded-2xl border border-[#f3efe6]/15 bg-[#121622]/70 px-5 py-4 backdrop-blur-md shadow-xl">
+      <div class="flex items-baseline justify-between gap-4">
+        <h1 class="text-2xl sm:text-3xl uppercase tracking-[0.2em] text-[#f3efe6]">
+          Rigel
+        </h1>
+        <span class="text-xs tracking-[0.16em] text-[#b9c7d9]">
+          Beta Orionis
+        </span>
+      </div>
+      <p class="mt-2 text-xs sm:text-sm leading-relaxed tracking-wide text-[#d8d2c7]">
+        A blue-white supergiant shining in Orion’s foot, roughly 860 light-years away.
+      </p>
+      <p class="mt-2.5 text-[11px] tracking-wider text-[#9aa8bc]">
+        Drag to look around &middot; Scroll or pinch to zoom &middot; Tap the star or rim
+      </p>
+    </header>
+
+    <!-- Right-Hand Quiet Field Notes & Controls -->
+    <aside
+      aria-label="Rigel Field Notes and Controls"
+      class="pointer-events-auto mt-auto md:mt-0 w-full md:w-80 rounded-2xl border border-[#f3efe6]/15 bg-[#121622]/75 p-5 backdrop-blur-md shadow-xl text-[#f3efe6]"
+    >
+      <!-- Simple, conversational observation line -->
+      <div class="flex items-center justify-between border-b border-[#f3efe6]/12 pb-3 text-xs tracking-wider text-[#c5d1df]">
+        <span>B8Ia Supergiant</span>
+        <span id="readoutTemp" class="text-[#e2f5fa]">~12,100 K</span>
+      </div>
+
+      <!-- Current Inspected Observation -->
+      <div class="mt-4">
+        <div class="flex items-center gap-2">
+          <span id="pulseDot" class="h-1.5 w-1.5 rounded-full bg-[#7ce8ff] opacity-90"></span>
+          <h2 id="inspectTitle" class="text-sm sm:text-base uppercase tracking-[0.16em] text-[#f3efe6]">
+            Boiling Blue Photosphere
+          </h2>
+        </div>
+        <p id="inspectDesc" class="mt-2 text-xs sm:text-sm leading-relaxed tracking-wide text-[#d8d2c7]">
+          Vast, shifting currents of royal blue and bright cyan plasma across a star nearly eighty times wider than our Sun.
+        </p>
+      </div>
+
+      <!-- Human, Uncluttered Controls -->
+      <div class="mt-5 space-y-4 border-t border-[#f3efe6]/12 pt-4">
+        <div>
+          <div class="flex items-center justify-between text-xs tracking-wider text-[#c5d1df] mb-2">
+            <label for="sliderChurn">Surface motion &amp; breeze</label>
+            <span id="valChurn" class="text-[#f3efe6]">1.0&times;</span>
+          </div>
+          <input
+            id="sliderChurn"
+            type="range"
+            min="0.2"
+            max="2.5"
+            step="0.05"
+            value="1.0"
+            class="notebook-slider w-full"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            id="btnLabelToggle"
+            type="button"
+            class="rounded-xl border border-[#f3efe6]/25 bg-[#f3efe6]/10 px-3 py-2 text-xs tracking-[0.14em] text-[#f3efe6] hover:bg-[#f3efe6]/15 active:scale-[0.99] transition"
+          >
+            Name: Shown
+          </button>
+
+          <button
+            id="btnPause"
+            type="button"
+            class="rounded-xl border border-[#f3efe6]/18 bg-transparent px-3 py-2 text-xs tracking-[0.14em] text-[#d8d2c7] hover:border-[#f3efe6]/35 hover:text-[#f3efe6] active:scale-[0.99] transition"
+          >
+            <span id="pauseIcon" class="mr-1">&#10074;&#10074;</span>
+            <span id="pauseText">Pause</span>
+          </button>
+        </div>
+
+        <button
+          id="btnReset"
+          type="button"
+          class="w-full rounded-xl border border-[#f3efe6]/15 bg-transparent px-3 py-2 text-xs tracking-[0.14em] text-[#b9c7d9] hover:border-[#f3efe6]/35 hover:text-[#f3efe6] active:scale-[0.99] transition"
+        >
+          Return to default view
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * Interactive 3D Rigel (Beta Orionis) Blue Supergiant Simulation
+     * Preserves the 3D star sphere, mottled royal/cobalt blue & electric cyan photosphere,
+     * luminous cyan-white limb rim, starfield, bottom RIGEL label, and interactive controls.
+     */
+    (function () {
+      'use strict';
+
+      const mount = document.getElementById('canvasMount');
+      const labelRigelBottom = document.getElementById('labelRigelBottom');
+      const hoverTooltip = document.getElementById('hoverTooltip');
+      const pulseDot = document.getElementById('pulseDot');
+      const readoutTemp = document.getElementById('readoutTemp');
+      const inspectTitle = document.getElementById('inspectTitle');
+      const inspectDesc = document.getElementById('inspectDesc');
+
+      const sliderChurn = document.getElementById('sliderChurn');
+      const valChurn = document.getElementById('valChurn');
+      const btnLabelToggle = document.getElementById('btnLabelToggle');
+      const btnPause = document.getElementById('btnPause');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const pauseText = document.getElementById('pauseText');
+      const btnReset = document.getElementById('btnReset');
+
+      const NOTES = {
+        photosphere: {
+          title: 'Boiling Blue Photosphere',
+          desc: 'Vast, shifting currents of royal blue and bright cyan plasma across a star nearly eighty times wider than our Sun.'
+        },
+        limb: {
+          title: 'Luminous Outer Rim',
+          desc: 'A bright cyan-white edge where our line of sight grazes the outer atmosphere and strong stellar winds sweep outward.'
+        }
+      };
+
+      const state = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        isPlaying: true,
+        churnSpeed: 1.0,
+        showLabel: true,
+        simTime: 0,
+        spinY: 0.2,
+
+        camRadius: 7.4,
+        targetCamRadius: 7.4,
+        camTheta: 0.0,
+        targetCamTheta: 0.0,
+        camPhi: 1.57,
+        targetCamPhi: 1.57
+      };
+
+      let scene, camera, renderer;
+      let rigelGroup, rigelMesh, surfCanvas, surfCtx, surfTex;
+      let rimRingMesh, outerCyanGlowSprite;
+      let raycaster, pointerNdc, pickables = [];
+
+      /**
+       * Creates a soft radial gradient canvas texture for atmospheric scatter.
+       */
+      function makeRadialTexture(stops) {
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const g = c.getContext('2d');
+        const half = size * 0.5;
+        const grad = g.createRadialGradient(half, half, 0, half, half, half);
+        for (let i = 0; i < stops.length; i++) {
+          grad.addColorStop(stops[i][0], stops[i][1]);
+        }
+        g.fillStyle = grad;
+        g.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      /**
+       * Generates a mottled blue-supergiant photosphere texture with deep cobalt/sapphire
+       * convection patches, electric cyan regions, and crisp white-blue highlights.
+       */
+      function initRigelSurfaceTexture() {
+        surfCanvas = document.createElement('canvas');
+        surfCanvas.width = 512;
+        surfCanvas.height = 256;
+        surfCtx = surfCanvas.getContext('2d');
+        surfTex = new THREE.CanvasTexture(surfCanvas);
+        surfTex.wrapS = THREE.RepeatWrapping;
+        surfTex.wrapT = THREE.ClampToEdgeWrapping;
+        updateRigelSurfaceTexture(0);
+        return surfTex;
+      }
+
+      function updateRigelSurfaceTexture(tSec) {
+        if (!surfCtx || !surfTex) return;
+        const w = surfCanvas.width;
+        const h = surfCanvas.height;
+
+        const baseGrad = surfCtx.createLinearGradient(0, 0, 0, h);
+        baseGrad.addColorStop(0.0, '#0284c7');
+        baseGrad.addColorStop(0.25, '#06b6d4');
+        baseGrad.addColorStop(0.5, '#22d3ee');
+        baseGrad.addColorStop(0.75, '#06b6d4');
+        baseGrad.addColorStop(1.0, '#0284c7');
+        surfCtx.fillStyle = baseGrad;
+        surfCtx.fillRect(0, 0, w, h);
+
+        const blotchCount = 135;
+        for (let i = 0; i < blotchCount; i++) {
+          const seed = i * 41.73;
+          const x = (((seed * 23.9 + tSec * (5.5 + (i % 5) * 1.4)) % w) + w) % w;
+          const y = 14 + (((seed * 13.7 + Math.sin(tSec * 0.55 + i) * 7) % (h - 28)) + (h - 28)) % (h - 28);
+          const rx = 8 + (i % 6) * 6.2;
+          const ry = 6 + ((i + 2) % 5) * 4.6;
+
+          surfCtx.save();
+          surfCtx.translate(x, y);
+          surfCtx.rotate(Math.sin(tSec * 0.35 + i) * 0.6);
+
+          const g = surfCtx.createRadialGradient(0, 0, 1, 0, 0, Math.max(rx, ry));
+          const roll = i % 5;
+          if (roll === 0 || roll === 1) {
+            g.addColorStop(0.0, 'rgba(29, 78, 216, 0.58)');
+            g.addColorStop(0.55, 'rgba(30, 64, 175, 0.28)');
+            g.addColorStop(1.0, 'rgba(29, 78, 216, 0.0)');
+          } else if (roll === 2 || roll === 3) {
+            g.addColorStop(0.0, 'rgba(165, 243, 252, 0.56)');
+            g.addColorStop(0.6, 'rgba(34, 211, 238, 0.24)');
+            g.addColorStop(1.0, 'rgba(34, 211, 238, 0.0)');
+          } else {
+            g.addColorStop(0.0, 'rgba(240, 249, 255, 0.72)');
+            g.addColorStop(0.5, 'rgba(125, 211, 252, 0.26)');
+            g.addColorStop(1.0, 'rgba(125, 211, 252, 0.0)');
+          }
+
+          surfCtx.fillStyle = g;
+          surfCtx.beginPath();
+          surfCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          surfCtx.fill();
+          surfCtx.restore();
+        }
+
+        surfTex.needsUpdate = true;
+      }
+
+      /**
+       * Builds a starry background surrounding Rigel.
+       */
+      function buildStarfield() {
+        const count = 950;
+        const pos = new Float32Array(count * 3);
+        const cols = new Float32Array(count * 3);
+
+        for (let i = 0; i < count; i++) {
+          const th = Math.random() * Math.PI * 2;
+          const ph = Math.acos(2 * Math.random() - 1);
+          const dist = 32 + Math.random() * 65;
+
+          pos[i * 3] = dist * Math.sin(ph) * Math.cos(th);
+          pos[i * 3 + 1] = dist * Math.cos(ph);
+          pos[i * 3 + 2] = dist * Math.sin(ph) * Math.sin(th);
+
+          const cool = Math.random() > 0.35;
+          cols[i * 3] = cool ? 0.78 : 0.96;
+          cols[i * 3 + 1] = cool ? 0.91 : 0.95;
+          cols[i * 3 + 2] = cool ? 1.0 : 0.92;
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+
+        const mat = new THREE.PointsMaterial({
+          size: 0.18,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.78
+        });
+
+        scene.add(new THREE.Points(geo, mat));
+      }
+
+      /**
+       * Initializes the Three.js scene, Rigel's photosphere, glowing cyan limb rim, and outer halo.
+       */
+      function initScene() {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(state.width, state.height);
+        mount.innerHTML = '';
+        mount.appendChild(renderer.domElement);
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050811);
+
+        camera = new THREE.PerspectiveCamera(42, state.width / state.height, 0.1, 220);
+        updateCamera();
+
+        buildStarfield();
+
+        rigelGroup = new THREE.Group();
+        rigelGroup.position.set(0, 0.25, 0);
+        scene.add(rigelGroup);
+
+        const sTex = initRigelSurfaceTexture();
+        rigelMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(2.05, 64, 64),
+          new THREE.MeshBasicMaterial({ map: sTex })
+        );
+        rigelMesh.userData = { key: 'photosphere', label: 'Photosphere — tap to read note' };
+        rigelGroup.add(rigelMesh);
+        pickables.push(rigelMesh);
+
+        const rimGeo = new THREE.RingGeometry(1.99, 2.13, 96);
+        const rimMat = new THREE.MeshBasicMaterial({
+          color: 0x67e8f9,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        rimRingMesh = new THREE.Mesh(rimGeo, rimMat);
+        rimRingMesh.userData = { key: 'limb', label: 'Outer Rim — tap to read note' };
+        rigelGroup.add(rimRingMesh);
+        pickables.push(rimRingMesh);
+
+        const glowTex = makeRadialTexture([
+          [0.0, 'rgba(34, 211, 238, 0.42)'],
+          [0.42, 'rgba(37, 99, 235, 0.18)'],
+          [1.0, 'rgba(5, 8, 17, 0.0)']
+        ]);
+        outerCyanGlowSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: glowTex,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        outerCyanGlowSprite.scale.set(6.8, 6.8, 1);
+        rigelGroup.add(outerCyanGlowSprite);
+
+        raycaster = new THREE.Raycaster();
+        pointerNdc = new THREE.Vector2();
+      }
+
+      function updateCamera() {
+        if (!camera) return;
+        const sinPhi = Math.sin(state.camPhi);
+        camera.position.set(
+          state.camRadius * sinPhi * Math.sin(state.camTheta),
+          state.camRadius * Math.cos(state.camPhi),
+          state.camRadius * sinPhi * Math.cos(state.camTheta)
+        );
+        camera.lookAt(0, 0.05, 0);
+      }
+
+      /**
+       * Keeps the RIGEL label centered beneath the star on screen.
+       */
+      function updateBottomLabel() {
+        if (!labelRigelBottom || !camera || !rigelGroup) return;
+
+        if (!state.showLabel) {
+          labelRigelBottom.style.display = 'none';
+          return;
+        }
+
+        const worldPos = new THREE.Vector3();
+        rigelGroup.getWorldPosition(worldPos);
+        const proj = worldPos.project(camera);
+
+        if (proj.z <= 1) {
+          const sx = (proj.x * 0.5 + 0.5) * state.width;
+          const sy = (-proj.y * 0.5 + 0.5) * state.height;
+          const offsetBelow = Math.min(state.height * 0.34, Math.max(115, state.height * 0.25));
+
+          labelRigelBottom.style.display = 'block';
+          labelRigelBottom.style.left = `${sx.toFixed(1)}px`;
+          labelRigelBottom.style.top = `${Math.min(state.height - 95, sy + offsetBelow).toFixed(1)}px`;
+        } else {
+          labelRigelBottom.style.display = 'none';
+        }
+      }
+
+      function animate(timestamp) {
+        const nowSec = (timestamp || 0) * 0.001;
+        const dt = Math.min(0.05, Math.max(0.001, nowSec - (animate._lastSec || nowSec)));
+        animate._lastSec = nowSec;
+
+        state.camRadius += (state.targetCamRadius - state.camRadius) * 0.12;
+        state.camTheta += (state.targetCamTheta - state.camTheta) * 0.12;
+        state.camPhi += (state.targetCamPhi - state.camPhi) * 0.12;
+        updateCamera();
+
+        if (state.isPlaying) {
+          state.simTime += dt * state.churnSpeed;
+          state.spinY += dt * 0.12 * state.churnSpeed;
+        }
+
+        updateRigelSurfaceTexture(state.simTime);
+        rigelMesh.rotation.y = state.spinY;
+
+        rimRingMesh.lookAt(camera.position);
+
+        const pulse = 1 + Math.sin(state.simTime * 2.1) * 0.018;
+        rimRingMesh.scale.setScalar(pulse);
+        outerCyanGlowSprite.scale.set(6.8 * pulse, 6.8 * pulse, 1);
+
+        const tempK = Math.round(12100 + Math.sin(state.simTime * 1.7) * 240 * state.churnSpeed);
+        readoutTemp.textContent = `~${tempK.toLocaleString()} K`;
+        pulseDot.style.opacity = `${0.65 + (Math.sin(state.simTime * 2.1) + 1) * 0.175}`;
+
+        updateBottomLabel();
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      function handleRaycast(clientX, clientY, isClick) {
+        if (!raycaster || !camera || !renderer) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(pickables, false);
+
+        if (hits.length > 0) {
+          const hit = hits[0].object;
+          const key = hit.userData.key || 'photosphere';
+          const label = hit.userData.label || 'Rigel';
+
+          renderer.domElement.style.cursor = 'pointer';
+          hoverTooltip.textContent = label;
+          hoverTooltip.style.left = `${Math.min(window.innerWidth - 220, clientX + 14)}px`;
+          hoverTooltip.style.top = `${Math.max(12, clientY - 28)}px`;
+          hoverTooltip.classList.remove('hidden');
+
+          if (isClick && NOTES[key]) {
+            inspectTitle.textContent = NOTES[key].title;
+            inspectDesc.textContent = NOTES[key].desc;
+          }
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+          hoverTooltip.classList.add('hidden');
+        }
+      }
+
+      function bindEvents() {
+        window.addEventListener('resize', () => {
+          state.width = window.innerWidth;
+          state.height = window.innerHeight;
+          if (camera && renderer) {
+            camera.aspect = state.width / state.height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(state.width, state.height);
+          }
+        });
+
+        let dragging = false;
+        let downX = 0;
+        let downY = 0;
+        let lastX = 0;
+        let lastY = 0;
+        let pinchDist = null;
+
+        mount.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          downX = e.clientX;
+          downY = e.clientY;
+          lastX = e.clientX;
+          lastY = e.clientY;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (dragging && pinchDist === null) {
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            state.targetCamTheta -= dx * 0.0075;
+            state.targetCamPhi = Math.max(
+              0.2,
+              Math.min(Math.PI - 0.2, state.targetCamPhi - dy * 0.0075)
+            );
+          }
+          lastX = e.clientX;
+          lastY = e.clientY;
+          handleRaycast(e.clientX, e.clientY, false);
+        });
+
+        window.addEventListener('pointerup', (e) => {
+          const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+          dragging = false;
+          if (moved < 6) {
+            handleRaycast(e.clientX, e.clientY, true);
+          }
+        });
+
+        mount.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.touches.length === 2) {
+              dragging = false;
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              pinchDist = Math.hypot(dx, dy);
+            }
+          },
+          { passive: true }
+        );
+
+        mount.addEventListener(
+          'touchmove',
+          (e) => {
+            if (e.touches.length === 2 && pinchDist) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const nextDist = Math.hypot(dx, dy);
+              state.targetCamRadius = Math.max(
+                3.8,
+                Math.min(18, state.targetCamRadius * (pinchDist / Math.max(10, nextDist)))
+              );
+              pinchDist = nextDist;
+            }
+          },
+          { passive: true }
+        );
+
+        mount.addEventListener('touchend', () => {
+          pinchDist = null;
+        });
+
+        mount.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            state.targetCamRadius = Math.max(
+              3.8,
+              Math.min(18, state.targetCamRadius * (e.deltaY < 0 ? 0.9 : 1.11))
+            );
+          },
+          { passive: false }
+        );
+
+        sliderChurn.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          if (Number.isFinite(val)) {
+            state.churnSpeed = val;
+            valChurn.textContent = `${val.toFixed(1)}\u00d7`;
+          }
+        });
+
+        btnLabelToggle.addEventListener('click', () => {
+          state.showLabel = !state.showLabel;
+          btnLabelToggle.textContent = `Name: ${state.showLabel ? 'Shown' : 'Hidden'}`;
+          btnLabelToggle.className = state.showLabel
+            ? 'rounded-xl border border-[#f3efe6]/25 bg-[#f3efe6]/10 px-3 py-2 text-xs tracking-[0.14em] text-[#f3efe6] hover:bg-[#f3efe6]/15 active:scale-[0.99] transition'
+            : 'rounded-xl border border-[#f3efe6]/12 bg-transparent px-3 py-2 text-xs tracking-[0.14em] text-[#9aa8bc] hover:border-[#f3efe6]/25 active:scale-[0.99] transition';
+        });
+
+        btnPause.addEventListener('click', () => {
+          state.isPlaying = !state.isPlaying;
+          pauseIcon.innerHTML = state.isPlaying ? '&#10074;&#10074;' : '&#9654;';
+          pauseText.textContent = state.isPlaying ? 'Pause' : 'Resume';
+        });
+
+        btnReset.addEventListener('click', () => {
+          state.targetCamRadius = 7.4;
+          state.targetCamTheta = 0.0;
+          state.targetCamPhi = 1.57;
+        });
+      }
+
+      window.addEventListener('load', () => {
+        try {
+          initScene();
+          bindEvents();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error('Failed to initialize Rigel simulation:', err);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
