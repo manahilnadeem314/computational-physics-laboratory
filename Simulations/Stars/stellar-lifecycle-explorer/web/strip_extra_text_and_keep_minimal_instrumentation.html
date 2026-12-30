@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stellar Lifecycle Explorer</title>
+
+  <!-- Google Fonts: Montserrat 100 for headings, Inter & JetBrains Mono for instrumentation -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&family=Montserrat:wght@100;200&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            montserrat: ['"Montserrat"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Reset all border radii and shadows globally for sharp instrumentation panels */
+    *,
+    *::before,
+    *::after {
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #03050a;
+      color: #e5e5e5;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    h1,
+    h2,
+    h3,
+    .heading-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.14em;
+    }
+
+    #webglContainer {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #webglContainer canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #webglContainer canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Sharp square slider track and thumb */
+    input[type='range'].astro-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.18);
+      height: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      outline: none;
+    }
+
+    input[type='range'].astro-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 14px;
+      background: #e5e5e5;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+
+    input[type='range'].astro-slider::-moz-range-thumb {
+      width: 12px;
+      height: 14px;
+      background: #e5e5e5;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+
+    .notes-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .notes-scroll::-webkit-scrollbar-track {
+      background: #000000;
+    }
+
+    .notes-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.24);
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-Viewport 3D Three.js WebGL Mount -->
+  <div id="webglContainer" aria-label="Interactive 3D Stellar Lifecycle Explorer"></div>
+
+  <!-- Hover Tooltip for Raycasted 3D Objects -->
+  <div
+    id="hoverTooltip"
+    class="pointer-events-none fixed z-30 hidden rounded-none border border-neutral-700 bg-black px-2.5 py-1 text-[11px] font-mono text-neutral-100"
+  ></div>
+
+  <!-- Diagnostic Status Banner -->
+  <div
+    id="diagToast"
+    role="status"
+    aria-live="polite"
+    class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-30 hidden rounded-none border border-neutral-600 bg-black px-4 py-2 text-xs font-mono text-neutral-200"
+  ></div>
+
+  <!-- Top Header & Physical Telemetry Readouts -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-col gap-2.5 p-3.5 sm:p-5 lg:flex-row lg:items-start lg:justify-between">
+    <div class="pointer-events-auto rounded-none border border-neutral-800 bg-black px-4 py-3">
+      <div class="flex items-center justify-between gap-4">
+        <h1 class="text-lg sm:text-2xl uppercase text-neutral-100">
+          Stellar Lifecycle Explorer
+        </h1>
+        <button
+          id="btnToggleNotes"
+          type="button"
+          aria-expanded="true"
+          aria-controls="stageNotesPanel"
+          class="rounded-none border border-neutral-700 bg-black px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider text-neutral-300 hover:border-neutral-400 hover:text-white transition"
+        >
+          Inspector
+        </button>
+      </div>
+    </div>
+
+    <!-- Physical Telemetry Readout -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-3.5 sm:gap-5 rounded-none border border-neutral-800 bg-black px-4 py-2.5 text-xs font-mono text-neutral-300">
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-neutral-500">Mass</span>
+        <span id="readoutMass" class="text-neutral-100">1.00 M&#9737;</span>
+      </div>
+      <div class="h-6 w-px bg-neutral-800"></div>
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-neutral-500">Stage</span>
+        <span id="readoutStage" class="text-neutral-100">Main Sequence</span>
+      </div>
+      <div class="h-6 w-px bg-neutral-800"></div>
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-neutral-500">Eff. Temp</span>
+        <span id="readoutTemp" class="text-neutral-100">5,770 K</span>
+      </div>
+      <div class="h-6 w-px bg-neutral-800"></div>
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-neutral-500">Radius / Lum</span>
+        <span id="readoutRadiusLum" class="text-neutral-100">1.0 R&#9737; &bull; 1.0 L&#9737;</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Right Side 3D Feature Inspector -->
+  <aside
+    id="stageNotesPanel"
+    aria-label="3D Object Inspector"
+    class="pointer-events-auto fixed top-24 lg:top-28 right-3.5 sm:right-5 z-20 w-[calc(100vw-1.75rem)] max-w-sm rounded-none border border-neutral-800 bg-black p-4 text-neutral-200"
+  >
+    <div class="border-b border-neutral-800 pb-2.5">
+      <h2 id="notesStageHeading" class="text-sm sm:text-base uppercase text-neutral-100">
+        Main Sequence Star
+      </h2>
+    </div>
+
+    <!-- Metrics Grid for Selected 3D Object -->
+    <div id="inspectorMetrics" class="mt-3 grid grid-cols-3 gap-2 rounded-none border border-neutral-800 bg-black p-2.5 text-[11px] font-mono">
+      <div>
+        <span class="block text-[9px] uppercase text-neutral-500">Temp</span>
+        <span id="inspTemp" class="text-neutral-100">5,770 K</span>
+      </div>
+      <div>
+        <span class="block text-[9px] uppercase text-neutral-500">Radius</span>
+        <span id="inspRadius" class="text-neutral-100">1.0 R&#9737;</span>
+      </div>
+      <div>
+        <span class="block text-[9px] uppercase text-neutral-500">Luminosity</span>
+        <span id="inspLum" class="text-neutral-100">1.00 L&#9737;</span>
+      </div>
+    </div>
+
+    <div class="notes-scroll mt-3 max-h-[26vh] lg:max-h-[38vh] overflow-y-auto pr-1 text-xs leading-relaxed text-neutral-300">
+      <p id="notesAstronomyText"></p>
+    </div>
+  </aside>
+
+  <!-- Bottom Controls: Play/Pause, Camera Presets, Zoom, Mass & Lifecycle Stage -->
+  <section
+    aria-label="3D Stellar Lifecycle Controls"
+    class="pointer-events-auto fixed bottom-3.5 left-3.5 right-3.5 sm:bottom-5 sm:left-5 sm:right-5 z-20 mx-auto max-w-5xl rounded-none border border-neutral-800 bg-black p-3.5 sm:p-4"
+  >
+    <div class="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+      <!-- Play / Pause, Camera Presets, Zoom -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="btnPlayPause"
+          type="button"
+          class="flex items-center gap-1.5 rounded-none border border-neutral-700 bg-black px-3 py-2 text-xs font-mono uppercase tracking-wider text-neutral-100 hover:border-neutral-400 transition"
+        >
+          <span id="playPauseIcon">&#10074;&#10074;</span>
+          <span id="playPauseLabel">Pause</span>
+        </button>
+
+        <div class="flex items-center gap-1 rounded-none border border-neutral-800 bg-black p-1">
+          <button
+            type="button"
+            data-cam-preset="full"
+            class="cam-preset-btn rounded-none border border-neutral-400 bg-neutral-900 px-2.5 py-1 text-[11px] font-mono text-neutral-100 transition"
+          >
+            Full Star
+          </button>
+          <button
+            type="button"
+            data-cam-preset="surface"
+            class="cam-preset-btn rounded-none border border-transparent bg-black px-2.5 py-1 text-[11px] font-mono text-neutral-400 hover:text-neutral-100 transition"
+          >
+            Surface &amp; Convection
+          </button>
+          <button
+            type="button"
+            data-cam-preset="envelope"
+            class="cam-preset-btn rounded-none border border-transparent bg-black px-2.5 py-1 text-[11px] font-mono text-neutral-400 hover:text-neutral-100 transition"
+          >
+            Envelope / Remnant
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button
+            id="btnZoomIn"
+            type="button"
+            aria-label="Zoom In"
+            class="rounded-none border border-neutral-700 bg-black px-2.5 py-1.5 text-xs font-mono text-neutral-200 hover:border-neutral-400 transition"
+          >
+            +
+          </button>
+          <button
+            id="btnZoomOut"
+            type="button"
+            aria-label="Zoom Out"
+            class="rounded-none border border-neutral-700 bg-black px-2.5 py-1.5 text-xs font-mono text-neutral-200 hover:border-neutral-400 transition"
+          >
+            &minus;
+          </button>
+        </div>
+      </div>
+
+      <!-- Initial Mass (0.1 to 40 M_sun) & Lifecycle Stage Scrubber -->
+      <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div>
+          <div class="flex items-center justify-between text-[11px] font-mono text-neutral-400 mb-1">
+            <span>Mass (0.1 &ndash; 40 M&#9737;)</span>
+            <span id="massSliderValue" class="text-neutral-100">1.0 M&#9737;</span>
+          </div>
+          <input
+            id="massSlider"
+            type="range"
+            min="0.1"
+            max="40.0"
+            step="0.1"
+            value="1.0"
+            class="astro-slider w-full"
+          />
+          <div class="mt-1.5 flex items-center gap-1.5">
+            <button
+              type="button"
+              data-mass="0.4"
+              class="mass-preset rounded-none border border-neutral-800 bg-black px-2 py-0.5 text-[10px] font-mono text-neutral-400 hover:border-neutral-500 hover:text-neutral-100 transition"
+            >
+              0.4 M&#9737;
+            </button>
+            <button
+              type="button"
+              data-mass="1.0"
+              class="mass-preset rounded-none border border-neutral-400 bg-neutral-900 px-2 py-0.5 text-[10px] font-mono text-neutral-100 transition"
+            >
+              1.0 M&#9737;
+            </button>
+            <button
+              type="button"
+              data-mass="12.0"
+              class="mass-preset rounded-none border border-neutral-800 bg-black px-2 py-0.5 text-[10px] font-mono text-neutral-400 hover:border-neutral-500 hover:text-neutral-100 transition"
+            >
+              12 M&#9737;
+            </button>
+            <button
+              type="button"
+              data-mass="32.0"
+              class="mass-preset rounded-none border border-neutral-800 bg-black px-2 py-0.5 text-[10px] font-mono text-neutral-400 hover:border-neutral-500 hover:text-neutral-100 transition"
+            >
+              32 M&#9737;
+            </button>
+          </div>
+        </div>
+
+        <!-- Lifecycle Stage Selector & Progress Slider -->
+        <div>
+          <div class="flex items-center justify-between text-[11px] font-mono text-neutral-400 mb-1">
+            <span>Lifecycle Stage</span>
+            <span id="lifecycleStageLabel" class="text-neutral-100">Main Sequence</span>
+          </div>
+          <input
+            id="progressSlider"
+            type="range"
+            min="0"
+            max="3.99"
+            step="0.01"
+            value="1.35"
+            class="astro-slider w-full"
+          />
+          <div class="mt-1.5 flex justify-between text-[10px] font-mono text-neutral-400">
+            <button type="button" data-stage-jump="0.38" class="hover:text-neutral-100 transition">Protostar</button>
+            <button type="button" data-stage-jump="1.35" class="hover:text-neutral-100 transition">Main Seq</button>
+            <button type="button" data-stage-jump="2.42" class="hover:text-neutral-100 transition">Giant</button>
+            <button type="button" data-stage-jump="3.45" class="hover:text-neutral-100 transition">Remnant</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Resilient Multi-CDN Loader for Three.js + OrbitControls -->
+  <script>
+    (function loadThreeWithFallbacks() {
+      const THREE_CDNS = [
+        'https://unpkg.com/three@0.160.0/build/three.min.js',
+        'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'
+      ];
+
+      function getOrbitCdnList(src) {
+        if (typeof src !== 'string') {
+          return ['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js'];
+        }
+        if (src.includes('unpkg.com/three@0.160.0')) {
+          return ['https://unpkg.com/three@0.160.0/examples/js/controls/OrbitControls.js'];
+        }
+        if (src.includes('cdn.jsdelivr.net/npm/three@0.160.0')) {
+          return ['https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js'];
+        }
+        return [
+          'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',
+          'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/OrbitControls.min.js'
+        ];
+      }
+
+      function loadScriptSequential(urls, index, onSuccess, onFail) {
+        if (!Array.isArray(urls) || index >= urls.length) {
+          if (typeof onFail === 'function') onFail();
+          return;
+        }
+        try {
+          const script = document.createElement('script');
+          script.src = urls[index];
+          script.async = false;
+          script.onload = () => {
+            if (typeof onSuccess === 'function') onSuccess(urls[index]);
+          };
+          script.onerror = () => {
+            loadScriptSequential(urls, index + 1, onSuccess, onFail);
+          };
+          document.head.appendChild(script);
+        } catch (_err) {
+          loadScriptSequential(urls, index + 1, onSuccess, onFail);
+        }
+      }
+
+      window.__threeReadyPromise = new Promise((resolve) => {
+        try {
+          if (window.THREE && window.THREE.OrbitControls) {
+            resolve({ ok: true, usedFallbackCamera: false });
+            return;
+          }
+
+          loadScriptSequential(
+            THREE_CDNS,
+            0,
+            (loadedThreeUrl) => {
+              if (window.THREE && window.THREE.OrbitControls) {
+                resolve({ ok: true, usedFallbackCamera: false });
+                return;
+              }
+              const orbitCandidates = getOrbitCdnList(loadedThreeUrl);
+              loadScriptSequential(
+                orbitCandidates,
+                0,
+                () => resolve({ ok: Boolean(window.THREE), usedFallbackCamera: !(window.THREE && window.THREE.OrbitControls) }),
+                () => resolve({ ok: Boolean(window.THREE), usedFallbackCamera: true })
+              );
+            },
+            () => resolve({ ok: Boolean(window.THREE), usedFallbackCamera: true })
+          );
+        } catch (_err) {
+          resolve({ ok: false, usedFallbackCamera: true });
+        }
+      });
+    })();
+  </script>
+
+  <script>
+    /**
+     * Interactive 3D Stellar Lifecycle Explorer using Three.js WebGL
+     * All DOM operations, Three.js objects, raycasting, and state updates are guarded.
+     */
+    (function () {
+      'use strict';
+
+      const container = document.getElementById('webglContainer');
+      const hoverTooltip = document.getElementById('hoverTooltip');
+      const diagToast = document.getElementById('diagToast');
+
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseLabel = document.getElementById('playPauseLabel');
+      const camPresetButtons = document.querySelectorAll('[data-cam-preset]');
+      const btnZoomIn = document.getElementById('btnZoomIn');
+      const btnZoomOut = document.getElementById('btnZoomOut');
+
+      const massSlider = document.getElementById('massSlider');
+      const massSliderValue = document.getElementById('massSliderValue');
+      const progressSlider = document.getElementById('progressSlider');
+      const lifecycleStageLabel = document.getElementById('lifecycleStageLabel');
+
+      const readoutMass = document.getElementById('readoutMass');
+      const readoutStage = document.getElementById('readoutStage');
+      const readoutTemp = document.getElementById('readoutTemp');
+      const readoutRadiusLum = document.getElementById('readoutRadiusLum');
+
+      const btnToggleNotes = document.getElementById('btnToggleNotes');
+      const stageNotesPanel = document.getElementById('stageNotesPanel');
+      const notesStageHeading = document.getElementById('notesStageHeading');
+      const inspTemp = document.getElementById('inspTemp');
+      const inspRadius = document.getElementById('inspRadius');
+      const inspLum = document.getElementById('inspLum');
+      const notesAstronomyText = document.getElementById('notesAstronomyText');
+
+      const massPresetButtons = document.querySelectorAll('.mass-preset');
+      const stageJumpButtons = document.querySelectorAll('[data-stage-jump]');
+
+      const state = {
+        width: Math.max(1, window.innerWidth || 1024),
+        height: Math.max(1, window.innerHeight || 768),
+        isPlaying: true,
+        mass: 1.0,
+        progress: 1.35,
+        simTime: 0,
+        activeCameraPreset: 'full',
+        selectedTargetKey: 'star', // 'star' | 'envelope' | 'exoplanet' | 'probe'
+        hoveredTargetKey: null,
+        targetCamPos: { x: 0, y: 2.2, z: 8.8 },
+        targetLookAt: { x: 0, y: 0, z: 0 },
+        cameraLerping: false,
+        useFallbackOrbit: false,
+        fallbackSpherical: { radius: 8.8, theta: 0, phi: 1.31 }
+      };
+
+      const STAGE_NOTES = [
+        {
+          index: 0,
+          name: 'Protostar & Accretion',
+          astronomy:
+            'Collapsing molecular gas forms a central protostar, accretion disk, and bipolar jets prior to sustained core hydrogen fusion.'
+        },
+        {
+          index: 1,
+          name: 'Main Sequence',
+          astronomy:
+            'Core hydrogen fusion balances gravity in hydrostatic equilibrium with convective photospheric transport and orbiting companions.'
+        },
+        {
+          index: 2,
+          name: 'Red Giant / Supergiant',
+          astronomy:
+            'Shell fusion expands the outer convective envelope and lowers surface temperature while driving stellar mass loss.'
+        },
+        {
+          index: 3,
+          name: 'Stellar Remnant',
+          astronomy:
+            'Ejected shells expand around a White Dwarf, Neutron Star, or Black Hole remnant.'
+        }
+      ];
+
+      // Three.js scene references
+      let scene = null;
+      let camera = null;
+      let renderer = null;
+      let controls = null;
+      let starGroup = null;
+      let starMesh = null;
+      let starMaterial = null;
+      let starCanvas = null;
+      let starCtx = null;
+      let starTexture = null;
+      let coronaSprite = null;
+      let coronaTexture = null;
+      let envelopeGroup = null;
+      let shellMesh = null;
+      let accretionDisk = null;
+      let jetGroup = null;
+      let ejectaPoints = null;
+      let orbitBodiesGroup = null;
+      let exoplanetMesh = null;
+      let exoplanetOrbitRing = null;
+      let probeGroup = null;
+      let reticleGroup = null;
+      let reticleOuterRing = null;
+      let reticleInnerRing = null;
+      let starfieldPoints = null;
+      let raycaster = null;
+      let pointerNdc = null;
+      let interactiveObjects = [];
+      let lastFrameSec = null;
+
+      function showDiagToast(msg) {
+        if (!diagToast) return;
+        diagToast.textContent = String(msg || '');
+        diagToast.classList.remove('hidden');
+      }
+
+      function createPhotosphereCanvasTexture() {
+        try {
+          if (!window.THREE || typeof document === 'undefined') return null;
+          starCanvas = document.createElement('canvas');
+          starCanvas.width = 512;
+          starCanvas.height = 256;
+          starCtx = starCanvas.getContext('2d');
+          if (!starCtx) return null;
+          starTexture = new THREE.CanvasTexture(starCanvas);
+          starTexture.wrapS = THREE.RepeatWrapping;
+          starTexture.wrapT = THREE.ClampToEdgeWrapping;
+          return starTexture;
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      function createCoronaSpriteTexture() {
+        try {
+          if (!window.THREE || typeof document === 'undefined') return null;
+          const c = document.createElement('canvas');
+          c.width = 256;
+          c.height = 256;
+          const gctx = c.getContext('2d');
+          if (!gctx) return null;
+          const grad = gctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+          grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+          grad.addColorStop(0.25, 'rgba(255, 245, 210, 0.52)');
+          grad.addColorStop(0.58, 'rgba(255, 220, 150, 0.16)');
+          grad.addColorStop(1.0, 'rgba(255, 200, 120, 0.0)');
+          gctx.fillStyle = grad;
+          gctx.fillRect(0, 0, 256, 256);
+          coronaTexture = new THREE.CanvasTexture(c);
+          return coronaTexture;
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      function updatePhotosphereTexture(colorRgb, timeSec, stageIdx, remnantType) {
+        if (!starCtx || !starTexture || !starCanvas || !colorRgb) return;
+        try {
+          const w = starCanvas.width;
+          const h = starCanvas.height;
+
+          const baseHex = `rgb(${colorRgb.r}, ${colorRgb.g}, ${colorRgb.b})`;
+          const brightHex = `rgb(${Math.min(255, colorRgb.r + 65)}, ${Math.min(255, colorRgb.g + 65)}, ${Math.min(255, colorRgb.b + 65)})`;
+          const darkHex = `rgb(${Math.max(0, colorRgb.r - 75)}, ${Math.max(0, colorRgb.g - 75)}, ${Math.max(0, colorRgb.b - 75)})`;
+
+          const grad = starCtx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0.0, darkHex);
+          grad.addColorStop(0.22, baseHex);
+          grad.addColorStop(0.5, brightHex);
+          grad.addColorStop(0.78, baseHex);
+          grad.addColorStop(1.0, darkHex);
+
+          starCtx.fillStyle = grad;
+          starCtx.fillRect(0, 0, w, h);
+
+          const cellCount = stageIdx === 3 && remnantType === 'Neutron Star' ? 18 : 54;
+          for (let i = 0; i < cellCount; i++) {
+            const seed = i * 73.17;
+            const x = (((seed * 19.3 + timeSec * (10 + (i % 7) * 2.5)) % w) + w) % w;
+            const y = 26 + (((seed * 11.7 + Math.sin(timeSec * 0.6 + i) * 8) % (h - 52)) + (h - 52)) % (h - 52);
+            const rad = 6 + (i % 5) * 3.8 + Math.sin(timeSec * 1.6 + i) * 1.6;
+            const alpha = 0.09 + 0.06 * Math.cos(timeSec * 1.9 + i * 1.3);
+
+            const cg = starCtx.createRadialGradient(x, y, 0.5, x, y, rad);
+            cg.addColorStop(0, `rgba(255, 252, 240, ${alpha})`);
+            cg.addColorStop(1, 'rgba(255, 252, 240, 0)');
+            starCtx.fillStyle = cg;
+            starCtx.beginPath();
+            starCtx.arc(x, y, rad, 0, Math.PI * 2);
+            starCtx.fill();
+          }
+
+          starTexture.needsUpdate = true;
+        } catch (_err) {
+          // Ignore canvas drawing failures
+        }
+      }
+
+      function getRemnantType(mass) {
+        if (mass < 8.0) return 'White Dwarf';
+        if (mass < 20.0) return 'Neutron Star';
+        return 'Black Hole';
+      }
+
+      function kelvinToRgb(kelvin) {
+        const temp = Math.max(1800, Math.min(40000, Number(kelvin) || 5770)) / 100;
+        let r = 255;
+        let g = 255;
+        let b = 255;
+        if (temp <= 66) {
+          r = 255;
+          g = 99.4708025861 * Math.log(temp) - 161.1195681661;
+          b = temp <= 19 ? 0 : 138.5177312231 * Math.log(temp - 10) - 305.0447927307;
+        } else {
+          r = 329.698727446 * Math.pow(temp - 60, -0.1332047592);
+          g = 288.1221695283 * Math.pow(temp - 60, -0.0755148492);
+          b = 255;
+        }
+        return {
+          r: Math.max(0, Math.min(255, Math.round(r))),
+          g: Math.max(0, Math.min(255, Math.round(g))),
+          b: Math.max(0, Math.min(255, Math.round(b)))
+        };
+      }
+
+      function computeStellarPhysics() {
+        const p = Math.max(0, Math.min(3.999, Number(state.progress) || 0));
+        const stageIdx = Math.min(3, Math.floor(p));
+        const stageFrac = p - stageIdx;
+
+        const m = Math.max(0.1, Math.min(40.0, Number(state.mass) || 1.0));
+        const logNorm = (Math.log10(m) - Math.log10(0.1)) / (Math.log10(40.0) - Math.log10(0.1));
+
+        const msTemp = 3100 + Math.pow(logNorm, 1.15) * 31000;
+        const msRadiusSolar = Math.pow(m, 0.74);
+        const msLumSolar = Math.pow(m, 3.2);
+        const remnantType = getRemnantType(m);
+
+        let temp = msTemp;
+        let radiusSolar = msRadiusSolar;
+        let lumSolar = msLumSolar;
+        let visualRadius3D = 1.05 + Math.pow(logNorm, 0.75) * 0.95;
+
+        if (stageIdx === 0) {
+          temp = 2050 + (msTemp * 0.72 - 2050) * stageFrac;
+          radiusSolar = msRadiusSolar * (1.85 - 0.55 * stageFrac);
+          lumSolar = msLumSolar * (0.45 + 0.55 * stageFrac);
+          visualRadius3D = (1.1 + logNorm * 0.7) * (1.35 - 0.25 * stageFrac);
+        } else if (stageIdx === 1) {
+          temp = msTemp;
+          radiusSolar = msRadiusSolar * (1 + 0.08 * stageFrac);
+          lumSolar = msLumSolar * (1 + 0.18 * stageFrac);
+          visualRadius3D = 1.05 + Math.pow(logNorm, 0.75) * 0.95;
+        } else if (stageIdx === 2) {
+          const giantTemp = m < 3.0 ? 3150 + logNorm * 550 : 3450 + logNorm * 1650;
+          const swell = Math.sin(stageFrac * Math.PI * 0.5);
+          temp = msTemp + (giantTemp - msTemp) * Math.min(1, stageFrac * 1.45);
+          radiusSolar = msRadiusSolar * (1 + swell * (14 + logNorm * 65));
+          lumSolar = msLumSolar * (1 + swell * (18 + logNorm * 140));
+          visualRadius3D = (1.15 + logNorm * 0.85) * (1.45 + swell * 1.15);
+        } else {
+          if (remnantType === 'White Dwarf') {
+            temp = Math.round(26000 * (1 - stageFrac * 0.45) + 5500);
+            radiusSolar = 0.012;
+            lumSolar = Math.max(0.001, msLumSolar * 0.004 * (1 - stageFrac * 0.5));
+            visualRadius3D = 0.56;
+          } else if (remnantType === 'Neutron Star') {
+            temp = 40000;
+            radiusSolar = 0.00002;
+            lumSolar = msLumSolar * 0.08;
+            visualRadius3D = 0.44;
+          } else {
+            temp = 0;
+            radiusSolar = Math.max(0.01, m * 0.0043);
+            lumSolar = msLumSolar * 0.25;
+            visualRadius3D = 0.72 + logNorm * 0.45;
+          }
+        }
+
+        const color = kelvinToRgb(temp > 0 ? temp : 14000);
+
+        return {
+          stageIdx,
+          stageFrac,
+          stageName: STAGE_NOTES[stageIdx].name,
+          temp,
+          radiusSolar,
+          lumSolar,
+          visualRadius3D,
+          color,
+          remnantType
+        };
+      }
+
+      function formatSolarValue(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return '0.0';
+        if (num >= 1000) return `${(num / 1000).toFixed(1)}k`;
+        if (num >= 10) return num.toFixed(1);
+        if (num >= 0.1) return num.toFixed(2);
+        return num.toExponential(1);
+      }
+
+      function syncUI() {
+        try {
+          const phys = computeStellarPhysics();
+          const note = STAGE_NOTES[phys.stageIdx] || STAGE_NOTES[1];
+
+          if (massSliderValue) massSliderValue.textContent = `${state.mass.toFixed(1)} M☉`;
+          if (readoutMass) readoutMass.textContent = `${state.mass.toFixed(2)} M☉`;
+          if (readoutStage) readoutStage.textContent = phys.stageName;
+          if (lifecycleStageLabel) lifecycleStageLabel.textContent = phys.stageName;
+
+          const tempStr =
+            phys.stageIdx === 3 && phys.remnantType === 'Black Hole'
+              ? 'Accretion / Horizon'
+              : `${Math.round(phys.temp).toLocaleString()} K`;
+
+          if (readoutTemp) readoutTemp.textContent = tempStr;
+          if (readoutRadiusLum) {
+            readoutRadiusLum.textContent = `${formatSolarValue(phys.radiusSolar)} R☉ • ${formatSolarValue(phys.lumSolar)} L☉`;
+          }
+
+          if (state.selectedTargetKey === 'exoplanet') {
+            if (notesStageHeading) notesStageHeading.textContent = 'Exoplanet';
+            if (inspTemp) inspTemp.textContent = `${Math.max(120, Math.round(phys.temp * 0.045))} K`;
+            if (inspRadius) inspRadius.textContent = '1.25 R⊕';
+            if (inspLum) inspLum.textContent = 'Reflected';
+            if (notesAstronomyText) {
+              notesAstronomyText.textContent =
+                'Orbital companion in a Keplerian trajectory around the central object.';
+            }
+          } else if (state.selectedTargetKey === 'probe') {
+            if (notesStageHeading) notesStageHeading.textContent = 'Heliophysics Probe';
+            if (inspTemp) inspTemp.textContent = '295 K';
+            if (inspRadius) inspRadius.textContent = '3.4 m';
+            if (inspLum) inspLum.textContent = 'Telemetry';
+            if (notesAstronomyText) {
+              notesAstronomyText.textContent =
+                'Spacecraft marker sampling plasma and magnetic fields near the star.';
+            }
+          } else if (state.selectedTargetKey === 'envelope') {
+            if (notesStageHeading) {
+              notesStageHeading.textContent =
+                phys.stageIdx === 0
+                  ? 'Accretion Disk & Jets'
+                  : phys.stageIdx === 3
+                  ? `${phys.remnantType} Ejecta & Disk`
+                  : 'Circumstellar Envelope';
+            }
+            if (inspTemp) inspTemp.textContent = tempStr;
+            if (inspRadius) inspRadius.textContent = `${formatSolarValue(phys.radiusSolar * 2.4)} R☉`;
+            if (inspLum) inspLum.textContent = `${formatSolarValue(phys.lumSolar * 0.35)} L☉`;
+            if (notesAstronomyText) notesAstronomyText.textContent = note.astronomy;
+          } else {
+            if (notesStageHeading) {
+              notesStageHeading.textContent =
+                phys.stageIdx === 3 ? `${phys.remnantType} Remnant` : `${phys.stageName} Star`;
+            }
+            if (inspTemp) inspTemp.textContent = tempStr;
+            if (inspRadius) inspRadius.textContent = `${formatSolarValue(phys.radiusSolar)} R☉`;
+            if (inspLum) inspLum.textContent = `${formatSolarValue(phys.lumSolar)} L☉`;
+            if (notesAstronomyText) notesAstronomyText.textContent = note.astronomy;
+          }
+
+          if (massPresetButtons && massPresetButtons.length) {
+            massPresetButtons.forEach((btn) => {
+              const pVal = parseFloat(btn.dataset.mass);
+              const active = Number.isFinite(pVal) && Math.abs(state.mass - pVal) < 0.08;
+              btn.className = active
+                ? 'mass-preset rounded-none border border-neutral-400 bg-neutral-900 px-2 py-0.5 text-[10px] font-mono text-neutral-100 transition'
+                : 'mass-preset rounded-none border border-neutral-800 bg-black px-2 py-0.5 text-[10px] font-mono text-neutral-400 hover:border-neutral-500 hover:text-neutral-100 transition';
+            });
+          }
+        } catch (_err) {
+          // Guard against unexpected UI update errors
+        }
+      }
+
+      function applyCameraPreset(presetName) {
+        try {
+          state.activeCameraPreset = presetName;
+          const phys = computeStellarPhysics();
+          const r = phys.visualRadius3D;
+
+          if (presetName === 'surface') {
+            state.targetCamPos = { x: 0, y: r * 0.45, z: r * 2.45 + 1.2 };
+            state.targetLookAt = { x: 0, y: 0, z: 0 };
+          } else if (presetName === 'envelope') {
+            state.targetCamPos = { x: 0, y: r * 2.2 + 2.4, z: r * 4.4 + 4.8 };
+            state.targetLookAt = { x: 0, y: 0, z: 0 };
+          } else {
+            state.targetCamPos = { x: 0, y: 2.2, z: r * 3.5 + 5.2 };
+            state.targetLookAt = { x: 0, y: 0, z: 0 };
+          }
+          state.cameraLerping = true;
+
+          if (state.useFallbackOrbit) {
+            const dx = state.targetCamPos.x - state.targetLookAt.x;
+            const dy = state.targetCamPos.y - state.targetLookAt.y;
+            const dz = state.targetCamPos.z - state.targetLookAt.z;
+            const rad = Math.max(1.8, Math.hypot(dx, dy, dz));
+            state.fallbackSpherical.radius = rad;
+            state.fallbackSpherical.theta = Math.atan2(dx, dz);
+            state.fallbackSpherical.phi = Math.acos(Math.max(-0.98, Math.min(0.98, dy / rad)));
+          }
+
+          if (camPresetButtons && camPresetButtons.length) {
+            camPresetButtons.forEach((btn) => {
+              const isActive = btn.dataset.camPreset === presetName;
+              btn.className = isActive
+                ? 'cam-preset-btn rounded-none border border-neutral-400 bg-neutral-900 px-2.5 py-1 text-[11px] font-mono text-neutral-100 transition'
+                : 'cam-preset-btn rounded-none border border-transparent bg-black px-2.5 py-1 text-[11px] font-mono text-neutral-400 hover:text-neutral-100 transition';
+            });
+          }
+        } catch (_err) {
+          // Safe guard
+        }
+      }
+
+      function initThreeScene(usedFallbackCamera) {
+        if (!window.THREE || !container) {
+          showDiagToast('Three.js unavailable.');
+          return false;
+        }
+
+        try {
+          renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(state.width, state.height);
+          if (THREE.ACESFilmicToneMapping) {
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.1;
+          }
+
+          container.innerHTML = '';
+          container.appendChild(renderer.domElement);
+
+          scene = new THREE.Scene();
+          scene.background = new THREE.Color(0x03050a);
+
+          camera = new THREE.PerspectiveCamera(45, state.width / state.height, 0.1, 220);
+          camera.position.set(state.targetCamPos.x, state.targetCamPos.y, state.targetCamPos.z);
+
+          if (THREE.OrbitControls && !usedFallbackCamera) {
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.065;
+            controls.minDistance = 1.6;
+            controls.maxDistance = 42;
+            controls.addEventListener('start', () => {
+              state.cameraLerping = false;
+            });
+            state.useFallbackOrbit = false;
+          } else {
+            state.useFallbackOrbit = true;
+            const dx = camera.position.x;
+            const dy = camera.position.y;
+            const dz = camera.position.z;
+            const rad = Math.max(1.8, Math.hypot(dx, dy, dz));
+            state.fallbackSpherical.radius = rad;
+            state.fallbackSpherical.theta = Math.atan2(dx, dz);
+            state.fallbackSpherical.phi = Math.acos(Math.max(-0.98, Math.min(0.98, dy / rad)));
+          }
+
+          const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.45);
+          scene.add(ambientLight);
+
+          const starPointLight = new THREE.PointLight(0xfff4d6, 3.2, 85, 0.8);
+          scene.add(starPointLight);
+
+          // Background starfield
+          const starPositions = new Float32Array(900 * 3);
+          for (let i = 0; i < 900; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const dist = 55 + Math.random() * 55;
+            starPositions[i * 3] = dist * Math.sin(phi) * Math.cos(theta);
+            starPositions[i * 3 + 1] = dist * Math.cos(phi);
+            starPositions[i * 3 + 2] = dist * Math.sin(phi) * Math.sin(theta);
+          }
+          const starfieldGeo = new THREE.BufferGeometry();
+          starfieldGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+          const starfieldMat = new THREE.PointsMaterial({
+            color: 0xe2e8f0,
+            size: 0.24,
+            transparent: true,
+            opacity: 0.72
+          });
+          starfieldPoints = new THREE.Points(starfieldGeo, starfieldMat);
+          scene.add(starfieldPoints);
+
+          // Primary 3D Star Group
+          starGroup = new THREE.Group();
+          scene.add(starGroup);
+
+          const tex = createPhotosphereCanvasTexture();
+          const starGeo = new THREE.SphereGeometry(1, 64, 64);
+          starMaterial = new THREE.MeshStandardMaterial({
+            map: tex || null,
+            emissiveMap: tex || null,
+            emissive: new THREE.Color(0xffdfa0),
+            emissiveIntensity: 1.45,
+            roughness: 0.55,
+            metalness: 0.0
+          });
+          starMesh = new THREE.Mesh(starGeo, starMaterial);
+          starMesh.userData = { targetKey: 'star', label: 'Star Photosphere' };
+          starGroup.add(starMesh);
+
+          // Corona Sprite
+          const coronaTex = createCoronaSpriteTexture();
+          if (coronaTex) {
+            const coronaMat = new THREE.SpriteMaterial({
+              map: coronaTex,
+              color: 0xffe6a8,
+              transparent: true,
+              opacity: 0.75,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            });
+            coronaSprite = new THREE.Sprite(coronaMat);
+            coronaSprite.scale.set(4.4, 4.4, 1);
+            starGroup.add(coronaSprite);
+          }
+
+          // Envelope / Accretion / Jets / Ejecta Group
+          envelopeGroup = new THREE.Group();
+          scene.add(envelopeGroup);
+
+          const shellGeo = new THREE.SphereGeometry(1, 48, 48);
+          const shellMat = new THREE.MeshBasicMaterial({
+            color: 0x7dd3fc,
+            transparent: true,
+            opacity: 0.14,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+          });
+          shellMesh = new THREE.Mesh(shellGeo, shellMat);
+          shellMesh.userData = { targetKey: 'envelope', label: 'Circumstellar Shell' };
+          envelopeGroup.add(shellMesh);
+
+          const diskGeo = new THREE.RingGeometry(1.35, 3.3, 64);
+          const diskMat = new THREE.MeshBasicMaterial({
+            color: 0xfbbf24,
+            transparent: true,
+            opacity: 0.36,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+          });
+          accretionDisk = new THREE.Mesh(diskGeo, diskMat);
+          accretionDisk.rotation.x = Math.PI * 0.42;
+          accretionDisk.userData = { targetKey: 'envelope', label: 'Accretion Disk' };
+          envelopeGroup.add(accretionDisk);
+
+          jetGroup = new THREE.Group();
+          const jetGeo = new THREE.ConeGeometry(0.28, 4.6, 20, 1, true);
+          const jetMat = new THREE.MeshBasicMaterial({
+            color: 0x93c5fd,
+            transparent: true,
+            opacity: 0.25,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+          });
+          const northJet = new THREE.Mesh(jetGeo, jetMat);
+          northJet.position.y = 2.6;
+          northJet.userData = { targetKey: 'envelope', label: 'Bipolar Jet' };
+
+          const southJet = new THREE.Mesh(jetGeo, jetMat);
+          southJet.rotation.x = Math.PI;
+          southJet.position.y = -2.6;
+          southJet.userData = { targetKey: 'envelope', label: 'Bipolar Jet' };
+
+          jetGroup.add(northJet, southJet);
+          envelopeGroup.add(jetGroup);
+
+          const ejectaCount = 320;
+          const ejectaPos = new Float32Array(ejectaCount * 3);
+          for (let i = 0; i < ejectaCount; i++) {
+            const th = Math.random() * Math.PI * 2;
+            const ph = Math.acos(2 * Math.random() - 1);
+            const rad = 1.6 + Math.random() * 2.6;
+            ejectaPos[i * 3] = rad * Math.sin(ph) * Math.cos(th);
+            ejectaPos[i * 3 + 1] = rad * Math.cos(ph);
+            ejectaPos[i * 3 + 2] = rad * Math.sin(ph) * Math.sin(th);
+          }
+          const ejectaGeo = new THREE.BufferGeometry();
+          ejectaGeo.setAttribute('position', new THREE.BufferAttribute(ejectaPos, 3));
+          const ejectaMat = new THREE.PointsMaterial({
+            color: 0xfde68a,
+            size: 0.11,
+            transparent: true,
+            opacity: 0.55,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          });
+          ejectaPoints = new THREE.Points(ejectaGeo, ejectaMat);
+          ejectaPoints.userData = { targetKey: 'envelope', label: 'Ejecta Shell' };
+          envelopeGroup.add(ejectaPoints);
+
+          // Orbiting Exoplanet & Probe Markers
+          orbitBodiesGroup = new THREE.Group();
+          scene.add(orbitBodiesGroup);
+
+          const orbitRadius = 4.6;
+          const orbitCurveGeo = new THREE.RingGeometry(orbitRadius - 0.015, orbitRadius + 0.015, 96);
+          const orbitCurveMat = new THREE.MeshBasicMaterial({
+            color: 0x64748b,
+            transparent: true,
+            opacity: 0.28,
+            side: THREE.DoubleSide
+          });
+          exoplanetOrbitRing = new THREE.Mesh(orbitCurveGeo, orbitCurveMat);
+          exoplanetOrbitRing.rotation.x = Math.PI / 2;
+          orbitBodiesGroup.add(exoplanetOrbitRing);
+
+          const exoGeo = new THREE.SphereGeometry(0.24, 24, 24);
+          const exoMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 0.35,
+            roughness: 0.65
+          });
+          exoplanetMesh = new THREE.Mesh(exoGeo, exoMat);
+          exoplanetMesh.userData = { targetKey: 'exoplanet', label: 'Exoplanet' };
+          orbitBodiesGroup.add(exoplanetMesh);
+
+          probeGroup = new THREE.Group();
+          const probeBody = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.16, 0),
+            new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.45 })
+          );
+          const probeRing = new THREE.Mesh(
+            new THREE.TorusGeometry(0.26, 0.02, 8, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.75 })
+          );
+          probeRing.rotation.x = Math.PI / 3;
+          probeGroup.add(probeBody, probeRing);
+          probeBody.userData = { targetKey: 'probe', label: 'Heliophysics Probe' };
+          probeRing.userData = { targetKey: 'probe', label: 'Heliophysics Probe' };
+          orbitBodiesGroup.add(probeGroup);
+
+          // 3D Target Reticle
+          reticleGroup = new THREE.Group();
+          reticleOuterRing = new THREE.Mesh(
+            new THREE.RingGeometry(1.22, 1.27, 64),
+            new THREE.MeshBasicMaterial({
+              color: 0xe5e5e5,
+              transparent: true,
+              opacity: 0.75,
+              side: THREE.DoubleSide,
+              depthWrite: false
+            })
+          );
+          reticleInnerRing = new THREE.Mesh(
+            new THREE.RingGeometry(1.12, 1.15, 64),
+            new THREE.MeshBasicMaterial({
+              color: 0xa3a3a3,
+              transparent: true,
+              opacity: 0.5,
+              side: THREE.DoubleSide,
+              depthWrite: false
+            })
+          );
+          reticleGroup.add(reticleOuterRing, reticleInnerRing);
+          scene.add(reticleGroup);
+
+          interactiveObjects = [
+            starMesh,
+            shellMesh,
+            accretionDisk,
+            northJet,
+            southJet,
+            exoplanetMesh,
+            probeBody,
+            probeRing
+          ].filter(Boolean);
+
+          raycaster = new THREE.Raycaster();
+          pointerNdc = new THREE.Vector2();
+
+          return true;
+        } catch (err) {
+          showDiagToast(`Renderer initialization failed: ${err && err.message ? err.message : 'Unknown error'}`);
+          return false;
+        }
+      }
+
+      function updateTargetReticle(phys, dt) {
+        if (!reticleGroup || !camera || !reticleOuterRing || !reticleInnerRing) return;
+
+        let worldX = 0;
+        let worldY = 0;
+        let worldZ = 0;
+        let radius = phys.visualRadius3D;
+
+        if (state.selectedTargetKey === 'exoplanet' && exoplanetMesh && exoplanetMesh.position) {
+          worldX = exoplanetMesh.position.x;
+          worldY = exoplanetMesh.position.y;
+          worldZ = exoplanetMesh.position.z;
+          radius = 0.36;
+        } else if (state.selectedTargetKey === 'probe' && probeGroup && probeGroup.position) {
+          worldX = probeGroup.position.x;
+          worldY = probeGroup.position.y;
+          worldZ = probeGroup.position.z;
+          radius = 0.38;
+        } else if (state.selectedTargetKey === 'envelope') {
+          radius = Math.max(phys.visualRadius3D * 1.45, 1.6);
+        }
+
+        reticleGroup.position.set(worldX, worldY, worldZ);
+        reticleGroup.scale.setScalar(radius);
+        reticleGroup.lookAt(camera.position);
+        reticleOuterRing.rotation.z += dt * 0.6;
+        reticleInnerRing.rotation.z -= dt * 0.9;
+      }
+
+      function updateThreeVisuals(phys, dt) {
+        if (!window.THREE || !phys) return;
+
+        try {
+          const c = phys.color;
+          const threeColor = new THREE.Color(c.r / 255, c.g / 255, c.b / 255);
+
+          updatePhotosphereTexture(c, state.simTime, phys.stageIdx, phys.remnantType);
+
+          if (starGroup) starGroup.scale.setScalar(phys.visualRadius3D);
+          if (starMesh) starMesh.rotation.y += dt * 0.25;
+
+          const isBlackHole = phys.stageIdx === 3 && phys.remnantType === 'Black Hole';
+          if (starMaterial) {
+            if (isBlackHole) {
+              starMaterial.color.setHex(0x04060c);
+              starMaterial.emissive.setHex(0x000000);
+              starMaterial.emissiveIntensity = 0.0;
+            } else {
+              starMaterial.color.copy(threeColor);
+              starMaterial.emissive.copy(threeColor);
+              starMaterial.emissiveIntensity = phys.stageIdx === 3 ? 1.85 : 1.45;
+            }
+          }
+
+          if (coronaSprite && coronaSprite.material) {
+            coronaSprite.material.color.copy(isBlackHole ? new THREE.Color(0xfbbf24) : threeColor);
+            coronaSprite.material.opacity = isBlackHole ? 0.25 : phys.stageIdx === 1 ? 0.78 : 0.58;
+            const coronaScale = phys.stageIdx === 2 ? 2.55 : 3.6;
+            coronaSprite.scale.set(coronaScale, coronaScale, 1);
+          }
+
+          if (accretionDisk) {
+            accretionDisk.visible = phys.stageIdx === 0 || isBlackHole;
+            if (accretionDisk.visible) {
+              accretionDisk.rotation.z += dt * (isBlackHole ? 1.4 : 0.65);
+              accretionDisk.scale.setScalar(isBlackHole ? 1.45 : 1.15);
+              if (accretionDisk.material) {
+                accretionDisk.material.color.copy(isBlackHole ? new THREE.Color(0xfbbf24) : threeColor);
+              }
+            }
+          }
+
+          if (jetGroup) {
+            jetGroup.visible = phys.stageIdx === 0 || (phys.stageIdx === 3 && phys.remnantType === 'Neutron Star');
+          }
+
+          if (shellMesh) {
+            shellMesh.visible = phys.stageIdx === 2 || phys.stageIdx === 3;
+            if (shellMesh.visible) {
+              const shellScale =
+                phys.stageIdx === 2
+                  ? phys.visualRadius3D * (1.28 + 0.14 * Math.sin(state.simTime * 1.2))
+                  : phys.visualRadius3D * (2.2 + ((state.simTime * 0.35) % 1.4));
+              shellMesh.scale.setScalar(shellScale);
+              if (shellMesh.material) {
+                shellMesh.material.color.copy(threeColor);
+                shellMesh.material.opacity = phys.stageIdx === 2 ? 0.12 : 0.18;
+              }
+            }
+          }
+
+          if (ejectaPoints) {
+            ejectaPoints.visible = phys.stageIdx === 0 || phys.stageIdx === 2 || phys.stageIdx === 3;
+            if (ejectaPoints.visible) {
+              ejectaPoints.rotation.y += dt * 0.18;
+              const ejScale = phys.stageIdx === 3 ? 1.45 + 0.25 * Math.sin(state.simTime) : 1.05;
+              ejectaPoints.scale.setScalar(ejScale);
+              if (ejectaPoints.material) ejectaPoints.material.color.copy(threeColor);
+            }
+          }
+
+          const exoAngle = state.simTime * 0.42;
+          const exoR = Math.max(3.6, phys.visualRadius3D + 2.5);
+          if (exoplanetMesh) {
+            exoplanetMesh.position.set(Math.cos(exoAngle) * exoR, 0, Math.sin(exoAngle) * exoR);
+          }
+
+          const probeAngle = -state.simTime * 0.68 + 1.4;
+          const probeR = exoR * 0.72;
+          if (probeGroup) {
+            probeGroup.position.set(
+              Math.cos(probeAngle) * probeR,
+              Math.sin(state.simTime * 1.1) * 0.45,
+              Math.sin(probeAngle) * probeR
+            );
+            probeGroup.rotation.y += dt * 1.2;
+          }
+
+          if (starfieldPoints) {
+            starfieldPoints.rotation.y += dt * 0.012;
+          }
+
+          updateTargetReticle(phys, dt);
+        } catch (_err) {
+          // Safe guard
+        }
+      }
+
+      function performRaycast(clientX, clientY, isClick) {
+        if (!raycaster || !camera || !pointerNdc || !renderer || !renderer.domElement || interactiveObjects.length === 0) {
+          return;
+        }
+
+        try {
+          const rect = renderer.domElement.getBoundingClientRect();
+          if (!rect || rect.width <= 0 || rect.height <= 0) return;
+
+          pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+          pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+          raycaster.setFromCamera(pointerNdc, camera);
+          const hits = raycaster.intersectObjects(interactiveObjects, false);
+
+          if (Array.isArray(hits) && hits.length > 0 && hits[0] && hits[0].object) {
+            const hitObj = hits[0].object;
+            const uData = hitObj.userData || {};
+            const key = uData.targetKey || 'star';
+            const label = uData.label || 'Object';
+
+            state.hoveredTargetKey = key;
+            renderer.domElement.style.cursor = 'pointer';
+            if (hoverTooltip) {
+              hoverTooltip.textContent = `${label} — Click to inspect`;
+              hoverTooltip.style.left = `${Math.min(Math.max(8, window.innerWidth - 200), clientX + 14)}px`;
+              hoverTooltip.style.top = `${Math.max(12, clientY - 28)}px`;
+              hoverTooltip.classList.remove('hidden');
+            }
+
+            if (isClick) {
+              state.selectedTargetKey = key;
+              syncUI();
+            }
+          } else {
+            state.hoveredTargetKey = null;
+            renderer.domElement.style.cursor = 'grab';
+            if (hoverTooltip) hoverTooltip.classList.add('hidden');
+          }
+        } catch (_err) {
+          // Safe guard
+        }
+      }
+
+      function animate(timestamp) {
+        try {
+          const nowSec = (Number(timestamp) || 0) * 0.001;
+          const prevSec = lastFrameSec === null ? nowSec : lastFrameSec;
+          lastFrameSec = nowSec;
+          const dt = Math.min(0.05, Math.max(0.001, nowSec - prevSec));
+
+          if (state.isPlaying) {
+            state.simTime += dt;
+            state.progress += dt * 0.045;
+            if (state.progress >= 4.0) {
+              state.progress -= 4.0;
+            }
+            if (progressSlider) progressSlider.value = state.progress.toFixed(2);
+            syncUI();
+          }
+
+          if (camera && window.THREE) {
+            if (state.useFallbackOrbit) {
+              const sp = state.fallbackSpherical;
+              const sinPhi = Math.sin(sp.phi);
+              camera.position.set(
+                state.targetLookAt.x + sp.radius * sinPhi * Math.sin(sp.theta),
+                state.targetLookAt.y + sp.radius * Math.cos(sp.phi),
+                state.targetLookAt.z + sp.radius * sinPhi * Math.cos(sp.theta)
+              );
+              camera.lookAt(state.targetLookAt.x, state.targetLookAt.y, state.targetLookAt.z);
+            } else {
+              if (state.cameraLerping) {
+                const desiredPos = new THREE.Vector3(state.targetCamPos.x, state.targetCamPos.y, state.targetCamPos.z);
+                camera.position.lerp(desiredPos, 0.08);
+                if (controls && controls.target) {
+                  const desiredTarget = new THREE.Vector3(state.targetLookAt.x, state.targetLookAt.y, state.targetLookAt.z);
+                  controls.target.lerp(desiredTarget, 0.08);
+                }
+                if (camera.position.distanceTo(desiredPos) < 0.03) {
+                  state.cameraLerping = false;
+                }
+              }
+
+              if (controls && typeof controls.update === 'function') {
+                controls.update();
+              }
+            }
+          }
+
+          const phys = computeStellarPhysics();
+          updateThreeVisuals(phys, dt);
+
+          if (renderer && scene && camera) {
+            renderer.render(scene, camera);
+          }
+        } catch (_err) {
+          // Keep render loop alive
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      function setPlaying(playing) {
+        state.isPlaying = Boolean(playing);
+        if (playPauseIcon) playPauseIcon.innerHTML = state.isPlaying ? '&#10074;&#10074;' : '&#9654;';
+        if (playPauseLabel) playPauseLabel.textContent = state.isPlaying ? 'Pause' : 'Play';
+      }
+
+      function zoomCameraBy(factor) {
+        try {
+          if (state.useFallbackOrbit) {
+            state.fallbackSpherical.radius = Math.max(
+              1.8,
+              Math.min(42, state.fallbackSpherical.radius * factor)
+            );
+            return;
+          }
+          if (!camera || !controls || !controls.target) return;
+          state.cameraLerping = false;
+          const offset = camera.position.clone().sub(controls.target);
+          const nextLen = Math.max(1.6, Math.min(42, offset.length() * factor));
+          offset.setLength(nextLen);
+          camera.position.copy(controls.target).add(offset);
+          if (typeof controls.update === 'function') controls.update();
+        } catch (_err) {
+          // Safe guard
+        }
+      }
+
+      function bindEvents() {
+        window.addEventListener('resize', () => {
+          state.width = Math.max(1, window.innerWidth || 1024);
+          state.height = Math.max(1, window.innerHeight || 768);
+          if (camera && renderer) {
+            camera.aspect = state.width / state.height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(state.width, state.height);
+          }
+        });
+
+        if (btnPlayPause) {
+          btnPlayPause.addEventListener('click', () => {
+            setPlaying(!state.isPlaying);
+          });
+        }
+
+        if (camPresetButtons && camPresetButtons.length) {
+          camPresetButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+              applyCameraPreset(btn.dataset.camPreset || 'full');
+            });
+          });
+        }
+
+        if (btnZoomIn) {
+          btnZoomIn.addEventListener('click', () => zoomCameraBy(0.82));
+        }
+        if (btnZoomOut) {
+          btnZoomOut.addEventListener('click', () => zoomCameraBy(1.22));
+        }
+
+        if (massSlider) {
+          massSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e && e.target ? e.target.value : NaN);
+            if (Number.isFinite(val)) {
+              state.mass = Math.max(0.1, Math.min(40.0, val));
+              syncUI();
+            }
+          });
+        }
+
+        if (massPresetButtons && massPresetButtons.length) {
+          massPresetButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const val = parseFloat(btn.dataset.mass);
+              if (Number.isFinite(val)) {
+                state.mass = val;
+                if (massSlider) massSlider.value = val.toFixed(1);
+                syncUI();
+              }
+            });
+          });
+        }
+
+        if (progressSlider) {
+          progressSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e && e.target ? e.target.value : NaN);
+            if (Number.isFinite(val)) {
+              state.progress = Math.max(0, Math.min(3.99, val));
+              syncUI();
+            }
+          });
+        }
+
+        if (stageJumpButtons && stageJumpButtons.length) {
+          stageJumpButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const val = parseFloat(btn.dataset.stageJump);
+              if (Number.isFinite(val)) {
+                state.progress = val;
+                if (progressSlider) progressSlider.value = val.toFixed(2);
+                syncUI();
+              }
+            });
+          });
+        }
+
+        if (btnToggleNotes && stageNotesPanel) {
+          btnToggleNotes.addEventListener('click', () => {
+            stageNotesPanel.classList.toggle('hidden');
+            const hidden = stageNotesPanel.classList.contains('hidden');
+            btnToggleNotes.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+          });
+        }
+
+        let isPointerDown = false;
+        let downX = 0;
+        let downY = 0;
+        let lastX = 0;
+        let lastY = 0;
+
+        if (container) {
+          container.addEventListener('pointerdown', (e) => {
+            isPointerDown = true;
+            downX = e.clientX;
+            downY = e.clientY;
+            lastX = e.clientX;
+            lastY = e.clientY;
+          });
+
+          container.addEventListener(
+            'wheel',
+            (e) => {
+              if (!state.useFallbackOrbit) return;
+              e.preventDefault();
+              zoomCameraBy(e.deltaY < 0 ? 0.88 : 1.14);
+            },
+            { passive: false }
+          );
+        }
+
+        window.addEventListener('pointermove', (e) => {
+          if (isPointerDown && state.useFallbackOrbit) {
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            state.fallbackSpherical.theta -= dx * 0.008;
+            state.fallbackSpherical.phi = Math.max(
+              0.12,
+              Math.min(Math.PI - 0.12, state.fallbackSpherical.phi - dy * 0.008)
+            );
+          }
+          lastX = e.clientX;
+          lastY = e.clientY;
+
+          if (renderer && renderer.domElement) {
+            performRaycast(e.clientX, e.clientY, false);
+          }
+        });
+
+        window.addEventListener('pointerup', (e) => {
+          const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+          isPointerDown = false;
+          if (moved < 6 && renderer && renderer.domElement) {
+            performRaycast(e.clientX, e.clientY, true);
+          }
+        });
+      }
+
+      window.addEventListener('load', () => {
+        bindEvents();
+        syncUI();
+
+        const readyPromise =
+          window.__threeReadyPromise ||
+          Promise.resolve({ ok: Boolean(window.THREE), usedFallbackCamera: false });
+
+        readyPromise.then(({ ok, usedFallbackCamera }) => {
+          if (ok && initThreeScene(usedFallbackCamera)) {
+            requestAnimationFrame(animate);
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
