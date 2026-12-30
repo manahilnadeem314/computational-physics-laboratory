@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Milky Way Galaxy Simulation</title>
+
+  <!-- Load Google Fonts: Montserrat 100 (Thin) for headings and Inter + JetBrains Mono for HUD -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400&family=Montserrat:wght@100;200&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS for layout and responsive HUD -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            montserrat: ['"Montserrat"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Ensure full-bleed viewport without scrollbars */
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #e6edf7;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Enforce Montserrat Thin (100) across headings and UI titles */
+    h1,
+    h2,
+    h3,
+    .heading-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.14em;
+    }
+
+    /* Sharp rectangular panels across observatory HUD */
+    .obs-panel {
+      border-radius: 0px;
+      background-color: #000000;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+
+    .obs-btn {
+      border-radius: 0px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Custom subtle range slider styling */
+    input[type='range'].obs-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(148, 163, 184, 0.25);
+      height: 3px;
+      border-radius: 0px;
+      outline: none;
+    }
+
+    input[type='range'].obs-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 0px;
+      background: #93c5fd;
+      border: 1px solid #000000;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type='range'].obs-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type='range'].obs-slider::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 0px;
+      background: #93c5fd;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main Galaxy Simulation Canvas -->
+  <canvas id="galaxyCanvas" aria-label="Interactive Milky Way Galaxy Simulation"></canvas>
+
+  <!-- Top Observatory Title and Telemetry Bar -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-col gap-2 p-3 sm:p-5 md:flex-row md:items-start md:justify-between">
+    <div class="pointer-events-auto obs-panel px-4 py-3">
+      <h1 class="text-xl sm:text-2xl md:text-3xl uppercase text-slate-100">
+        Milky Way Galaxy
+      </h1>
+      <p class="mt-1 text-xs text-slate-400">
+        Barred Spiral Simulation &bull; Drag to orbit and tilt &bull; Scroll to zoom
+      </p>
+    </div>
+
+    <!-- Compact Telemetry Readout -->
+    <div class="pointer-events-auto obs-panel flex flex-wrap items-center gap-3 sm:gap-5 px-4 py-2.5 text-xs font-mono text-slate-300">
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-slate-500">Galactic Age</span>
+        <span id="telemetryAge" class="text-slate-100">13.61 Gyr</span>
+      </div>
+      <div class="h-6 w-px bg-slate-800"></div>
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-slate-500">Solar Orbit</span>
+        <span id="telemetrySolarAngle" class="text-amber-300">0.0&deg;</span>
+      </div>
+      <div class="h-6 w-px bg-slate-800"></div>
+      <div>
+        <span class="block text-[10px] uppercase tracking-wider text-slate-500">Tilt / Zoom</span>
+        <span id="telemetryView" class="text-sky-300">55&deg; / 1.00x</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bottom / Side Interactive Observatory Controls -->
+  <aside class="fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-5 sm:right-5 z-20 flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between pointer-events-none">
+    <!-- Left Card: Camera and Rotation Controls -->
+    <section class="pointer-events-auto obs-panel p-3.5 sm:p-4 w-full lg:w-auto lg:min-w-[440px]">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-sm sm:text-base uppercase text-slate-200">
+          Observatory Controls
+        </h2>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <!-- Play / Pause Rotation -->
+        <button
+          id="btnPlayPause"
+          type="button"
+          class="obs-btn flex items-center gap-1.5 border border-sky-400/40 bg-black px-3.5 py-2 text-xs font-medium text-sky-200 hover:bg-slate-950 active:scale-[0.98] transition"
+        >
+          <span id="playPauseIcon">&#10074;&#10074;</span>
+          <span id="playPauseLabel">Pause</span>
+        </button>
+
+        <!-- Zoom In -->
+        <button
+          id="btnZoomIn"
+          type="button"
+          aria-label="Zoom In"
+          class="obs-btn border border-slate-700 bg-black px-3 py-2 text-xs font-mono text-slate-200 hover:border-slate-500 hover:bg-slate-950 active:scale-[0.98] transition"
+        >
+          + Zoom
+        </button>
+
+        <!-- Zoom Out -->
+        <button
+          id="btnZoomOut"
+          type="button"
+          aria-label="Zoom Out"
+          class="obs-btn border border-slate-700 bg-black px-3 py-2 text-xs font-mono text-slate-200 hover:border-slate-500 hover:bg-slate-950 active:scale-[0.98] transition"
+        >
+          &minus; Zoom
+        </button>
+
+        <!-- Reset Camera -->
+        <button
+          id="btnResetView"
+          type="button"
+          class="obs-btn border border-slate-700 bg-black px-3 py-2 text-xs text-slate-300 hover:border-slate-500 hover:bg-slate-950 active:scale-[0.98] transition"
+        >
+          Reset View
+        </button>
+      </div>
+
+      <!-- Rotation Speed Slider -->
+      <div class="flex items-center gap-3">
+        <label for="speedSlider" class="text-xs text-slate-400 whitespace-nowrap">
+          Rotation Speed
+        </label>
+        <input
+          id="speedSlider"
+          type="range"
+          min="0"
+          max="3"
+          step="0.05"
+          value="0.65"
+          class="obs-slider w-full"
+        />
+        <span id="speedValue" class="w-12 text-right font-mono text-xs text-sky-300">
+          0.65x
+        </span>
+      </div>
+    </section>
+
+    <!-- Right Card: Markers, Orbit and Key -->
+    <section class="pointer-events-auto obs-panel p-3.5 sm:p-4 w-full lg:w-auto">
+      <h3 class="text-sm sm:text-base uppercase text-slate-200 mb-2.5">
+        Markers and Structure
+      </h3>
+
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <button
+          id="btnToggleCallout"
+          type="button"
+          class="obs-btn border border-rose-400/50 bg-black px-3 py-1.5 text-xs text-rose-200 hover:bg-slate-950 transition"
+        >
+          Solar Pointer: ON
+        </button>
+
+        <button
+          id="btnToggleLabels"
+          type="button"
+          class="obs-btn border border-amber-400/50 bg-black px-3 py-1.5 text-xs text-amber-200 hover:bg-slate-950 transition"
+        >
+          Labels: ON
+        </button>
+
+        <button
+          id="btnToggleOrbits"
+          type="button"
+          class="obs-btn border border-indigo-400/50 bg-black px-3 py-1.5 text-xs text-indigo-200 hover:bg-slate-950 transition"
+        >
+          Orbit Trail: ON
+        </button>
+
+        <button
+          id="btnTogglePalette"
+          type="button"
+          class="obs-btn border border-fuchsia-400/50 bg-black px-3 py-1.5 text-xs text-fuchsia-200 hover:bg-slate-950 transition"
+        >
+          Palette: VIBRANT
+        </button>
+      </div>
+
+      <!-- Color Key -->
+      <div class="border-t border-slate-800 pt-2.5">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">
+          Key
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-[11px] text-slate-300">
+          <div class="flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 bg-amber-200"></span>
+            <span>Core and Bar</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 bg-sky-300"></span>
+            <span>Young Stars</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 bg-pink-400"></span>
+            <span>H-II Nebulae</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 bg-yellow-300 border border-rose-500"></span>
+            <span>Solar System</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Non-blocking Toast / Status Notification Area -->
+  <div
+    id="obsToast"
+    role="status"
+    aria-live="polite"
+    class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-30 opacity-0 transition-opacity duration-300 obs-panel px-4 py-2 text-xs text-slate-200"
+  ></div>
+
+  <script>
+    /**
+     * Interactive 3D-projected Milky Way Galaxy Simulation
+     */
+    (function () {
+      'use strict';
+
+      const canvas = document.getElementById('galaxyCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseLabel = document.getElementById('playPauseLabel');
+
+      const btnZoomIn = document.getElementById('btnZoomIn');
+      const btnZoomOut = document.getElementById('btnZoomOut');
+      const btnResetView = document.getElementById('btnResetView');
+      const speedSlider = document.getElementById('speedSlider');
+      const speedValue = document.getElementById('speedValue');
+
+      const btnToggleCallout = document.getElementById('btnToggleCallout');
+      const btnToggleLabels = document.getElementById('btnToggleLabels');
+      const btnToggleOrbits = document.getElementById('btnToggleOrbits');
+      const btnTogglePalette = document.getElementById('btnTogglePalette');
+
+      const telemetryAge = document.getElementById('telemetryAge');
+      const telemetrySolarAngle = document.getElementById('telemetrySolarAngle');
+      const telemetryView = document.getElementById('telemetryView');
+      const obsToast = document.getElementById('obsToast');
+
+      const state = {
+        width: 0,
+        height: 0,
+        dpr: 1,
+        isPlaying: true,
+        rotationSpeed: 0.65,
+        galacticPhase: 0,
+        simTime: 0,
+
+        yaw: 0.25,
+        pitch: 0.96,
+        targetYaw: 0.25,
+        targetPitch: 0.96,
+
+        zoom: 1.0,
+        targetZoom: 1.0,
+        minZoom: 0.42,
+        maxZoom: 2.8,
+
+        showCallout: true,
+        showLabels: true,
+        showOrbits: true,
+        vibrantPalette: true,
+
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        pinchStartDist: null,
+        pinchStartZoom: 1.0
+      };
+
+      const GALAXY_CONFIG = {
+        radius: 360,
+        arms: 4,
+        armTwist: 4.1,
+        barLength: 105,
+        barWidth: 34,
+        starCount: 3800,
+        nebulaCount: 155,
+        dustCount: 420,
+        backgroundStarCount: 340
+      };
+
+      const SOLAR_CONFIG = {
+        baseRadius: 238,
+        armIndex: 1,
+        angleOffset: 1.12,
+        heightOffset: 2.2,
+        angularVelocityFactor: 0.42
+      };
+
+      let stars = [];
+      let nebulae = [];
+      let dustLanes = [];
+      let backgroundStars = [];
+      let toastTimeoutId = null;
+
+      function showToast(message) {
+        if (!obsToast) return;
+        obsToast.textContent = message;
+        obsToast.classList.remove('opacity-0');
+        obsToast.classList.add('opacity-100');
+
+        if (toastTimeoutId) {
+          clearTimeout(toastTimeoutId);
+        }
+        toastTimeoutId = setTimeout(() => {
+          obsToast.classList.remove('opacity-100');
+          obsToast.classList.add('opacity-0');
+        }, 1800);
+      }
+
+      function randRange(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function gaussianRandom() {
+        let u = 0;
+        let v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      function getSpiralAngle(radiusNorm, armIndex, spurOffset = 0) {
+        const baseArmAngle = (armIndex / GALAXY_CONFIG.arms) * Math.PI * 2;
+        const twist = Math.pow(radiusNorm, 0.72) * GALAXY_CONFIG.armTwist;
+        return baseArmAngle + twist + spurOffset;
+      }
+
+      function generateGalaxyEntities() {
+        stars = [];
+        nebulae = [];
+        dustLanes = [];
+        backgroundStars = [];
+
+        for (let i = 0; i < GALAXY_CONFIG.backgroundStarCount; i++) {
+          const tintRoll = Math.random();
+          backgroundStars.push({
+            nx: Math.random(),
+            ny: Math.random(),
+            size: randRange(0.5, 1.65),
+            alpha: randRange(0.24, 0.85),
+            tint: tintRoll > 0.68 ? '#67e8f9' : tintRoll > 0.35 ? '#f5d0fe' : '#f8fafc'
+          });
+        }
+
+        for (let i = 0; i < GALAXY_CONFIG.starCount; i++) {
+          const roll = Math.random();
+          let x = 0;
+          let y = 0;
+          let z = 0;
+          let color = '#fffbeb';
+          let vibrantColor = '#fde047';
+          let naturalColor = '#fffbeb';
+          let size = 1.2;
+          let alpha = 0.85;
+
+          if (roll < 0.22) {
+            const t = gaussianRandom() * 0.45;
+            const w = gaussianRandom() * 0.35;
+            const barAngle = 0.52;
+            const bx = t * GALAXY_CONFIG.barLength;
+            const bz = w * GALAXY_CONFIG.barWidth;
+
+            const cosB = Math.cos(barAngle);
+            const sinB = Math.sin(barAngle);
+            x = bx * cosB - bz * sinB;
+            z = bx * sinB + bz * cosB;
+            y = gaussianRandom() * 11 * Math.exp(-Math.abs(t) * 0.8);
+
+            const coreMix = Math.random();
+            if (coreMix < 0.45) {
+              naturalColor = '#fff7d6';
+              vibrantColor = '#fef08a';
+              size = randRange(1.1, 2.55);
+            } else if (coreMix < 0.85) {
+              naturalColor = '#fcd34d';
+              vibrantColor = '#f59e0b';
+              size = randRange(0.95, 2.2);
+            } else {
+              naturalColor = '#fb923c';
+              vibrantColor = '#f97316';
+              size = randRange(0.85, 1.9);
+            }
+            alpha = randRange(0.5, 0.98);
+          } else {
+            const rNorm = Math.pow(Math.random(), 0.78);
+            const r = 24 + rNorm * (GALAXY_CONFIG.radius - 24);
+            const armIdx = i % GALAXY_CONFIG.arms;
+
+            const isSpur = Math.random() < 0.14 && rNorm > 0.35 && rNorm < 0.88;
+            const spurShift = isSpur ? randRange(-0.26, 0.26) : 0;
+
+            const spreadSigma = (0.14 + rNorm * 0.22) * (isSpur ? 1.35 : 1.0);
+            const angleOffset = gaussianRandom() * spreadSigma + spurShift;
+            const theta = getSpiralAngle(rNorm, armIdx, angleOffset);
+
+            x = Math.cos(theta) * r;
+            z = Math.sin(theta) * r;
+
+            const diskThickness = 4.5 + rNorm * 9.5;
+            y = gaussianRandom() * diskThickness;
+
+            const armProximity = Math.exp(-Math.pow(angleOffset / 0.22, 2));
+            if (rNorm < 0.34) {
+              naturalColor = Math.random() < 0.65 ? '#fde68a' : '#fef3c7';
+              vibrantColor = Math.random() < 0.6 ? '#fbbf24' : '#fb923c';
+              size = randRange(0.95, 2.1);
+              alpha = randRange(0.5, 0.92);
+            } else if (armProximity > 0.55 && Math.random() < 0.65) {
+              const cyanMix = Math.random();
+              naturalColor = cyanMix < 0.55 ? '#93c5fd' : '#e0f2fe';
+              vibrantColor = cyanMix < 0.52 ? '#22d3ee' : '#3b82f6';
+              size = randRange(1.05, 2.5);
+              alpha = randRange(0.55, 0.98);
+            } else if (Math.random() < 0.18) {
+              naturalColor = '#f9a8d4';
+              vibrantColor = '#f43f5e';
+              size = randRange(1.05, 2.25);
+              alpha = randRange(0.45, 0.9);
+            } else if (rNorm > 0.72 && Math.random() < 0.35) {
+              naturalColor = '#c4b5fd';
+              vibrantColor = '#a855f7';
+              size = randRange(0.8, 1.85);
+              alpha = randRange(0.38, 0.82);
+            } else {
+              naturalColor = '#dbeafe';
+              vibrantColor = '#7dd3fc';
+              size = randRange(0.7, 1.65);
+              alpha = randRange(0.32, 0.78);
+            }
+          }
+
+          color = state.vibrantPalette ? vibrantColor : naturalColor;
+          stars.push({ x, y, z, color, vibrantColor, naturalColor, size, alpha });
+        }
+
+        for (let i = 0; i < GALAXY_CONFIG.nebulaCount; i++) {
+          const rNorm = 0.16 + Math.pow(Math.random(), 0.85) * 0.82;
+          const r = 42 + rNorm * (GALAXY_CONFIG.radius - 52);
+          const armIdx = i % GALAXY_CONFIG.arms;
+          const theta = getSpiralAngle(rNorm, armIdx, gaussianRandom() * 0.14);
+
+          const kindRoll = Math.random();
+          let kind = 'pink';
+          if (rNorm > 0.74 && kindRoll < 0.42) {
+            kind = 'violet';
+          } else if (kindRoll < 0.56) {
+            kind = 'pink';
+          } else {
+            kind = 'cyan';
+          }
+
+          nebulae.push({
+            x: Math.cos(theta) * r,
+            y: gaussianRandom() * 4.5,
+            z: Math.sin(theta) * r,
+            radius:
+              kind === 'pink'
+                ? randRange(16, 38)
+                : kind === 'violet'
+                ? randRange(24, 48)
+                : randRange(20, 44),
+            alpha:
+              kind === 'pink'
+                ? randRange(0.09, 0.21)
+                : kind === 'violet'
+                ? randRange(0.06, 0.14)
+                : randRange(0.06, 0.15),
+            kind
+          });
+        }
+
+        for (let i = 0; i < GALAXY_CONFIG.dustCount; i++) {
+          const rNorm = 0.14 + Math.random() * 0.82;
+          const r = 35 + rNorm * (GALAXY_CONFIG.radius - 45);
+          const armIdx = i % GALAXY_CONFIG.arms;
+          const theta = getSpiralAngle(rNorm, armIdx, -0.14 + gaussianRandom() * 0.1);
+
+          dustLanes.push({
+            x: Math.cos(theta) * r,
+            y: gaussianRandom() * 2.5,
+            z: Math.sin(theta) * r,
+            radius: randRange(16, 36),
+            alpha: randRange(0.15, 0.3)
+          });
+        }
+      }
+
+      function applyPaletteToStars() {
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          s.color = state.vibrantPalette ? s.vibrantColor : s.naturalColor;
+        }
+      }
+
+      function resizeCanvas() {
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      function projectPoint(x, y, z, galaxyAngle, centerX, centerY) {
+        const cosG = Math.cos(galaxyAngle);
+        const sinG = Math.sin(galaxyAngle);
+        const gx = x * cosG - z * sinG;
+        const gz = x * sinG + z * cosG;
+        const gy = y;
+
+        const cosY = Math.cos(state.yaw);
+        const sinY = Math.sin(state.yaw);
+        const yx = gx * cosY - gz * sinY;
+        const yz = gx * sinY + gz * cosY;
+
+        const cosP = Math.cos(state.pitch);
+        const sinP = Math.sin(state.pitch);
+        const py = gy * cosP - yz * sinP;
+        const pz = gy * sinP + yz * cosP;
+
+        const cameraDistance = 760;
+        const rawDepth = cameraDistance + pz;
+        const clampedDepth = Math.max(140, rawDepth);
+        const perspectiveScale = (cameraDistance / clampedDepth) * state.zoom;
+
+        const minDim = Math.min(state.width, state.height);
+        const responsiveFactor = Math.max(0.55, minDim / 780);
+        const finalScale = perspectiveScale * responsiveFactor;
+
+        return {
+          sx: centerX + yx * finalScale,
+          sy: centerY + py * finalScale,
+          scale: finalScale,
+          depth: pz
+        };
+      }
+
+      function getSolarSystemWorldPos() {
+        const rNorm = SOLAR_CONFIG.baseRadius / GALAXY_CONFIG.radius;
+        const baseTheta = getSpiralAngle(rNorm, SOLAR_CONFIG.armIndex, SOLAR_CONFIG.angleOffset);
+        const theta = baseTheta + state.galacticPhase * SOLAR_CONFIG.angularVelocityFactor;
+
+        return {
+          x: Math.cos(theta) * SOLAR_CONFIG.baseRadius,
+          y: SOLAR_CONFIG.heightOffset,
+          z: Math.sin(theta) * SOLAR_CONFIG.baseRadius,
+          orbitAngle: ((theta % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
+        };
+      }
+
+      function drawGalacticCore(centerX, centerY) {
+        const coreProj = projectPoint(0, 0, 0, 0, centerX, centerY);
+        const baseR = 142 * coreProj.scale;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        const outerGrad = ctx.createRadialGradient(
+          coreProj.sx,
+          coreProj.sy,
+          baseR * 0.04,
+          coreProj.sx,
+          coreProj.sy,
+          baseR * 1.55
+        );
+        if (state.vibrantPalette) {
+          outerGrad.addColorStop(0, 'rgba(255, 251, 214, 0.96)');
+          outerGrad.addColorStop(0.2, 'rgba(251, 191, 36, 0.56)');
+          outerGrad.addColorStop(0.55, 'rgba(234, 88, 12, 0.22)');
+          outerGrad.addColorStop(0.82, 'rgba(139, 92, 246, 0.09)');
+          outerGrad.addColorStop(1, 'rgba(139, 92, 246, 0)');
+        } else {
+          outerGrad.addColorStop(0, 'rgba(255, 250, 224, 0.92)');
+          outerGrad.addColorStop(0.18, 'rgba(253, 224, 130, 0.45)');
+          outerGrad.addColorStop(0.52, 'rgba(245, 158, 11, 0.14)');
+          outerGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        }
+
+        ctx.fillStyle = outerGrad;
+        ctx.beginPath();
+        ctx.arc(coreProj.sx, coreProj.sy, baseR * 1.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        const innerGrad = ctx.createRadialGradient(
+          coreProj.sx,
+          coreProj.sy,
+          0,
+          coreProj.sx,
+          coreProj.sy,
+          baseR * 0.45
+        );
+        innerGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        innerGrad.addColorStop(0.45, 'rgba(254, 240, 138, 0.9)');
+        innerGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+
+        ctx.fillStyle = innerGrad;
+        ctx.beginPath();
+        ctx.arc(coreProj.sx, coreProj.sy, baseR * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawSolarOrbitTrail(centerX, centerY) {
+        if (!state.showOrbits) return;
+
+        const segments = 96;
+        const r = SOLAR_CONFIG.baseRadius;
+        const y = SOLAR_CONFIG.heightOffset;
+
+        ctx.save();
+        ctx.lineWidth = 1.35;
+
+        for (let i = 0; i < segments; i++) {
+          const t0 = (i / segments) * Math.PI * 2;
+          const t1 = ((i + 1) / segments) * Math.PI * 2;
+
+          const p0 = projectPoint(Math.cos(t0) * r, y, Math.sin(t0) * r, 0, centerX, centerY);
+          const p1 = projectPoint(Math.cos(t1) * r, y, Math.sin(t1) * r, 0, centerX, centerY);
+
+          const ratio = i / segments;
+          ctx.strokeStyle = `rgba(251, 191, 36, ${0.12 + ratio * 0.35})`;
+          ctx.beginPath();
+          ctx.moveTo(p0.sx, p0.sy);
+          ctx.lineTo(p1.sx, p1.sy);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawSolarSystemMarker(solarPos, centerX, centerY, pulseTime) {
+        const proj = projectPoint(solarPos.x, solarPos.y, solarPos.z, 0, centerX, centerY);
+        const pulse = 1 + Math.sin(pulseTime * 4.2) * 0.22;
+
+        ctx.save();
+
+        const glowRadius = Math.max(12, 18 * proj.scale * pulse);
+        const glow = ctx.createRadialGradient(proj.sx, proj.sy, 1, proj.sx, proj.sy, glowRadius);
+        glow.addColorStop(0, 'rgba(255, 255, 220, 1)');
+        glow.addColorStop(0.35, 'rgba(250, 204, 21, 0.85)');
+        glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(proj.sx, proj.sy, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        const dotRadius = Math.max(3.5, 4.5 * proj.scale);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(proj.sx, proj.sy, dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.9)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(proj.sx, proj.sy, dotRadius * 2.1 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (state.showCallout) {
+          const offsetX = proj.sx > centerX ? 58 : -68;
+          const offsetY = proj.sy > centerY ? 54 : -54;
+          const tipX = proj.sx + (offsetX > 0 ? 11 : -11);
+          const tipY = proj.sy + (offsetY > 0 ? 11 : -11);
+          const tailX = proj.sx + offsetX;
+          const tailY = proj.sy + offsetY;
+
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(tailX, tailY);
+          ctx.lineTo(tipX, tipY);
+          ctx.stroke();
+
+          const angle = Math.atan2(tipY - tailY, tipX - tailX);
+          const headLen = 9;
+          ctx.fillStyle = '#fb7185';
+          ctx.beginPath();
+          ctx.moveTo(tipX, tipY);
+          ctx.lineTo(
+            tipX - headLen * Math.cos(angle - Math.PI / 6),
+            tipY - headLen * Math.sin(angle - Math.PI / 6)
+          );
+          ctx.lineTo(
+            tipX - headLen * Math.cos(angle + Math.PI / 6),
+            tipY - headLen * Math.sin(angle + Math.PI / 6)
+          );
+          ctx.closePath();
+          ctx.fill();
+
+          const labelText = 'OUR SOLAR SYSTEM';
+          ctx.font = '600 11px "Inter", sans-serif';
+          const textWidth = ctx.measureText(labelText).width;
+          const boxW = textWidth + 18;
+          const boxH = 24;
+
+          let boxX = tailX - boxW / 2;
+          let boxY = tailY + (offsetY > 0 ? 6 : -boxH - 6);
+
+          boxX = Math.max(12, Math.min(state.width - boxW - 12, boxX));
+          boxY = Math.max(76, Math.min(state.height - boxH - 120, boxY));
+
+          ctx.fillStyle = '#000000';
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.7)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.rect(boxX, boxY, boxW, boxH);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffe4e6';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelText, boxX + boxW / 2, boxY + boxH / 2 + 0.5);
+        }
+
+        if (state.showLabels) {
+          const coreProj = projectPoint(0, 0, 0, 0, centerX, centerY);
+          ctx.font = '100 12px "Montserrat", sans-serif';
+          ctx.fillStyle = 'rgba(254, 243, 199, 0.72)';
+          ctx.textAlign = 'center';
+          ctx.fillText('GALACTIC CORE', coreProj.sx, coreProj.sy - 18 * Math.max(0.7, coreProj.scale));
+        }
+
+        ctx.restore();
+      }
+
+      function render(timestamp) {
+        const nowSec = (timestamp || 0) * 0.001;
+
+        state.yaw += (state.targetYaw - state.yaw) * 0.12;
+        state.pitch += (state.targetPitch - state.pitch) * 0.12;
+        state.zoom += (state.targetZoom - state.zoom) * 0.14;
+
+        if (state.isPlaying) {
+          const dt = 0.016;
+          state.simTime += dt * state.rotationSpeed;
+          state.galacticPhase += dt * 0.14 * state.rotationSpeed;
+        }
+
+        const centerX = state.width * 0.5;
+        const centerY = state.height * 0.52;
+
+        const bgGrad = ctx.createRadialGradient(
+          centerX,
+          centerY,
+          20,
+          centerX,
+          centerY,
+          Math.max(state.width, state.height) * 0.75
+        );
+        bgGrad.addColorStop(0, '#090e1a');
+        bgGrad.addColorStop(0.55, '#050811');
+        bgGrad.addColorStop(1, '#000000');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        for (let i = 0; i < backgroundStars.length; i++) {
+          const bs = backgroundStars[i];
+          ctx.fillStyle = bs.tint;
+          ctx.globalAlpha = bs.alpha;
+          ctx.beginPath();
+          ctx.arc(bs.nx * state.width, bs.ny * state.height, bs.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        drawSolarOrbitTrail(centerX, centerY);
+
+        const renderQueue = [];
+
+        for (let i = 0; i < nebulae.length; i++) {
+          const n = nebulae[i];
+          const rNorm = Math.hypot(n.x, n.z) / GALAXY_CONFIG.radius;
+          const localAngle = state.galacticPhase * (1.25 - rNorm * 0.65);
+          const proj = projectPoint(n.x, n.y, n.z, localAngle, centerX, centerY);
+
+          renderQueue.push({
+            type: 'nebula',
+            depth: proj.depth,
+            sx: proj.sx,
+            sy: proj.sy,
+            radius: n.radius * proj.scale,
+            alpha: n.alpha,
+            kind: n.kind
+          });
+        }
+
+        for (let i = 0; i < dustLanes.length; i++) {
+          const d = dustLanes[i];
+          const rNorm = Math.hypot(d.x, d.z) / GALAXY_CONFIG.radius;
+          const localAngle = state.galacticPhase * (1.25 - rNorm * 0.65);
+          const proj = projectPoint(d.x, d.y, d.z, localAngle, centerX, centerY);
+
+          renderQueue.push({
+            type: 'dust',
+            depth: proj.depth,
+            sx: proj.sx,
+            sy: proj.sy,
+            radius: d.radius * proj.scale,
+            alpha: d.alpha
+          });
+        }
+
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const rNorm = Math.hypot(s.x, s.z) / GALAXY_CONFIG.radius;
+          const localAngle = state.galacticPhase * (1.35 - rNorm * 0.72);
+          const proj = projectPoint(s.x, s.y, s.z, localAngle, centerX, centerY);
+
+          renderQueue.push({
+            type: 'star',
+            depth: proj.depth,
+            sx: proj.sx,
+            sy: proj.sy,
+            size: Math.max(0.55, s.size * proj.scale),
+            alpha: s.alpha,
+            color: s.color
+          });
+        }
+
+        renderQueue.sort((a, b) => b.depth - a.depth);
+        drawGalacticCore(centerX, centerY);
+
+        for (let i = 0; i < renderQueue.length; i++) {
+          const item = renderQueue[i];
+          if (
+            item.sx < -80 ||
+            item.sx > state.width + 80 ||
+            item.sy < -80 ||
+            item.sy > state.height + 80
+          ) {
+            continue;
+          }
+
+          if (item.type === 'nebula') {
+            if (item.radius <= 1) continue;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const intensity = state.vibrantPalette ? 1.38 : 0.85;
+            const grad = ctx.createRadialGradient(item.sx, item.sy, 0, item.sx, item.sy, item.radius);
+            if (item.kind === 'pink') {
+              grad.addColorStop(0, `rgba(244, 63, 94, ${Math.min(0.42, item.alpha * 1.25 * intensity)})`);
+              grad.addColorStop(0.48, `rgba(217, 70, 239, ${Math.min(0.26, item.alpha * 0.72 * intensity)})`);
+              grad.addColorStop(1, 'rgba(217, 70, 239, 0)');
+            } else if (item.kind === 'violet') {
+              grad.addColorStop(0, `rgba(168, 85, 247, ${Math.min(0.32, item.alpha * 1.15 * intensity)})`);
+              grad.addColorStop(0.55, `rgba(99, 102, 241, ${Math.min(0.2, item.alpha * 0.6 * intensity)})`);
+              grad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+            } else {
+              grad.addColorStop(0, `rgba(34, 211, 238, ${Math.min(0.36, item.alpha * 1.15 * intensity)})`);
+              grad.addColorStop(0.55, `rgba(37, 99, 235, ${Math.min(0.22, item.alpha * 0.58 * intensity)})`);
+              grad.addColorStop(1, 'rgba(37, 99, 235, 0)');
+            }
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(item.sx, item.sy, item.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (item.type === 'dust') {
+            if (item.radius <= 1) continue;
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-over';
+            const dGrad = ctx.createRadialGradient(item.sx, item.sy, 0, item.sx, item.sy, item.radius);
+            dGrad.addColorStop(0, `rgba(0, 0, 0, ${item.alpha})`);
+            dGrad.addColorStop(0.6, `rgba(4, 6, 12, ${item.alpha * 0.5})`);
+            dGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = dGrad;
+            ctx.beginPath();
+            ctx.arc(item.sx, item.sy, item.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.fillStyle = item.color;
+            ctx.globalAlpha = item.alpha;
+            ctx.beginPath();
+            ctx.arc(item.sx, item.sy, item.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        const solarPos = getSolarSystemWorldPos();
+        drawSolarSystemMarker(solarPos, centerX, centerY, nowSec);
+
+        const deg = Math.round((solarPos.orbitAngle * 180) / Math.PI);
+        const tiltDeg = Math.round((state.pitch * 180) / Math.PI);
+        telemetrySolarAngle.textContent = `${deg}°`;
+        telemetryView.textContent = `${tiltDeg}° / ${state.zoom.toFixed(2)}x`;
+        telemetryAge.textContent = `${(13.61 + state.simTime * 0.002).toFixed(2)} Gyr`;
+
+        requestAnimationFrame(render);
+      }
+
+      function setPlayingState(playing) {
+        state.isPlaying = playing;
+        if (playing) {
+          playPauseIcon.innerHTML = '&#10074;&#10074;';
+          playPauseLabel.textContent = 'Pause';
+        } else {
+          playPauseIcon.innerHTML = '&#9654;';
+          playPauseLabel.textContent = 'Play';
+        }
+      }
+
+      function bindEvents() {
+        window.addEventListener('resize', resizeCanvas);
+
+        canvas.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'touch' && state.pinchStartDist !== null) return;
+          state.isDragging = true;
+          state.lastPointerX = e.clientX;
+          state.lastPointerY = e.clientY;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (!state.isDragging) return;
+          const dx = e.clientX - state.lastPointerX;
+          const dy = e.clientY - state.lastPointerY;
+          state.lastPointerX = e.clientX;
+          state.lastPointerY = e.clientY;
+
+          state.targetYaw += dx * 0.0075;
+          state.targetPitch = Math.max(0.18, Math.min(1.42, state.targetPitch + dy * 0.0065));
+        });
+
+        window.addEventListener('pointerup', () => {
+          state.isDragging = false;
+        });
+
+        canvas.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.touches.length === 2) {
+              state.isDragging = false;
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              state.pinchStartDist = Math.hypot(dx, dy);
+              state.pinchStartZoom = state.targetZoom;
+            }
+          },
+          { passive: true }
+        );
+
+        canvas.addEventListener(
+          'touchmove',
+          (e) => {
+            if (e.touches.length === 2 && state.pinchStartDist) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const dist = Math.hypot(dx, dy);
+              const ratio = dist / state.pinchStartDist;
+              state.targetZoom = Math.max(
+                state.minZoom,
+                Math.min(state.maxZoom, state.pinchStartZoom * ratio)
+              );
+            }
+          },
+          { passive: true }
+        );
+
+        canvas.addEventListener('touchend', () => {
+          state.pinchStartDist = null;
+        });
+
+        canvas.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+            state.targetZoom = Math.max(
+              state.minZoom,
+              Math.min(state.maxZoom, state.targetZoom * zoomFactor)
+            );
+          },
+          { passive: false }
+        );
+
+        btnPlayPause.addEventListener('click', () => {
+          setPlayingState(!state.isPlaying);
+          showToast(state.isPlaying ? 'Galactic rotation resumed' : 'Galactic rotation paused');
+        });
+
+        btnZoomIn.addEventListener('click', () => {
+          state.targetZoom = Math.min(state.maxZoom, state.targetZoom * 1.22);
+        });
+
+        btnZoomOut.addEventListener('click', () => {
+          state.targetZoom = Math.max(state.minZoom, state.targetZoom * 0.82);
+        });
+
+        btnResetView.addEventListener('click', () => {
+          state.targetYaw = 0.25;
+          state.targetPitch = 0.96;
+          state.targetZoom = 1.0;
+          showToast('Camera view reset');
+        });
+
+        speedSlider.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          state.rotationSpeed = Number.isFinite(val) ? val : 0.65;
+          speedValue.textContent = `${state.rotationSpeed.toFixed(2)}x`;
+        });
+
+        btnToggleCallout.addEventListener('click', () => {
+          state.showCallout = !state.showCallout;
+          btnToggleCallout.textContent = `Solar Pointer: ${state.showCallout ? 'ON' : 'OFF'}`;
+          btnToggleCallout.className = state.showCallout
+            ? 'obs-btn border border-rose-400/50 bg-black px-3 py-1.5 text-xs text-rose-200 hover:bg-slate-950 transition'
+            : 'obs-btn border border-slate-700 bg-black px-3 py-1.5 text-xs text-slate-400 hover:bg-slate-950 transition';
+        });
+
+        btnToggleLabels.addEventListener('click', () => {
+          state.showLabels = !state.showLabels;
+          btnToggleLabels.textContent = `Labels: ${state.showLabels ? 'ON' : 'OFF'}`;
+          btnToggleLabels.className = state.showLabels
+            ? 'obs-btn border border-amber-400/50 bg-black px-3 py-1.5 text-xs text-amber-200 hover:bg-slate-950 transition'
+            : 'obs-btn border border-slate-700 bg-black px-3 py-1.5 text-xs text-slate-400 hover:bg-slate-950 transition';
+        });
+
+        btnToggleOrbits.addEventListener('click', () => {
+          state.showOrbits = !state.showOrbits;
+          btnToggleOrbits.textContent = `Orbit Trail: ${state.showOrbits ? 'ON' : 'OFF'}`;
+          btnToggleOrbits.className = state.showOrbits
+            ? 'obs-btn border border-indigo-400/50 bg-black px-3 py-1.5 text-xs text-indigo-200 hover:bg-slate-950 transition'
+            : 'obs-btn border border-slate-700 bg-black px-3 py-1.5 text-xs text-slate-400 hover:bg-slate-950 transition';
+        });
+
+        btnTogglePalette.addEventListener('click', () => {
+          state.vibrantPalette = !state.vibrantPalette;
+          applyPaletteToStars();
+          btnTogglePalette.textContent = `Palette: ${state.vibrantPalette ? 'VIBRANT' : 'NATURAL'}`;
+          btnTogglePalette.className = state.vibrantPalette
+            ? 'obs-btn border border-fuchsia-400/50 bg-black px-3 py-1.5 text-xs text-fuchsia-200 hover:bg-slate-950 transition'
+            : 'obs-btn border border-slate-700 bg-black px-3 py-1.5 text-xs text-slate-400 hover:bg-slate-950 transition';
+          showToast(
+            state.vibrantPalette ? 'Vibrant cosmic palette enabled' : 'Natural starlight palette enabled'
+          );
+        });
+      }
+
+      window.addEventListener('load', () => {
+        try {
+          resizeCanvas();
+          generateGalaxyEntities();
+          bindEvents();
+          requestAnimationFrame(render);
+        } catch (err) {
+          showToast('Error initializing galaxy simulation');
+          console.error(err);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
