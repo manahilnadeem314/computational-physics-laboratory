@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mars Planet Simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100;300;400;600&display=swap" rel="stylesheet" />
+  <style>
+    /* Reset and base styling */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #020307;
+      color: #ffffff;
+      font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Full-bleed interactive canvas */
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Sharp-edged black-and-white panels */
+    .panel {
+      position: fixed;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 0;
+      color: #ffffff;
+      backdrop-filter: blur(8px);
+    }
+
+    /* Top-left planetary data panel */
+    #top-left-panel {
+      top: 16px;
+      left: 16px;
+      padding: 16px 18px;
+      width: min(370px, calc(100vw - 32px));
+    }
+
+    .heading-thin {
+      font-family: "Montserrat", sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+
+    #planet-title {
+      font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+      line-height: 1.15;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .data-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 14px;
+      font-size: 0.74rem;
+      line-height: 1.35;
+    }
+
+    .data-item {
+      border-left: 1px solid rgba(255, 255, 255, 0.22);
+      padding-left: 8px;
+    }
+
+    .data-label {
+      display: block;
+      font-weight: 300;
+      color: rgba(255, 255, 255, 0.68);
+      font-size: 0.65rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .data-value {
+      display: block;
+      font-weight: 600;
+      color: #ffffff;
+      margin-top: 1px;
+    }
+
+    /* Top-right controls panel */
+    #controls-panel {
+      top: 16px;
+      right: 16px;
+      padding: 14px 16px;
+      width: min(290px, calc(100vw - 32px));
+    }
+
+    .controls-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .controls-title {
+      font-size: 0.95rem;
+    }
+
+    .toggle-btn {
+      background: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      border-radius: 0;
+      padding: 4px 8px;
+      font-size: 0.65rem;
+      font-weight: 400;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .toggle-btn:hover {
+      background: #ffffff;
+      color: #000000;
+    }
+
+    #controls-body.collapsed {
+      display: none;
+    }
+
+    .control-row {
+      margin-bottom: 10px;
+    }
+
+    .control-label-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.82);
+      margin-bottom: 5px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.35);
+      outline: none;
+      border-radius: 0;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      border-radius: 0;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      border-radius: 0;
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .action-btn {
+      background: #000000;
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      border-radius: 0;
+      padding: 7px 6px;
+      font-size: 0.66rem;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .action-btn:hover,
+    .action-btn.active {
+      background: #ffffff;
+      color: #000000;
+      border-color: #ffffff;
+    }
+
+    /* Mobile layout adjustments */
+    @media (max-width: 768px) {
+      #top-left-panel {
+        top: 10px;
+        left: 10px;
+        padding: 12px 14px;
+        width: calc(100vw - 20px);
+      }
+
+      #controls-panel {
+        top: auto;
+        bottom: 12px;
+        left: 10px;
+        right: 10px;
+        width: calc(100vw - 20px);
+        padding: 10px 12px;
+      }
+
+      .data-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 6px 10px;
+        font-size: 0.68rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="marsCanvas"></canvas>
+
+  <!-- Top-left Mars telemetry & planetary specs panel -->
+  <section id="top-left-panel" class="panel" aria-label="Mars Planetary Data">
+    <h1 id="planet-title" class="heading-thin">MARS</h1>
+    <div class="data-grid">
+      <div class="data-item">
+        <span class="data-label">Orbit Period</span>
+        <span class="data-value">687 Earth days</span>
+      </div>
+      <div class="data-item">
+        <span class="data-label">Avg. Temp</span>
+        <span class="data-value">-65°C (-85°F)</span>
+      </div>
+      <div class="data-item">
+        <span class="data-label">Atmosphere</span>
+        <span class="data-value">95% CO₂ (thin)</span>
+      </div>
+      <div class="data-item">
+        <span class="data-label">Moons</span>
+        <span class="data-value">Phobos &amp; Deimos</span>
+      </div>
+      <div class="data-item">
+        <span class="data-label">Radius</span>
+        <span class="data-value">3,389.5 km</span>
+      </div>
+      <div class="data-item">
+        <span class="data-label">Gravity</span>
+        <span class="data-value">3.72 m/s²</span>
+      </div>
+      <div class="data-item">
+        <span class="data-label">Sol Day</span>
+        <span class="data-value">24h 37m</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Top-right interactive simulation controls -->
+  <section id="controls-panel" class="panel" aria-label="Simulation Controls">
+    <div class="controls-header">
+      <h2 class="heading-thin controls-title">Controls</h2>
+      <button id="collapseBtn" class="toggle-btn" type="button">Hide</button>
+    </div>
+
+    <div id="controls-body">
+      <div class="control-row">
+        <div class="control-label-line">
+          <span>Sun Azimuth</span>
+          <span id="sunVal">42°</span>
+        </div>
+        <input id="sunSlider" type="range" min="-180" max="180" value="42" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-label-line">
+          <span>Rotation Speed</span>
+          <span id="rotVal">1.0x</span>
+        </div>
+        <input id="rotSlider" type="range" min="0" max="4" step="0.1" value="1.0" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-label-line">
+          <span>Zoom</span>
+          <span id="zoomVal">1.00x</span>
+        </div>
+        <input id="zoomSlider" type="range" min="0.55" max="1.9" step="0.01" value="1.0" />
+      </div>
+
+      <div class="btn-row">
+        <button id="spinBtn" class="action-btn active" type="button">Auto Spin</button>
+        <button id="markersBtn" class="action-btn" type="button">Landmarks</button>
+        <button id="resetBtn" class="action-btn" type="button">Reset</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Obtain canvas and 2D context
+      const canvas = document.getElementById("marsCanvas");
+      const ctx = canvas.getContext("2d");
+
+      // UI elements
+      const sunSlider = document.getElementById("sunSlider");
+      const rotSlider = document.getElementById("rotSlider");
+      const zoomSlider = document.getElementById("zoomSlider");
+      const sunVal = document.getElementById("sunVal");
+      const rotVal = document.getElementById("rotVal");
+      const zoomVal = document.getElementById("zoomVal");
+      const spinBtn = document.getElementById("spinBtn");
+      const markersBtn = document.getElementById("markersBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const collapseBtn = document.getElementById("collapseBtn");
+      const controlsBody = document.getElementById("controls-body");
+
+      // Simulation state
+      const state = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        rotY: 0.45,
+        rotX: 0.24,
+        axialTilt: 25.19 * (Math.PI / 180),
+        sunDeg: 42,
+        rotSpeed: 1.0,
+        zoom: 1.0,
+        autoSpin: true,
+        showMarkers: false,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        lastPinchDist: null
+      };
+
+      // Deterministic hash & value noise helpers for procedural Mars geography
+      function hash3(x, y, z) {
+        let n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+
+      function smoothstep(t) {
+        return t * t * (3 - 2 * t);
+      }
+
+      function valueNoise3D(x, y, z) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const iz = Math.floor(z);
+        const fx = smoothstep(x - ix);
+        const fy = smoothstep(y - iy);
+        const fz = smoothstep(z - iz);
+
+        const c000 = hash3(ix, iy, iz);
+        const c100 = hash3(ix + 1, iy, iz);
+        const c010 = hash3(ix, iy + 1, iz);
+        const c110 = hash3(ix + 1, iy + 1, iz);
+        const c001 = hash3(ix, iy, iz + 1);
+        const c101 = hash3(ix + 1, iy, iz + 1);
+        const c011 = hash3(ix, iy + 1, iz + 1);
+        const c111 = hash3(ix + 1, iy + 1, iz + 1);
+
+        const x00 = c000 + (c100 - c000) * fx;
+        const x10 = c010 + (c110 - c010) * fx;
+        const x01 = c001 + (c101 - c001) * fx;
+        const x11 = c011 + (c111 - c011) * fx;
+
+        const y0 = x00 + (x10 - x00) * fy;
+        const y1 = x01 + (x11 - x01) * fy;
+
+        return y0 + (y1 - y0) * fz;
+      }
+
+      function fbm3D(x, y, z, octaves) {
+        let sum = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          sum += amp * valueNoise3D(x * freq, y * freq, z * freq);
+          freq *= 2.05;
+          amp *= 0.5;
+        }
+        return sum;
+      }
+
+      // Pre-generate starfield for the starry night background
+      const stars = [];
+      function createStarfield() {
+        stars.length = 0;
+        const count = Math.min(420, Math.max(180, Math.floor((state.width * state.height) / 3800)));
+        for (let i = 0; i < count; i++) {
+          const seedA = hash3(i, 1.3, 4.7);
+          const seedB = hash3(i, 8.1, 2.2);
+          const seedC = hash3(i, 5.4, 9.6);
+          stars.push({
+            nx: seedA,
+            ny: seedB,
+            radius: 0.5 + seedC * 1.65,
+            baseAlpha: 0.25 + seedB * 0.75,
+            twinkleSpeed: 0.8 + seedA * 2.4,
+            phase: seedC * Math.PI * 2,
+            layer: i % 3 === 0 ? 0.6 : 0.2
+          });
+        }
+      }
+
+      // Pre-generate craters on unit sphere coordinates
+      const craters = [];
+      function createCraters() {
+        craters.length = 0;
+        for (let i = 0; i < 64; i++) {
+          const u = hash3(i * 3.1, 2.7, 1.1);
+          const v = hash3(i * 1.9, 6.4, 5.3);
+          const w = hash3(i * 4.7, 0.8, 7.9);
+          const theta = u * Math.PI * 2;
+          const phi = Math.acos(2 * v - 1);
+          craters.push({
+            dx: Math.sin(phi) * Math.cos(theta),
+            dy: Math.cos(phi),
+            dz: Math.sin(phi) * Math.sin(theta),
+            angularRadius: 0.05 + w * 0.14,
+            depth: 0.45 + w * 0.55
+          });
+        }
+      }
+
+      // Notable Martian landmarks in body-fixed unit coordinates
+      const landmarks = [
+        { name: "Olympus Mons", lat: 18.65, lon: -133.8 },
+        { name: "Valles Marineris", lat: -13.9, lon: -59.2 },
+        { name: "Syrtis Major", lat: 8.4, lon: 69.5 },
+        { name: "Hellas Planitia", lat: -42.4, lon: 70.5 },
+        { name: "Gale Crater", lat: -5.4, lon: 137.8 }
+      ].map(function (item) {
+        const latR = (item.lat * Math.PI) / 180;
+        const lonR = (item.lon * Math.PI) / 180;
+        return {
+          name: item.name,
+          bx: Math.cos(latR) * Math.cos(lonR),
+          by: Math.sin(latR),
+          bz: Math.cos(latR) * Math.sin(lonR)
+        };
+      });
+
+      // Offscreen Mars raster buffer for crisp, fast 3D-shaded rendering
+      const marsBuffer = document.createElement("canvas");
+      const marsCtx = marsBuffer.getContext("2d");
+      let marsImageData = null;
+
+      function ensureMarsBuffer(diameter) {
+        const size = Math.max(128, Math.min(540, Math.round(diameter)));
+        if (marsBuffer.width !== size || marsBuffer.height !== size) {
+          marsBuffer.width = size;
+          marsBuffer.height = size;
+          marsImageData = marsCtx.createImageData(size, size);
+        }
+      }
+
+      // Rotate a 3D vector around Y then X
+      function rotateYX(x, y, z, yaw, pitch) {
+        const cy = Math.cos(yaw);
+        const sy = Math.sin(yaw);
+        const x1 = x * cy + z * sy;
+        const z1 = -x * sy + z * cy;
+
+        const cx = Math.cos(pitch);
+        const sx = Math.sin(pitch);
+        const y2 = y * cx - z1 * sx;
+        const z2 = y * sx + z1 * cx;
+
+        return { x: x1, y: y2, z: z2 };
+      }
+
+      // Inverse rotation from view-space sphere normal to body-space coordinates
+      function viewToBody(nx, ny, nz) {
+        // Undo pitch (X)
+        const cx = Math.cos(-state.rotX);
+        const sx = Math.sin(-state.rotX);
+        const y1 = ny * cx - nz * sx;
+        const z1 = ny * sx + nz * cx;
+        const x1 = nx;
+
+        // Undo yaw (Y)
+        const cy = Math.cos(-state.rotY);
+        const sy = Math.sin(-state.rotY);
+        const bx = x1 * cy + z1 * sy;
+        const bz = -x1 * sy + z1 * cy;
+        const by = y1;
+
+        return { bx: bx, by: by, bz: bz };
+      }
+
+      // Render Mars disk with procedural surface details, craters, polar frost, and lighting
+      function renderMarsDisk(centerX, centerY, radius, timeSec) {
+        ensureMarsBuffer(radius * 2);
+        const size = marsBuffer.width;
+        const half = size * 0.5;
+        const data = marsImageData.data;
+
+        const sunRad = (state.sunDeg * Math.PI) / 180;
+        const lx = Math.cos(sunRad) * 0.92;
+        const ly = 0.24;
+        const lz = Math.sin(sunRad) * 0.92 + 0.35;
+        const lLen = Math.hypot(lx, ly, lz) || 1;
+        const lightDir = { x: lx / lLen, y: ly / lLen, z: lz / lLen };
+
+        for (let py = 0; py < size; py++) {
+          const ny = (py + 0.5 - half) / half;
+          const ny2 = ny * ny;
+          for (let px = 0; px < size; px++) {
+            const nx = (px + 0.5 - half) / half;
+            const r2 = nx * nx + ny2;
+            const idx = (py * size + px) * 4;
+
+            if (r2 > 1.0) {
+              data[idx] = 0;
+              data[idx + 1] = 0;
+              data[idx + 2] = 0;
+              data[idx + 3] = 0;
+              continue;
+            }
+
+            const nz = Math.sqrt(Math.max(0, 1.0 - r2));
+            const body = viewToBody(nx, ny, nz);
+
+            // Base terrain noise and dark basaltic regions (Syrtis Major / Mare style)
+            const macro = fbm3D(body.bx * 2.3 + 1.4, body.by * 2.3 - 0.7, body.bz * 2.3 + 2.1, 4);
+            const detail = fbm3D(body.bx * 8.5, body.by * 8.5, body.bz * 8.5, 3);
+            const basaltMask = Math.max(0, Math.min(1, (0.54 - macro) * 3.1 + (0.45 - detail) * 0.55));
+
+            // Crater rim & bowl modulation
+            let craterMod = 0;
+            for (let c = 0; c < craters.length; c++) {
+              const cr = craters[c];
+              const dot = body.bx * cr.dx + body.by * cr.dy + body.bz * cr.dz;
+              if (dot > 0.85) {
+                const angDist = Math.acos(Math.min(1, Math.max(-1, dot)));
+                const ratio = angDist / cr.angularRadius;
+                if (ratio < 1.25) {
+                  if (ratio < 0.85) {
+                    craterMod -= (1.0 - ratio / 0.85) * 0.16 * cr.depth;
+                  } else {
+                    const rimT = 1.0 - Math.abs(ratio - 1.0) / 0.25;
+                    craterMod += Math.max(0, rimT) * 0.14 * cr.depth;
+                  }
+                }
+              }
+            }
+
+            // Diffuse sunlight + warm bounce + subtle nightside ambient
+            const ndotl = nx * lightDir.x + ny * lightDir.y + nz * lightDir.z;
+            const diffuse = Math.max(0, ndotl);
+            const terminatorWrap = Math.max(0, Math.min(1, (ndotl + 0.22) / 0.44));
+            const ambient = 0.065;
+            const illumination = ambient + diffuse * 0.96 + terminatorWrap * 0.05;
+
+            // Rust-orange regolith vs dark basalt palette
+            const rustR = 206 + detail * 28 + craterMod * 90;
+            const rustG = 92 + macro * 26 + detail * 14 + craterMod * 55;
+            const rustB = 46 + macro * 14 + craterMod * 25;
+
+            const darkR = 82 + detail * 18;
+            const darkG = 46 + detail * 11;
+            const darkB = 34 + detail * 9;
+
+            let r = rustR * (1.0 - basaltMask) + darkR * basaltMask;
+            let g = rustG * (1.0 - basaltMask) + darkG * basaltMask;
+            let b = rustB * (1.0 - basaltMask) + darkB * basaltMask;
+
+            // Polar ice cap / frost near poles
+            const polarFactor = Math.max(0, (Math.abs(body.by) - 0.84) / 0.16 + (detail - 0.55) * 0.25);
+            if (polarFactor > 0) {
+              const frostMix = Math.min(0.85, polarFactor * 0.85);
+              r = r * (1 - frostMix) + 238 * frostMix;
+              g = g * (1 - frostMix) + 234 * frostMix;
+              b = b * (1 - frostMix) + 230 * frostMix;
+            }
+
+            // Thin dusty atmospheric limb glow
+            const limb = Math.pow(Math.max(0, 1.0 - nz), 3.2);
+            const sunLimbBoost = 0.35 + 0.65 * Math.max(0, ndotl + 0.3);
+            r = r * illumination + limb * sunLimbBoost * 95;
+            g = g * illumination + limb * sunLimbBoost * 42;
+            b = b * illumination + limb * sunLimbBoost * 20;
+
+            data[idx] = Math.max(0, Math.min(255, r));
+            data[idx + 1] = Math.max(0, Math.min(255, g));
+            data[idx + 2] = Math.max(0, Math.min(255, b));
+            data[idx + 3] = 255;
+          }
+        }
+
+        marsCtx.putImageData(marsImageData, 0, 0);
+        ctx.drawImage(marsBuffer, centerX - radius, centerY - radius, radius * 2, radius * 2);
+
+        // Soft outer atmospheric halo ring
+        const haloGrad = ctx.createRadialGradient(
+          centerX,
+          centerY,
+          radius * 0.96,
+          centerX,
+          centerY,
+          radius * 1.12
+        );
+        haloGrad.addColorStop(0, "rgba(235, 118, 62, 0.22)");
+        haloGrad.addColorStop(0.55, "rgba(210, 92, 42, 0.08)");
+        haloGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = haloGrad;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius * 1.12, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Optional surface landmark pins
+        if (state.showMarkers) {
+          ctx.save();
+          ctx.font = "600 11px Montserrat, sans-serif";
+          ctx.textBaseline = "middle";
+
+          for (let i = 0; i < landmarks.length; i++) {
+            const lm = landmarks[i];
+            const rot = rotateYX(lm.bx, lm.by, lm.bz, state.rotY, state.rotX);
+            if (rot.z > 0.08) {
+              const sx = centerX + rot.x * radius;
+              const sy = centerY - rot.y * radius;
+
+              ctx.fillStyle = "#ffffff";
+              ctx.strokeStyle = "#000000";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              const label = lm.name;
+              const tx = sx + 8;
+              const ty = sy;
+              ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
+              ctx.lineWidth = 3;
+              ctx.strokeText(label, tx, ty);
+              ctx.fillStyle = "#ffffff";
+              ctx.fillText(label, tx, ty);
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      // Render starry night sky background
+      function renderStarryNight(timeSec) {
+        const bgGrad = ctx.createRadialGradient(
+          state.width * 0.5,
+          state.height * 0.45,
+          Math.min(state.width, state.height) * 0.05,
+          state.width * 0.5,
+          state.height * 0.5,
+          Math.max(state.width, state.height) * 0.85
+        );
+        bgGrad.addColorStop(0, "#090d18");
+        bgGrad.addColorStop(0.55, "#04060c");
+        bgGrad.addColorStop(1, "#010205");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const driftX = (state.rotY * 0.04 + timeSec * 0.004) * s.layer;
+          const driftY = (state.rotX * 0.04) * s.layer;
+          const x = (((s.nx + driftX) % 1) + 1) % 1 * state.width;
+          const y = (((s.ny + driftY) % 1) + 1) % 1 * state.height;
+
+          const twinkle = 0.65 + 0.35 * Math.sin(timeSec * s.twinkleSpeed + s.phase);
+          const alpha = Math.max(0.08, Math.min(1, s.baseAlpha * twinkle));
+
+          ctx.fillStyle = "rgba(255, 255, 255, " + alpha.toFixed(3) + ")";
+          ctx.beginPath();
+          ctx.arc(x, y, s.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Main animation loop
+      const startTime = performance.now();
+      let lastFrameTime = startTime;
+
+      function tick(now) {
+        const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        const elapsed = (now - startTime) / 1000;
+
+        if (state.autoSpin && !state.dragging) {
+          state.rotY += dt * 0.24 * state.rotSpeed;
+        }
+
+        ctx.save();
+        ctx.scale(state.dpr, state.dpr);
+
+        renderStarryNight(elapsed);
+
+        const baseRadius = Math.min(state.width, state.height) * 0.31;
+        const radius = Math.max(48, Math.min(Math.min(state.width, state.height) * 0.45, baseRadius * state.zoom));
+        const centerX = state.width * 0.5;
+        const centerY = state.height * 0.52;
+
+        renderMarsDisk(centerX, centerY, radius, elapsed);
+
+        ctx.restore();
+        requestAnimationFrame(tick);
+      }
+
+      // Resize handler keeping canvas crisp and responsive
+      function handleResize() {
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        createStarfield();
+      }
+
+      // Pointer & touch orbit interaction
+      canvas.addEventListener("pointerdown", function (e) {
+        state.dragging = true;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", function (e) {
+        if (!state.dragging) return;
+        const dx = e.clientX - state.lastX;
+        const dy = e.clientY - state.lastY;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+
+        state.rotY += dx * 0.0075;
+        state.rotX = Math.max(-1.25, Math.min(1.25, state.rotX + dy * 0.0065));
+      });
+
+      function stopDragging() {
+        state.dragging = false;
+      }
+
+      canvas.addEventListener("pointerup", stopDragging);
+      canvas.addEventListener("pointercancel", stopDragging);
+
+      // Wheel zoom
+      canvas.addEventListener(
+        "wheel",
+        function (e) {
+          e.preventDefault();
+          const factor = e.deltaY > 0 ? -0.08 : 0.08;
+          const nextZoom = Math.max(0.55, Math.min(1.9, state.zoom + factor));
+          state.zoom = nextZoom;
+          zoomSlider.value = nextZoom.toFixed(2);
+          zoomVal.textContent = nextZoom.toFixed(2) + "x";
+        },
+        { passive: false }
+      );
+
+      // Pinch zoom on touch devices
+      canvas.addEventListener(
+        "touchmove",
+        function (e) {
+          if (e.touches.length === 2) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            if (state.lastPinchDist !== null) {
+              const delta = (dist - state.lastPinchDist) * 0.004;
+              const nextZoom = Math.max(0.55, Math.min(1.9, state.zoom + delta));
+              state.zoom = nextZoom;
+              zoomSlider.value = nextZoom.toFixed(2);
+              zoomVal.textContent = nextZoom.toFixed(2) + "x";
+            }
+            state.lastPinchDist = dist;
+          }
+        },
+        { passive: false }
+      );
+
+      canvas.addEventListener("touchend", function () {
+        state.lastPinchDist = null;
+      });
+
+      // Control bindings
+      sunSlider.addEventListener("input", function () {
+        state.sunDeg = Number(sunSlider.value);
+        sunVal.textContent = state.sunDeg + "°";
+      });
+
+      rotSlider.addEventListener("input", function () {
+        state.rotSpeed = Number(rotSlider.value);
+        rotVal.textContent = state.rotSpeed.toFixed(1) + "x";
+      });
+
+      zoomSlider.addEventListener("input", function () {
+        state.zoom = Number(zoomSlider.value);
+        zoomVal.textContent = state.zoom.toFixed(2) + "x";
+      });
+
+      spinBtn.addEventListener("click", function () {
+        state.autoSpin = !state.autoSpin;
+        spinBtn.classList.toggle("active", state.autoSpin);
+      });
+
+      markersBtn.addEventListener("click", function () {
+        state.showMarkers = !state.showMarkers;
+        markersBtn.classList.toggle("active", state.showMarkers);
+      });
+
+      resetBtn.addEventListener("click", function () {
+        state.rotY = 0.45;
+        state.rotX = 0.24;
+        state.sunDeg = 42;
+        state.rotSpeed = 1.0;
+        state.zoom = 1.0;
+        state.autoSpin = true;
+
+        sunSlider.value = "42";
+        rotSlider.value = "1.0";
+        zoomSlider.value = "1.0";
+        sunVal.textContent = "42°";
+        rotVal.textContent = "1.0x";
+        zoomVal.textContent = "1.00x";
+        spinBtn.classList.add("active");
+      });
+
+      collapseBtn.addEventListener("click", function () {
+        const isCollapsed = controlsBody.classList.toggle("collapsed");
+        collapseBtn.textContent = isCollapsed ? "Show" : "Hide";
+      });
+
+      window.addEventListener("resize", handleResize);
+
+      // Initialize and start loop
+      createCraters();
+      handleResize();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
