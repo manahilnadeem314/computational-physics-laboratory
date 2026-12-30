@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SGR-G · Emerald Magnetar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--mint:#a7f3d0;--green:#34d399;--muted:rgba(218,244,232,.62);--line:rgba(164,235,202,.20)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020806;color:#eafff4;font-family:'Montserrat',sans-serif;font-weight:300}
+#scene{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#scene.dragging{cursor:grabbing}
+.panel{position:fixed;z-index:3;background:rgba(3,13,10,.47);border:1px solid var(--line);backdrop-filter:blur(12px);box-shadow:0 12px 42px rgba(0,0,0,.22)}
+.header{top:22px;left:24px;padding:15px 18px;max-width:330px}
+.title{font-size:13px;letter-spacing:.19em;text-transform:uppercase;font-weight:400;color:#eafff4}
+.subtitle{font-size:10px;line-height:1.7;letter-spacing:.035em;color:var(--muted);margin-top:8px}
+.controls{right:22px;top:22px;width:286px;padding:17px 18px}
+.panel-heading{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#b9f5d5;font-weight:400;margin-bottom:17px}
+.control{margin:15px 0}
+.control-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:9px;font-size:10px;letter-spacing:.035em;color:#d9f4e5}
+.value{font-family:'IBM Plex Mono',monospace;color:#a7f3d0;font-size:10px}
+input[type=range]{appearance:none;width:100%;height:2px;background:rgba(167,243,208,.24);outline:none}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;border-radius:50%;background:#c8ffe2;border:1px solid #55d99b;box-shadow:0 0 10px #34d399}
+input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:#c8ffe2;border:1px solid #55d99b;box-shadow:0 0 10px #34d399}
+.actions{display:flex;gap:8px;margin-top:19px}
+button{flex:1;border:1px solid rgba(167,243,208,.30);background:rgba(18,70,49,.28);color:#eafff4;padding:10px 8px;font:300 10px 'Montserrat',sans-serif;letter-spacing:.07em;cursor:pointer}
+button:hover{background:rgba(30,115,76,.34);border-color:rgba(167,243,208,.58)}
+.readout{position:fixed;left:24px;bottom:22px;z-index:3;display:flex;gap:22px;flex-wrap:wrap;padding:10px 13px;background:rgba(3,13,10,.40);border:1px solid rgba(164,235,202,.14);backdrop-filter:blur(9px)}
+.metric{font:10px 'IBM Plex Mono',monospace;color:rgba(220,247,232,.68)}
+.metric b{display:block;font:300 9px 'Montserrat',sans-serif;letter-spacing:.15em;text-transform:uppercase;color:rgba(167,243,208,.65);margin-bottom:5px}
+.hint{position:fixed;right:23px;bottom:22px;z-index:3;font-size:9px;letter-spacing:.06em;color:rgba(218,244,232,.45)}
+#status{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:5;padding:7px 12px;background:rgba(4,24,16,.8);border:1px solid var(--line);font-size:10px;letter-spacing:.08em;opacity:0;transition:opacity .25s;pointer-events:none}
+@media(max-width:700px){
+ .header{top:12px;left:12px;padding:11px 13px;max-width:calc(100vw - 24px)}
+ .controls{top:auto;bottom:76px;right:12px;width:min(260px,calc(100vw - 24px));padding:13px 14px}
+ .readout{left:12px;bottom:12px;gap:12px;padding:8px}
+ .hint{display:none}
+}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="panel header">
+ <div class="title">SGR-G · Emerald Magnetar</div>
+ <div class="subtitle">Three-dimensional dipole-field visualization<br>Drag to orbit · Scroll to zoom</div>
+</div>
+<aside class="panel controls">
+ <div class="panel-heading">Simulation parameters</div>
+ <div class="control"><div class="control-head"><label for="field">Magnetic field strength</label><span class="value" id="fieldVal">1.00×</span></div><input id="field" type="range" min=".45" max="1.8" step=".05" value="1"></div>
+ <div class="control"><div class="control-head"><label for="spin">Rotation rate</label><span class="value" id="spinVal">1.00×</span></div><input id="spin" type="range" min="0" max="2.5" step=".05" value="1"></div>
+ <div class="control"><div class="control-head"><label for="jets">Polar outflow intensity</label><span class="value" id="jetsVal">1.00×</span></div><input id="jets" type="range" min=".2" max="2" step=".05" value="1"></div>
+ <div class="actions"><button id="pause">PAUSE</button><button id="reset">RESET VIEW</button></div>
+</aside>
+<div class="readout">
+ <div class="metric"><b>Object class</b>Magnetar</div>
+ <div class="metric"><b>Field topology</b>Dipolar</div>
+ <div class="metric"><b>Rotation</b><span id="rateReadout">1.00×</span></div>
+</div>
+<div class="hint">DRAG · ORBIT &nbsp;&nbsp; SCROLL · DISTANCE</div>
+<div id="status">VIEW RESET</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const canvas=document.querySelector('#scene');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.22;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x020806);
+scene.fog=new THREE.FogExp2(0x020806,.008);
+const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,180);
+let yaw=-.48,pitch=.28,distance=19;
+const target=new THREE.Vector3(0,0,0);
+function updateCamera(){
+ pitch=Math.max(-1.15,Math.min(1.15,pitch));
+ camera.position.set(distance*Math.sin(yaw)*Math.cos(pitch),distance*Math.sin(pitch),distance*Math.cos(yaw)*Math.cos(pitch));
+ camera.lookAt(target);
+}
+updateCamera();
+
+scene.add(new THREE.AmbientLight(0x7ccba7,.42));
+const key=new THREE.PointLight(0xc9ffe0,95,55,1.6);key.position.set(-5,7,9);scene.add(key);
+const rim=new THREE.PointLight(0x00d58a,85,42,1.8);rim.position.set(6,-3,-7);scene.add(rim);
+const fill=new THREE.PointLight(0x1b8062,22,35,2);fill.position.set(-8,-5,2);scene.add(fill);
+
+const starGroup=new THREE.Group();scene.add(starGroup);
+const starGeo=new THREE.BufferGeometry(),starPos=[],starColors=[],starSizes=[];
+for(let i=0;i<1700;i++){
+ const radius=35+Math.random()*75,theta=Math.random()*Math.PI*2,phi=Math.acos(2*Math.random()-1);
+ starPos.push(radius*Math.sin(phi)*Math.cos(theta),radius*Math.cos(phi),radius*Math.sin(phi)*Math.sin(theta));
+ const c=new THREE.Color().setHSL(.30+Math.random()*.18,.12,.65+Math.random()*.32);
+ starColors.push(c.r,c.g,c.b);starSizes.push(Math.random()*1.25+.35);
+}
+starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));
+starGeo.setAttribute('color',new THREE.Float32BufferAttribute(starColors,3));
+const starMat=new THREE.PointsMaterial({size:.10,vertexColors:true,transparent:true,opacity:.85,sizeAttenuation:true});
+starGroup.add(new THREE.Points(starGeo,starMat));
+
+const magnetar=new THREE.Group();scene.add(magnetar);
+const R=2.15;
+const sphereGeo=new THREE.SphereGeometry(R,128,96);
+const sphereMat=new THREE.MeshPhysicalMaterial({
+ color:0x0b9a62,metalness:.18,roughness:.28,clearcoat:1,clearcoatRoughness:.18,
+ emissive:0x075b39,emissiveIntensity:.58
+});
+const star=new THREE.Mesh(sphereGeo,sphereMat);magnetar.add(star);
+// Fine animated surface filaments as curved, shallow tubes laid over the sphere.
+const plasmaGroup=new THREE.Group();magnetar.add(plasmaGroup);
+for(let i=0;i<34;i++){
+ const points=[],lat=-1.25+Math.random()*2.5,phase=Math.random()*Math.PI*2;
+ for(let j=0;j<=90;j++){
+  const u=j/90*Math.PI*2;
+  const wobble=.055*Math.sin(u*4+phase)+.025*Math.sin(u*9-phase);
+  const latitude=lat+wobble;
+  const rr=R*1.004;
+  points.push(new THREE.Vector3(rr*Math.cos(latitude)*Math.cos(u),rr*Math.sin(latitude),rr*Math.cos(latitude)*Math.sin(u)));
+ }
+ const curve=new THREE.CatmullRomCurve3(points);
+ const tube=new THREE.TubeGeometry(curve,100,.012+Math.random()*.012,5,false);
+ const mat=new THREE.MeshBasicMaterial({color:i%4===0?0xd5ffea:0x35e6a0,transparent:true,opacity:.16+Math.random()*.25,blending:THREE.AdditiveBlending,depthWrite:false});
+ plasmaGroup.add(new THREE.Mesh(tube,mat));
+}
+// Surface hot spots
+for(let i=0;i<9;i++){
+ const lat=(Math.random()-.5)*2.3,lon=Math.random()*Math.PI*2;
+ const pos=new THREE.Vector3(R*1.012*Math.cos(lat)*Math.cos(lon),R*1.012*Math.sin(lat),R*1.012*Math.cos(lat)*Math.sin(lon));
+ const glow=new THREE.Mesh(new THREE.SphereGeometry(.10+Math.random()*.12,20,16),new THREE.MeshBasicMaterial({color:0xbaffdf,transparent:true,opacity:.5,blending:THREE.AdditiveBlending}));
+ glow.position.copy(pos);plasmaGroup.add(glow);
+}
+const aura=new THREE.Mesh(new THREE.SphereGeometry(R*1.09,64,48),new THREE.MeshBasicMaterial({color:0x24d68f,transparent:true,opacity:.055,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+magnetar.add(aura);
+
+// Tilted magnetic axis; field and jets share this physical frame.
+const magneticFrame=new THREE.Group();magnetar.add(magneticFrame);
+magneticFrame.rotation.set(.52,0,-.62);
+
+// Dipole field-line curves: r = L sin²(theta), sampled from one hemisphere to the other.
+const fieldGroup=new THREE.Group();magneticFrame.add(fieldGroup);
+const fieldLines=[];
+const lineColors=[0x9effd0,0x35e6a0,0x55cfc0,0xc4ffe4];
+for(let i=0;i<28;i++){
+ const L=R*(1.24+i*.115),az=i*2.399963;
+ const pts=[];
+ for(let j=0;j<=180;j++){
+  const theta=.035+(Math.PI-.07)*j/180;
+  const r=L*Math.sin(theta)**2;
+  const p=new THREE.Vector3(r*Math.sin(theta)*Math.cos(az),r*Math.cos(theta),r*Math.sin(theta)*Math.sin(az));
+  pts.push(p);
+ }
+ const curve=new THREE.CatmullRomCurve3(pts);
+ const geo=new THREE.TubeGeometry(curve,180,.012+(i%5)*.002,5,false);
+ const mat=new THREE.MeshBasicMaterial({color:lineColors[i%lineColors.length],transparent:true,opacity:.38+(i%4)*.08,blending:THREE.AdditiveBlending,depthWrite:false});
+ const mesh=new THREE.Mesh(geo,mat);fieldGroup.add(mesh);
+ fieldLines.push({mesh,phase:i*.37});
+}
+// Animated energy packets travelling along selected field lines.
+const pulseGroup=new THREE.Group();fieldGroup.add(pulseGroup);
+const pulses=[];
+for(let i=0;i<20;i++){
+ const L=R*(1.38+(i%12)*.115),az=i*2.399963,theta=.05+Math.random()*(Math.PI-.1);
+ const dot=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),new THREE.MeshBasicMaterial({color:0xe1fff0,transparent:true,blending:THREE.AdditiveBlending}));
+ pulseGroup.add(dot);pulses.push({dot,L,az,phase:Math.random(),speed:.06+Math.random()*.08});
+}
+
+// Paired polar outflows: layered translucent tapered meshes along ± magnetic Y.
+const jetGroup=new THREE.Group();magneticFrame.add(jetGroup);
+function makeJet(sign){
+ const group=new THREE.Group();group.position.y=sign*R*.88;
+ if(sign<0)group.rotation.x=Math.PI;
+ const length=12;
+ const outer=new THREE.Mesh(new THREE.CylinderGeometry(.10,1.05,length,48,1,true),new THREE.MeshBasicMaterial({color:0x0aa96b,transparent:true,opacity:.10,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+ outer.position.y=length/2;group.add(outer);
+ const mid=new THREE.Mesh(new THREE.CylinderGeometry(.055,.50,length*.92,40,1,true),new THREE.MeshBasicMaterial({color:0x48efae,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+ mid.position.y=length*.46;group.add(mid);
+ const core=new THREE.Mesh(new THREE.CylinderGeometry(.018,.16,length*.82,32,1,true),new THREE.MeshBasicMaterial({color:0xcaffdf,transparent:true,opacity:.18,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+ core.position.y=length*.41;group.add(core);
+ const streaks=new THREE.Group();group.add(streaks);
+ for(let i=0;i<38;i++){
+  const y=.4+Math.random()*length*.94,rad=.08+(y/length)*.70,ang=Math.random()*Math.PI*2;
+  const p=new THREE.Mesh(new THREE.SphereGeometry(.025+Math.random()*.025,8,6),new THREE.MeshBasicMaterial({color:i%3===0?0xffffff:0x9dffd0,transparent:true,opacity:.55,blending:THREE.AdditiveBlending}));
+  p.position.set(Math.cos(ang)*rad,y,Math.sin(ang)*rad);streaks.add(p);
+ }
+ jetGroup.add(group);return group;
+}
+const jetNorth=makeJet(1),jetSouth=makeJet(-1);
+
+// A subtle rotational reference ring around the star.
+const equator=new THREE.Mesh(new THREE.TorusGeometry(R*1.035,.009,6,180),new THREE.MeshBasicMaterial({color:0x6be8b0,transparent:true,opacity:.24,blending:THREE.AdditiveBlending}));
+equator.rotation.x=Math.PI/2;magnetar.add(equator);
+
+let fieldStrength=1,spinRate=1,jetIntensity=1,paused=false,simTime=0;
+const $=id=>document.getElementById(id);
+$('field').addEventListener('input',e=>{fieldStrength=+e.target.value;$('fieldVal').textContent=fieldStrength.toFixed(2)+'×';fieldGroup.scale.setScalar(.88+.22*fieldStrength)});
+$('spin').addEventListener('input',e=>{spinRate=+e.target.value;$('spinVal').textContent=spinRate.toFixed(2)+'×';$('rateReadout').textContent=spinRate.toFixed(2)+'×'});
+$('jets').addEventListener('input',e=>{jetIntensity=+e.target.value;$('jetsVal').textContent=jetIntensity.toFixed(2)+'×';jetGroup.scale.set(1,1,1);jetGroup.children.forEach(j=>j.scale.set(jetIntensity,1,jetIntensity))});
+$('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'RESUME':'PAUSE'});
+$('reset').addEventListener('click',()=>{yaw=-.48;pitch=.28;distance=19;updateCamera();$('status').style.opacity=1;setTimeout(()=>$('status').style.opacity=0,1100)});
+
+// Pointer orbit and wheel zoom.
+let dragging=false,lastX=0,lastY=0;
+canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.classList.add('dragging');canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!dragging)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.006;pitch-=dy*.006;updateCamera()});
+function endDrag(){dragging=false;canvas.classList.remove('dragging')}
+canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+canvas.addEventListener('wheel',e=>{distance=Math.max(8,Math.min(42,distance+e.deltaY*.012));updateCamera()},{passive:true});
+
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ if(!paused)simTime+=dt;
+ magnetar.rotation.y+=dt*.12*spinRate;
+ plasmaGroup.rotation.y+=dt*.20*spinRate;
+ fieldGroup.rotation.y+=dt*.035*spinRate;
+ jetGroup.rotation.y+=dt*.035*spinRate;
+ pulses.forEach(p=>{
+  const u=(p.phase+simTime*p.speed*spinRate)%1;
+  const theta=.05+u*(Math.PI-.1),r=p.L*Math.sin(theta)**2;
+  p.dot.position.set(r*Math.sin(theta)*Math.cos(p.az),r*Math.cos(theta),r*Math.sin(theta)*Math.sin(p.az));
+ });
+ // Mild breathing in the luminous magnetosphere.
+ aura.scale.setScalar(1+.012*Math.sin(simTime*1.8));
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
