@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@100&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      border-radius: 0px !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    input[type="range"].io-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: #ffffff;
+      border: 1px solid #ffffff;
+      outline: none;
+    }
+    input[type="range"].io-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      background: #000000;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+    }
+    input[type="range"].io-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      background: #000000;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+    }
+    .bw-panel {
+      background: #000000;
+      border: 1px solid #ffffff;
+      color: #ffffff;
+    }
+    .bw-btn {
+      background: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+    }
+    .bw-btn:hover {
+      background: #ffffff;
+      color: #000000;
+    }
+    .bw-btn-active {
+      background: #ffffff;
+      color: #000000;
+      border: 1px solid #ffffff;
+    }
+    .volcano-circle-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 9999px !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      line-height: 1.1;
+      padding: 4px;
+      font-size: 11px;
+    }
+    .jupiter-heading {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+      background: transparent;
+      border: none;
+      padding: 0;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container" aria-label="3D view of Jupiter moon Io"></div>
+
+  <header class="fixed top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-6 z-20 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+    <div class="pointer-events-auto">
+      <h1 class="jupiter-heading text-4xl sm:text-6xl leading-none">
+        IO
+      </h1>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto ml-auto">
+      <div class="hidden md:flex bw-panel px-4 py-2.5 items-center gap-4 text-xs">
+        <div>
+          <span class="block text-[10px] uppercase tracking-wider text-white">Radius</span>
+          <span class="font-semibold text-white">1,821.6 km</span>
+        </div>
+        <div class="h-6 w-px bg-white"></div>
+        <div>
+          <span class="block text-[10px] uppercase tracking-wider text-white">Plumes</span>
+          <span id="hud-vent-count" class="font-semibold text-white">7</span>
+        </div>
+        <div class="h-6 w-px bg-white"></div>
+        <div>
+          <span class="block text-[10px] uppercase tracking-wider text-white">Orbit</span>
+          <span class="font-semibold text-white">1.77 d</span>
+        </div>
+      </div>
+
+      <button
+        id="toggle-hud-btn"
+        type="button"
+        class="bw-btn px-3.5 py-2.5 text-xs font-medium transition cursor-pointer"
+      >
+        <span id="hud-toggle-label">Hide</span>
+      </button>
+    </div>
+  </header>
+
+  <aside
+    id="controls-hud"
+    class="fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-5 sm:top-24 sm:w-80 z-20 flex flex-col gap-3 max-h-[62vh] sm:max-h-[calc(100vh-7rem)] overflow-y-auto pointer-events-auto transition-all duration-150"
+  >
+    <section class="bw-panel p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xs font-medium uppercase tracking-wider text-white">Camera</h2>
+        <span id="speed-readout" class="text-xs font-mono text-white border border-white px-2 py-0.5">1.0x</span>
+      </div>
+
+      <div class="mb-3.5">
+        <div class="flex justify-between text-xs text-white mb-1.5">
+          <label for="speed-slider">Speed</label>
+          <span>0.0x - 4.0x</span>
+        </div>
+        <input id="speed-slider" type="range" min="0" max="4" step="0.1" value="1" class="io-slider" />
+      </div>
+
+      <div class="mb-4">
+        <div class="flex justify-between text-xs text-white mb-1.5">
+          <label for="intensity-slider">Plumes</label>
+          <span id="intensity-readout" class="font-mono text-white">100%</span>
+        </div>
+        <input id="intensity-slider" type="range" min="0.2" max="2.2" step="0.1" value="1.0" class="io-slider" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          id="btn-pause-resume"
+          type="button"
+          class="bw-btn px-3 py-2.5 text-xs font-medium transition cursor-pointer"
+        >
+          Pause
+        </button>
+        <button
+          id="btn-autorotate"
+          type="button"
+          class="bw-btn-active px-3 py-2.5 text-xs font-medium transition cursor-pointer"
+        >
+          Spin: On
+        </button>
+        <button
+          id="btn-markers"
+          type="button"
+          class="bw-btn-active px-3 py-2.5 text-xs font-medium transition cursor-pointer"
+        >
+          Markers: On
+        </button>
+        <button
+          id="btn-surge"
+          type="button"
+          class="bw-btn px-3 py-2.5 text-xs font-medium transition cursor-pointer"
+        >
+          Burst
+        </button>
+        <button
+          id="btn-reset-view"
+          type="button"
+          class="col-span-2 bw-btn px-3 py-2.5 text-xs font-medium transition cursor-pointer"
+        >
+          Reset view
+        </button>
+      </div>
+    </section>
+
+    <section class="bw-panel p-4">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-xs font-medium uppercase tracking-wider text-white">Volcanoes</h2>
+        <span class="text-[11px] text-white">Click to view</span>
+      </div>
+      <div id="volcano-list" class="flex flex-wrap gap-1.5 mb-3"></div>
+
+      <div id="feature-card" class="bg-black border border-white p-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 id="feature-title" class="text-sm font-semibold text-white">Loki Patera</h3>
+          <span id="feature-type" class="text-[10px] uppercase tracking-wider px-2 py-0.5 bg-white text-black font-semibold">
+            Magma lake
+          </span>
+        </div>
+        <p id="feature-desc" class="text-xs text-white mt-1.5 leading-relaxed">
+          Wide volcanic pit about 202 km across with a slow magma cycle and sulfur and SO2 vents.
+        </p>
+        <div id="feature-meta" class="mt-2 pt-2 border-t border-white flex items-center justify-between text-[11px] text-white">
+          <span>Plume: ~220 km</span>
+          <span>Fallout: Sulfur and SO2</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <div
+    id="status-toast"
+    class="fixed top-20 left-1/2 -translate-x-1/2 z-30 bw-panel px-4 py-2 text-xs font-medium text-white opacity-0 pointer-events-none transition-opacity duration-200"
+  ></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      try {
+      const VOLCANOES = [
+        {
+          id: "loki",
+          name: "Loki Patera",
+          type: "Magma lake",
+          lat: 13.0,
+          lon: -51.0,
+          plumeHeight: 0.24,
+          plumeHeightKm: "~220 km",
+          fallout: "Sulfur and SO2",
+          colorHex: 0xff9d2e,
+          desc: "Wide volcanic pit about 202 km across with a slow magma cycle and sulfur and SO2 vents."
+        },
+        {
+          id: "pele",
+          name: "Pele",
+          type: "Plume",
+          lat: -18.7,
+          lon: -102.5,
+          plumeHeight: 0.34,
+          plumeHeightKm: "~300 - 400 km",
+          fallout: "Red sulfur ring",
+          colorHex: 0xff5a1f,
+          desc: "High arching plume that leaves a reddish-orange ring of sulfur around the vent."
+        },
+        {
+          id: "tvashtar",
+          name: "Tvashtar Paterae",
+          type: "Fissure",
+          lat: 62.8,
+          lon: 28.0,
+          plumeHeight: 0.31,
+          plumeHeightKm: "~330 km",
+          fallout: "Ash and sulfur",
+          colorHex: 0xffb732,
+          desc: "North polar calderas known for lava curtains and tall eruptive plumes."
+        },
+        {
+          id: "prometheus",
+          name: "Prometheus",
+          type: "Plume",
+          lat: -1.5,
+          lon: -26.0,
+          plumeHeight: 0.17,
+          plumeHeightKm: "~75 - 100 km",
+          fallout: "SO2 frost ring",
+          colorHex: 0xffc847,
+          desc: "Long-lived plume formed where moving lava heats SO2 frost."
+        },
+        {
+          id: "pillan",
+          name: "Pillan Patera",
+          type: "Caldera",
+          lat: -12.3,
+          lon: -88.0,
+          plumeHeight: 0.21,
+          plumeHeightKm: "~140 km",
+          fallout: "Dark ash",
+          colorHex: 0xff7024,
+          desc: "Caldera near Pele that coats bright sulfurous ground with dark fallout."
+        },
+        {
+          id: "amirani",
+          name: "Amirani",
+          type: "Lava flow",
+          lat: 24.5,
+          lon: -115.0,
+          plumeHeight: 0.16,
+          plumeHeightKm: "~80 km",
+          fallout: "Sulfur mist",
+          colorHex: 0xffaa2b,
+          desc: "Source of long active lava flows stretching over 300 km."
+        },
+        {
+          id: "zamama",
+          name: "Zamama",
+          type: "Caldera",
+          lat: 18.4,
+          lon: -12.0,
+          plumeHeight: 0.18,
+          plumeHeightKm: "~110 km",
+          fallout: "SO2 and sulfur",
+          colorHex: 0xffb838,
+          desc: "Active vent set among bright yellow plains and dark volcanic spots."
+        }
+      ];
+
+      const state = {
+        simSpeed: 1.0,
+        savedSpeed: 1.0,
+        paused: false,
+        plumeIntensity: 1.0,
+        surgeBoost: 0.0,
+        autoRotate: true,
+        showMarkers: true,
+        selectedVolcanoId: "loki",
+        isDragging: false,
+        prevPointer: { x: 0, y: 0 },
+        rotVelocity: { x: 0, y: 0 },
+        targetRot: { x: 0.14, y: 0.55 },
+        currentRot: { x: 0.14, y: 0.55 },
+        cameraDistance: 3.35,
+        targetCameraDistance: 3.35
+      };
+
+      const container = document.getElementById("canvas-container");
+      const speedSlider = document.getElementById("speed-slider");
+      const speedReadout = document.getElementById("speed-readout");
+      const intensitySlider = document.getElementById("intensity-slider");
+      const intensityReadout = document.getElementById("intensity-readout");
+      const btnPauseResume = document.getElementById("btn-pause-resume");
+      const btnAutoRotate = document.getElementById("btn-autorotate");
+      const btnMarkers = document.getElementById("btn-markers");
+      const btnSurge = document.getElementById("btn-surge");
+      const btnResetView = document.getElementById("btn-reset-view");
+      const toggleHudBtn = document.getElementById("toggle-hud-btn");
+      const hudToggleLabel = document.getElementById("hud-toggle-label");
+      const controlsHud = document.getElementById("controls-hud");
+      const volcanoListEl = document.getElementById("volcano-list");
+      const featureTitle = document.getElementById("feature-title");
+      const featureType = document.getElementById("feature-type");
+      const featureDesc = document.getElementById("feature-desc");
+      const featureMeta = document.getElementById("feature-meta");
+      const statusToast = document.getElementById("status-toast");
+
+      let toastTimer = null;
+      function showToast(message) {
+        statusToast.textContent = message;
+        statusToast.classList.remove("opacity-0");
+        statusToast.classList.add("opacity-100");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          statusToast.classList.remove("opacity-100");
+          statusToast.classList.add("opacity-0");
+        }, 2200);
+      }
+
+      // =========================================================================
+      // 3. PROCEDURAL NOISE & IO SURFACE TEXTURE GENERATOR
+      // =========================================================================
+      function hash2D(x, y, seed = 1337) {
+        let h = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+        return h - Math.floor(h);
+      }
+
+      function smoothNoise(x, y, seed = 1337) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uy = fy * fy * (3 - 2 * fy);
+
+        const a = hash2D(ix, iy, seed);
+        const b = hash2D(ix + 1, iy, seed);
+        const c = hash2D(ix, iy + 1, seed);
+        const d = hash2D(ix + 1, iy + 1, seed);
+
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+      }
+
+      function fbm(x, y, octaves = 5, seed = 1337) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * smoothNoise(x * freq, y * freq, seed + i * 31);
+          freq *= 2.02;
+          amp *= 0.5;
+        }
+        return value;
+      }
+
+      function clampByte(n) {
+        return Math.max(0, Math.min(255, Math.round(n)));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpColor(c1, c2, t) {
+        const k = Math.max(0, Math.min(1, t));
+        return [
+          lerp(c1[0], c2[0], k),
+          lerp(c1[1], c2[1], k),
+          lerp(c1[2], c2[2], k)
+        ];
+      }
+
+      /**
+       * Generates a high-resolution equirectangular texture & bump map for Io
+       * closely matching the sulfurous yellow, creamy ochre, white SO2 frost,
+       * caldera rings, and dark volcanic vents seen in the reference image.
+       */
+      function createIoTextures() {
+        const width = 1024;
+        const height = 512;
+
+        const colorCanvas = document.createElement("canvas");
+        colorCanvas.width = width;
+        colorCanvas.height = height;
+        const colorCtx = colorCanvas.getContext("2d");
+        const colorImg = colorCtx.createImageData(width, height);
+
+        const bumpCanvas = document.createElement("canvas");
+        bumpCanvas.width = width;
+        bumpCanvas.height = height;
+        const bumpCtx = bumpCanvas.getContext("2d");
+        const bumpImg = bumpCtx.createImageData(width, height);
+
+        // Palette inspired by the Io reference image
+        const paleSulfur = [238, 224, 152];
+        const brightYellow = [232, 206, 108];
+        const ochreTan = [188, 154, 96];
+        const warmBrown = [128, 96, 62];
+        const so2Frost = [245, 243, 232];
+        const darkCaldera = [36, 30, 26];
+
+        // Precompute spherical positions for known volcanic paterae so rings & dark vents align
+        const ventSpherical = VOLCANOES.map((v) => {
+          const latRad = THREE.MathUtils.degToRad(v.lat);
+          const lonRad = THREE.MathUtils.degToRad(v.lon);
+          return {
+            x: Math.cos(latRad) * Math.cos(lonRad),
+            y: Math.sin(latRad),
+            z: Math.cos(latRad) * Math.sin(lonRad),
+            isPele: v.id === "pele",
+            isLoki: v.id === "loki"
+          };
+        });
+
+        // Additional scattered dark paterae/vents across Io's surface
+        const extraVents = [];
+        for (let i = 0; i < 34; i++) {
+          const u = hash2D(i, 1.3, 909);
+          const v = hash2D(i, 7.9, 909);
+          const theta = u * Math.PI * 2;
+          const phi = Math.acos(2 * v - 1);
+          extraVents.push({
+            x: Math.sin(phi) * Math.cos(theta),
+            y: Math.cos(phi),
+            z: Math.sin(phi) * Math.sin(theta),
+            radius: 0.018 + hash2D(i, 3.1, 909) * 0.032,
+            hasHalo: hash2D(i, 5.4, 909) > 0.45
+          });
+        }
+
+        const cData = colorImg.data;
+        const bData = bumpImg.data;
+
+        for (let py = 0; py < height; py++) {
+          const vNorm = py / (height - 1);
+          const phi = vNorm * Math.PI; // 0 (north pole) to PI (south pole)
+          const sinPhi = Math.sin(phi);
+          const cosPhi = Math.cos(phi);
+
+          for (let px = 0; px < width; px++) {
+            const uNorm = px / width;
+            const theta = uNorm * Math.PI * 2;
+
+            // 3D unit sphere coordinates (avoids polar/seam pinching in noise)
+            const sx = sinPhi * Math.cos(theta);
+            const sy = cosPhi;
+            const sz = sinPhi * Math.sin(theta);
+
+            // Sample multi-scale fBm using 3D projections
+            const n1 = fbm(sx * 3.2 + 4.0, sy * 3.2 + sz * 3.2, 5, 101);
+            const n2 = fbm(sx * 7.5 - 2.0, sz * 7.5 + sy * 4.5, 4, 202);
+            const detail = fbm(sx * 18.0, sy * 18.0 + sz * 18.0, 3, 303);
+
+            // Base sulfurous & ochre plains
+            let rgb = lerpColor(ochreTan, brightYellow, Math.max(0, Math.min(1, n1 * 1.25)));
+            rgb = lerpColor(rgb, paleSulfur, Math.max(0, (n2 - 0.45) * 1.6));
+
+            // Subtle warm brownish/tan plains
+            const brownMask = Math.max(0, (0.46 - n1) * 2.4) * (0.4 + 0.6 * detail);
+            rgb = lerpColor(rgb, warmBrown, Math.min(0.75, brownMask));
+
+            // White SO2 frost patches (especially around bright regions and mid/high latitudes)
+            const frostNoise = fbm(sx * 5.2 + 9.1, sy * 5.2 - sz * 5.2, 4, 404);
+            const frostMask = Math.max(0, (frostNoise - 0.63) * 3.4);
+            rgb = lerpColor(rgb, so2Frost, Math.min(0.88, frostMask));
+
+            let bumpVal = 128 + (n2 - 0.5) * 45 + (detail - 0.5) * 25;
+
+            // Major volcanic paterae & fallout rings
+            for (let i = 0; i < ventSpherical.length; i++) {
+              const vv = ventSpherical[i];
+              const dot = Math.max(-1, Math.min(1, sx * vv.x + sy * vv.y + sz * vv.z));
+              const angDist = Math.acos(dot); // radians on unit sphere
+
+              if (vv.isPele) {
+                // Reddish-orange ring around Pele
+                if (angDist < 0.24) {
+                  const ringFactor = Math.exp(-Math.pow((angDist - 0.14) / 0.06, 2));
+                  rgb = lerpColor(rgb, [215, 98, 46], ringFactor * 0.65);
+                }
+              }
+
+              if (vv.isLoki) {
+                // Bright yellow/pale ring around Loki patera
+                if (angDist < 0.18) {
+                  const lokiRing = Math.exp(-Math.pow((angDist - 0.11) / 0.045, 2));
+                  rgb = lerpColor(rgb, [242, 226, 138], lokiRing * 0.55);
+                }
+              }
+
+              // Dark volcanic caldera center
+              if (angDist < 0.042) {
+                const t = 1 - angDist / 0.042;
+                rgb = lerpColor(rgb, darkCaldera, Math.pow(t, 0.65) * 0.92);
+                bumpVal -= t * 48;
+              }
+            }
+
+            // Secondary dark vents & ring paterae (like those prominent in the reference image)
+            for (let j = 0; j < extraVents.length; j++) {
+              const ev = extraVents[j];
+              const dot = Math.max(-1, Math.min(1, sx * ev.x + sy * ev.y + sz * ev.z));
+              const angDist = Math.acos(dot);
+
+              if (ev.hasHalo && angDist < ev.radius * 3.6) {
+                const haloT = Math.exp(-Math.pow((angDist - ev.radius * 2.1) / (ev.radius * 0.9), 2));
+                rgb = lerpColor(rgb, paleSulfur, haloT * 0.45);
+              }
+
+              if (angDist < ev.radius) {
+                const ventT = 1 - angDist / ev.radius;
+                rgb = lerpColor(rgb, darkCaldera, Math.pow(ventT, 0.7) * 0.9);
+                bumpVal -= ventT * 40;
+              }
+            }
+
+            const idx = (py * width + px) * 4;
+            cData[idx] = clampByte(rgb[0]);
+            cData[idx + 1] = clampByte(rgb[1]);
+            cData[idx + 2] = clampByte(rgb[2]);
+            cData[idx + 3] = 255;
+
+            const bByte = clampByte(bumpVal);
+            bData[idx] = bByte;
+            bData[idx + 1] = bByte;
+            bData[idx + 2] = bByte;
+            bData[idx + 3] = 255;
+          }
+        }
+
+        colorCtx.putImageData(colorImg, 0, 0);
+        bumpCtx.putImageData(bumpImg, 0, 0);
+
+        const albedoTexture = new THREE.CanvasTexture(colorCanvas);
+        albedoTexture.wrapS = THREE.RepeatWrapping;
+        albedoTexture.wrapT = THREE.ClampToEdgeWrapping;
+        albedoTexture.needsUpdate = true;
+
+        const bumpTexture = new THREE.CanvasTexture(bumpCanvas);
+        bumpTexture.wrapS = THREE.RepeatWrapping;
+        bumpTexture.wrapT = THREE.ClampToEdgeWrapping;
+        bumpTexture.needsUpdate = true;
+
+        return { albedoTexture, bumpTexture };
+      }
+
+      // =========================================================================
+      // 4. THREE.JS SCENE, LIGHTING, STARFIELD & IO MESH
+      // =========================================================================
+      const IO_RADIUS = 1.0;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x030408);
+
+      const camera = new THREE.PerspectiveCamera(
+        42,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        100
+      );
+      camera.position.set(0, 0, state.cameraDistance);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance"
+      });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      // Deep Space Starfield
+      function createStarfield() {
+        const starCount = 2400;
+        const positions = new Float32Array(starCount * 3);
+        const colors = new Float32Array(starCount * 3);
+
+        for (let i = 0; i < starCount; i++) {
+          const r = 28 + hash2D(i, 1.1, 555) * 45;
+          const theta = hash2D(i, 2.2, 555) * Math.PI * 2;
+          const phi = Math.acos(2 * hash2D(i, 3.3, 555) - 1);
+
+          positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = r * Math.cos(phi);
+          positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+          const tint = hash2D(i, 4.4, 555);
+          if (tint > 0.8) {
+            colors[i * 3] = 1.0;
+            colors[i * 3 + 1] = 0.93;
+            colors[i * 3 + 2] = 0.78;
+          } else if (tint < 0.2) {
+            colors[i * 3] = 0.8;
+            colors[i * 3 + 1] = 0.88;
+            colors[i * 3 + 2] = 1.0;
+          } else {
+            colors[i * 3] = 0.95;
+            colors[i * 3 + 1] = 0.95;
+            colors[i * 3 + 2] = 0.97;
+          }
+        }
+
+        const starGeo = new THREE.BufferGeometry();
+        starGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        starGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+        const starMat = new THREE.PointsMaterial({
+          size: 0.14,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.9
+        });
+
+        return new THREE.Points(starGeo, starMat);
+      }
+      scene.add(createStarfield());
+
+      // Lighting: Strong Sunlight + Subtle Jovian Bounce Light + Ambient Fill
+      const sunLight = new THREE.DirectionalLight(0xfff7e2, 1.45);
+      sunLight.position.set(5.5, 2.8, 4.5);
+      scene.add(sunLight);
+
+      // Subtle warm-cool bounce light so night/terminator side still reveals Io's silhouette & volcanic glow
+      const jupiterBounceLight = new THREE.DirectionalLight(0xffcf87, 0.24);
+      jupiterBounceLight.position.set(-4.0, -1.5, -2.5);
+      scene.add(jupiterBounceLight);
+
+      const ambientLight = new THREE.AmbientLight(0x3a3226, 0.55);
+      scene.add(ambientLight);
+
+      // Root group for Io + Plumes + Markers so rotating Io moves everything together
+      const ioGroup = new THREE.Group();
+      scene.add(ioGroup);
+
+      const { albedoTexture, bumpTexture } = createIoTextures();
+      const ioGeometry = new THREE.SphereGeometry(IO_RADIUS, 96, 96);
+      const ioMaterial = new THREE.MeshStandardMaterial({
+        map: albedoTexture,
+        bumpMap: bumpTexture,
+        bumpScale: 0.022,
+        roughness: 0.82,
+        metalness: 0.03
+      });
+      const ioMesh = new THREE.Mesh(ioGeometry, ioMaterial);
+      ioGroup.add(ioMesh);
+
+      // =========================================================================
+      // 5. DYNAMIC VOLCANIC PLUMES & FALLBACK PARTICLES
+      // =========================================================================
+      function latLonToVector3(latDeg, lonDeg, radius = IO_RADIUS) {
+        const lat = THREE.MathUtils.degToRad(latDeg);
+        const lon = THREE.MathUtils.degToRad(lonDeg);
+        // Align with Three.js SphereGeometry UV mapping
+        const x = -radius * Math.cos(lat) * Math.cos(lon);
+        const y = radius * Math.sin(lat);
+        const z = radius * Math.cos(lat) * Math.sin(lon);
+        return new THREE.Vector3(x, y, z);
+      }
+
+      // Soft radial sprite texture for plume particles & vent markers
+      function createGlowSpriteTexture() {
+        const size = 128;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const grad = ctx.createRadialGradient(
+          size / 2, size / 2, 2,
+          size / 2, size / 2, size / 2
+        );
+        grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+        grad.addColorStop(0.35, "rgba(255, 235, 185, 0.7)");
+        grad.addColorStop(0.75, "rgba(255, 165, 65, 0.18)");
+        grad.addColorStop(1, "rgba(255, 120, 20, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      const glowTex = createGlowSpriteTexture();
+
+      // Build ballistic umbrella/arcing particle systems for each volcano
+      const plumeSystems = [];
+      const markerSprites = [];
+
+      VOLCANOES.forEach((v, idx) => {
+        const surfacePos = latLonToVector3(v.lat, v.lon, IO_RADIUS * 1.003);
+        const normal = surfacePos.clone().normalize();
+
+        // Build local orthonormal basis (tangent1, tangent2, normal) around the vent
+        const refVec = Math.abs(normal.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+        const tangent1 = new THREE.Vector3().crossVectors(refVec, normal).normalize();
+        const tangent2 = new THREE.Vector3().crossVectors(normal, tangent1).normalize();
+
+        // Vent glowing hotspot core on the surface
+        const coreGeo = new THREE.SphereGeometry(0.022, 16, 16);
+        const coreMat = new THREE.MeshBasicMaterial({ color: v.colorHex });
+        const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+        coreMesh.position.copy(surfacePos);
+        ioGroup.add(coreMesh);
+
+        // Optional HUD marker sprite above the vent
+        const markerMat = new THREE.SpriteMaterial({
+          map: glowTex,
+          color: v.colorHex,
+          transparent: true,
+          opacity: 0.85,
+          depthTest: false
+        });
+        const markerSprite = new THREE.Sprite(markerMat);
+        markerSprite.position.copy(surfacePos.clone().addScaledVector(normal, 0.06));
+        markerSprite.scale.set(0.11, 0.11, 1);
+        markerSprite.userData = { volcanoId: v.id };
+        ioGroup.add(markerSprite);
+        markerSprites.push(markerSprite);
+
+        // Particle system for arcing volcanic plume rising and falling back onto Io
+        const particleCount = 130;
+        const positions = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3);
+        const particles = [];
+
+        const baseColor = new THREE.Color(v.colorHex);
+        const ashColor = new THREE.Color(0xfff1c2);
+        const sulfurFallColor = new THREE.Color(0xe8a838);
+
+        for (let p = 0; p < particleCount; p++) {
+          const phase = hash2D(p, idx * 13 + 1.7, 777);
+          const azimuth = hash2D(p, idx * 17 + 2.9, 777) * Math.PI * 2;
+          // Slight tilt angle of ejection cone
+          const spreadAngle = 0.08 + hash2D(p, idx * 19 + 4.1, 777) * 0.34;
+          const speedScale = 0.72 + hash2D(p, idx * 23 + 6.3, 777) * 0.45;
+
+          const dirX = Math.cos(azimuth) * Math.sin(spreadAngle);
+          const dirZ = Math.sin(azimuth) * Math.sin(spreadAngle);
+          const dirY = Math.cos(spreadAngle);
+
+          const radialDir = new THREE.Vector3()
+            .addScaledVector(tangent1, dirX)
+            .addScaledVector(tangent2, dirZ)
+            .addScaledVector(normal, dirY)
+            .normalize();
+
+          particles.push({
+            phase,
+            cycleSpeed: (0.28 + hash2D(p, idx * 29 + 8.5, 777) * 0.24) * speedScale,
+            radialDir,
+            arcReach: (0.14 + hash2D(p, idx * 31 + 9.7, 777) * 0.16) * (v.plumeHeight / 0.22)
+          });
+
+          positions[p * 3] = surfacePos.x;
+          positions[p * 3 + 1] = surfacePos.y;
+          positions[p * 3 + 2] = surfacePos.z;
+
+          colors[p * 3] = ashColor.r;
+          colors[p * 3 + 1] = ashColor.g;
+          colors[p * 3 + 2] = ashColor.b;
+        }
+
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        pGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+        const pMat = new THREE.PointsMaterial({
+          size: 0.045,
+          map: glowTex,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+
+        const points = new THREE.Points(pGeo, pMat);
+        ioGroup.add(points);
+
+        plumeSystems.push({
+          volcano: v,
+          surfacePos,
+          normal,
+          coreMesh,
+          markerSprite,
+          points,
+          pGeo,
+          pMat,
+          particles,
+          baseColor,
+          ashColor,
+          sulfurFallColor
+        });
+      });
+
+      function updatePlumes(dt, elapsed) {
+        const effectiveIntensity = Math.min(3.0, state.plumeIntensity + state.surgeBoost * 1.15);
+        const heightMultiplier = Math.min(1.85, 0.65 + effectiveIntensity * 0.55 + state.surgeBoost * 0.45);
+
+        plumeSystems.forEach((sys, sIdx) => {
+          const isSelected = sys.volcano.id === state.selectedVolcanoId;
+          const posAttr = sys.pGeo.getAttribute("position");
+          const colAttr = sys.pGeo.getAttribute("color");
+
+          // Pulse volcanic vent core glow
+          const pulse = 1.0 + Math.sin(elapsed * 4.2 + sIdx * 1.4) * 0.22 * effectiveIntensity;
+          const coreScale = (isSelected ? 1.45 : 1.0) * pulse;
+          sys.coreMesh.scale.setScalar(coreScale);
+
+          // Update marker scale & visibility
+          sys.markerSprite.visible = state.showMarkers;
+          if (state.showMarkers) {
+            const mScale = (isSelected ? 0.165 : 0.105) * (0.92 + 0.12 * Math.sin(elapsed * 3.5 + sIdx));
+            sys.markerSprite.scale.set(mScale, mScale, 1);
+            sys.markerSprite.material.opacity = isSelected ? 1.0 : 0.72;
+          }
+
+          sys.pMat.size = (0.036 + 0.016 * Math.min(2.0, effectiveIntensity)) * (isSelected ? 1.2 : 1.0);
+          sys.pMat.opacity = Math.min(0.95, 0.52 + 0.28 * effectiveIntensity);
+
+          for (let i = 0; i < sys.particles.length; i++) {
+            const pt = sys.particles[i];
+            pt.phase += dt * pt.cycleSpeed * (0.65 + 0.45 * effectiveIntensity);
+            if (pt.phase >= 1.0) {
+              pt.phase -= 1.0;
+            }
+
+            // Parabolic ballistic trajectory: rises from vent (t=0..0.5), peaks, then arcs back to surface (t=1.0)
+            const t = pt.phase;
+            const altitude = 4.0 * t * (1.0 - t) * sys.volcano.plumeHeight * heightMultiplier;
+            const lateralSpread = Math.pow(t, 1.15) * pt.arcReach * heightMultiplier;
+
+            // Compute point on/above sphere surface
+            const lateralVec = pt.radialDir.clone().sub(
+              sys.normal.clone().multiplyScalar(pt.radialDir.dot(sys.normal))
+            );
+            if (lateralVec.lengthSq() > 0.00001) {
+              lateralVec.normalize();
+            }
+
+            const pos = sys.surfacePos.clone()
+              .addScaledVector(lateralVec, lateralSpread)
+              .addScaledVector(sys.normal, altitude);
+
+            // Keep particles from clipping inside Io's sphere
+            const len = pos.length();
+            if (len < IO_RADIUS * 1.002) {
+              pos.multiplyScalar((IO_RADIUS * 1.002) / len);
+            }
+
+            posAttr.setXYZ(i, pos.x, pos.y, pos.z);
+
+            // Color shifts from bright hot vent/ash near base to sulfur-amber as it arcs & falls
+            let c;
+            if (t < 0.25) {
+              c = sys.ashColor.clone().lerp(sys.baseColor, t / 0.25);
+            } else {
+              c = sys.baseColor.clone().lerp(sys.sulfurFallColor, (t - 0.25) / 0.75);
+            }
+            colAttr.setXYZ(i, c.r, c.g, c.b);
+          }
+
+          posAttr.needsUpdate = true;
+          colAttr.needsUpdate = true;
+        });
+      }
+
+      // =========================================================================
+      // 6. CAMERA FOCUS & INTERACTIVE CONTROLS (MOUSE, TOUCH & RAYCASTING)
+      // =========================================================================
+      function focusOnVolcano(volcanoId, announce = true) {
+        const v = VOLCANOES.find((item) => item.id === volcanoId);
+        if (!v) return;
+
+        state.selectedVolcanoId = v.id;
+        state.rotVelocity.x = 0;
+        state.rotVelocity.y = 0;
+
+        // Compute target rotation so the selected volcano faces toward +Z camera
+        const surfaceDir = latLonToVector3(v.lat, v.lon, 1.0).normalize();
+        // When ioGroup rotates by rotX around X and rotY around Y:
+        // A point on sphere facing +Z corresponds to target Euler angles
+        const targetY = Math.atan2(-surfaceDir.x, surfaceDir.z);
+        const targetX = Math.asin(Math.max(-0.95, Math.min(0.95, surfaceDir.y)));
+
+        state.targetRot.y = targetY;
+        state.targetRot.x = targetX;
+        state.targetCameraDistance = Math.min(state.targetCameraDistance, 2.75);
+
+        updateVolcanoUI();
+        if (announce) {
+          showToast(`Focused on ${v.name}`);
+        }
+      }
+
+      function updateVolcanoUI() {
+        const selected = VOLCANOES.find((v) => v.id === state.selectedVolcanoId) || VOLCANOES[0];
+        featureTitle.textContent = selected.name;
+        featureType.textContent = selected.type;
+        featureDesc.textContent = selected.desc;
+        featureMeta.innerHTML = `
+          <span>Plume: ${selected.plumeHeightKm}</span>
+          <span>Fallout: ${selected.fallout}</span>
+        `;
+
+        const buttons = volcanoListEl.querySelectorAll("button[data-vid]");
+        buttons.forEach((btn) => {
+          const active = btn.getAttribute("data-vid") === selected.id;
+          btn.className = active
+            ? "bw-btn-active volcano-circle-btn font-semibold transition cursor-pointer"
+            : "bw-btn volcano-circle-btn font-medium transition cursor-pointer";
+        });
+      }
+
+      VOLCANOES.forEach((v) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.setAttribute("data-vid", v.id);
+        btn.className = "bw-btn volcano-circle-btn font-medium transition cursor-pointer";
+        btn.textContent = v.name.split(" ")[0];
+        btn.addEventListener("click", () => focusOnVolcano(v.id, true));
+        volcanoListEl.appendChild(btn);
+      });
+      updateVolcanoUI();
+
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      let pointerDownPos = { x: 0, y: 0 };
+
+      function handleTapSelection(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        if (state.showMarkers) {
+          const markerHits = raycaster.intersectObjects(markerSprites, false);
+          if (markerHits.length > 0 && markerHits[0].object.userData.volcanoId) {
+            focusOnVolcano(markerHits[0].object.userData.volcanoId, true);
+            return;
+          }
+        }
+
+        const sphereHits = raycaster.intersectObject(ioMesh, false);
+        if (sphereHits.length > 0) {
+          const localPoint = ioGroup.worldToLocal(sphereHits[0].point.clone()).normalize();
+          let closest = null;
+          let minDist = 0.36;
+
+          VOLCANOES.forEach((v) => {
+            const vDir = latLonToVector3(v.lat, v.lon, 1.0).normalize();
+            const d = localPoint.distanceTo(vDir);
+            if (d < minDist) {
+              minDist = d;
+              closest = v;
+            }
+          });
+
+          if (closest) {
+            focusOnVolcano(closest.id, true);
+          }
+        }
+      }
+
+      container.addEventListener("pointerdown", (e) => {
+        state.isDragging = true;
+        state.prevPointer = { x: e.clientX, y: e.clientY };
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        state.rotVelocity = { x: 0, y: 0 };
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.prevPointer.x;
+        const dy = e.clientY - state.prevPointer.y;
+        state.prevPointer = { x: e.clientX, y: e.clientY };
+
+        const rotSpeed = 0.0062;
+        state.targetRot.y += dx * rotSpeed;
+        state.targetRot.x = Math.max(
+          -1.25,
+          Math.min(1.25, state.targetRot.x + dy * rotSpeed)
+        );
+        state.rotVelocity = { x: dy * rotSpeed * 0.65, y: dx * rotSpeed * 0.65 };
+      });
+
+      window.addEventListener("pointerup", (e) => {
+        if (!state.isDragging) return;
+        state.isDragging = false;
+
+        const moveDist = Math.hypot(
+          e.clientX - pointerDownPos.x,
+          e.clientY - pointerDownPos.y
+        );
+        if (moveDist < 6) {
+          handleTapSelection(e.clientX, e.clientY);
+        }
+      });
+
+      let initialPinchDist = null;
+      container.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          initialPinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      container.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 2 && initialPinchDist !== null) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const delta = (initialPinchDist - dist) * 0.008;
+          state.targetCameraDistance = Math.max(1.65, Math.min(7.5, state.targetCameraDistance + delta));
+          initialPinchDist = dist;
+        }
+      }, { passive: true });
+
+      container.addEventListener("touchend", () => {
+        initialPinchDist = null;
+      });
+
+      container.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const zoomStep = e.deltaY * 0.0022;
+        state.targetCameraDistance = Math.max(
+          1.65,
+          Math.min(7.5, state.targetCameraDistance + zoomStep)
+        );
+      }, { passive: false });
+
+      function syncSpeedUI() {
+        const effective = state.paused ? 0 : state.simSpeed;
+        speedReadout.textContent = `${effective.toFixed(1)}x`;
+        btnPauseResume.textContent = state.paused ? "Resume" : "Pause";
+        btnPauseResume.className = state.paused
+          ? "bw-btn-active px-3 py-2.5 text-xs font-medium transition cursor-pointer"
+          : "bw-btn px-3 py-2.5 text-xs font-medium transition cursor-pointer";
+      }
+
+      speedSlider.addEventListener("input", () => {
+        const val = parseFloat(speedSlider.value);
+        state.simSpeed = val;
+        if (val > 0) {
+          state.savedSpeed = val;
+          state.paused = false;
+        } else {
+          state.paused = true;
+        }
+        syncSpeedUI();
+      });
+
+      btnPauseResume.addEventListener("click", () => {
+        if (!state.paused) {
+          state.savedSpeed = state.simSpeed > 0 ? state.simSpeed : 1.0;
+          state.paused = true;
+          speedSlider.value = "0";
+          showToast("Simulation paused");
+        } else {
+          const restore = state.savedSpeed > 0 ? state.savedSpeed : 1.0;
+          state.simSpeed = restore;
+          state.paused = false;
+          speedSlider.value = String(restore);
+          showToast("Simulation resumed");
+        }
+        syncSpeedUI();
+      });
+
+      intensitySlider.addEventListener("input", () => {
+        state.plumeIntensity = parseFloat(intensitySlider.value);
+        intensityReadout.textContent = `${Math.round(state.plumeIntensity * 100)}%`;
+      });
+
+      btnAutoRotate.addEventListener("click", () => {
+        state.autoRotate = !state.autoRotate;
+        if (state.autoRotate) {
+          btnAutoRotate.textContent = "Spin: On";
+          btnAutoRotate.className = "bw-btn-active px-3 py-2.5 text-xs font-medium transition cursor-pointer";
+          showToast("Spin on");
+        } else {
+          btnAutoRotate.textContent = "Spin: Off";
+          btnAutoRotate.className = "bw-btn px-3 py-2.5 text-xs font-medium transition cursor-pointer";
+          showToast("Spin off");
+        }
+      });
+
+      btnMarkers.addEventListener("click", () => {
+        state.showMarkers = !state.showMarkers;
+        if (state.showMarkers) {
+          btnMarkers.textContent = "Markers: On";
+          btnMarkers.className = "bw-btn-active px-3 py-2.5 text-xs font-medium transition cursor-pointer";
+        } else {
+          btnMarkers.textContent = "Markers: Off";
+          btnMarkers.className = "bw-btn px-3 py-2.5 text-xs font-medium transition cursor-pointer";
+        }
+      });
+
+      btnSurge.addEventListener("click", () => {
+        state.surgeBoost = 1.0;
+        showToast("Burst started");
+      });
+
+      btnResetView.addEventListener("click", () => {
+        state.targetRot = { x: 0.14, y: 0.55 };
+        state.targetCameraDistance = 3.35;
+        state.rotVelocity = { x: 0, y: 0 };
+        showToast("View reset");
+      });
+
+      let hudVisible = true;
+      toggleHudBtn.addEventListener("click", () => {
+        hudVisible = !hudVisible;
+        if (hudVisible) {
+          controlsHud.classList.remove("opacity-0", "pointer-events-none", "translate-y-4");
+          hudToggleLabel.textContent = "Hide";
+        } else {
+          controlsHud.classList.add("opacity-0", "pointer-events-none", "translate-y-4");
+          hudToggleLabel.textContent = "Show";
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      });
+
+      let lastTime = performance.now();
+      let simElapsed = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        const activeSpeed = state.paused ? 0 : state.simSpeed;
+        const dt = rawDt * activeSpeed;
+        simElapsed += dt;
+
+        if (state.surgeBoost > 0) {
+          state.surgeBoost = Math.max(0, state.surgeBoost - rawDt * 0.35);
+        }
+
+        if (!state.isDragging) {
+          if (Math.abs(state.rotVelocity.x) > 0.00005 || Math.abs(state.rotVelocity.y) > 0.00005) {
+            state.targetRot.y += state.rotVelocity.y;
+            state.targetRot.x = Math.max(
+              -1.25,
+              Math.min(1.25, state.targetRot.x + state.rotVelocity.x)
+            );
+            state.rotVelocity.x *= 0.92;
+            state.rotVelocity.y *= 0.92;
+          } else if (state.autoRotate && !state.paused && dt > 0) {
+            state.targetRot.y += dt * 0.14;
+          }
+        }
+
+        const lerpFactor = Math.min(1, rawDt * 8.5);
+        state.currentRot.x = lerp(state.currentRot.x, state.targetRot.x, lerpFactor);
+        state.currentRot.y = lerp(state.currentRot.y, state.targetRot.y, lerpFactor);
+
+        ioGroup.rotation.x = state.currentRot.x;
+        ioGroup.rotation.y = state.currentRot.y;
+
+        state.cameraDistance = lerp(
+          state.cameraDistance,
+          state.targetCameraDistance,
+          Math.min(1, rawDt * 9.0)
+        );
+        camera.position.z = state.cameraDistance;
+
+        updatePlumes(dt, simElapsed);
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        try {
+          lastTime = performance.now();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          showToast("Display error");
+        }
+      };
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+  </script>
+</body>
+</html>
