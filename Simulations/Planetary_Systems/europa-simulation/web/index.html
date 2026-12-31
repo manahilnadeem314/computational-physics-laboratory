@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Europa — Interactive 3D Moon Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@100;600;700&display=swap');
+
+    :root {
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+    }
+
+    h1, h2, h3, .heading-font {
+      font-family: 'Montserrat', sans-serif;
+    }
+
+    .europa-thin-title {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+    }
+
+    /* Simple black-and-white slider */
+    input[type="range"].europa-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 0;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].europa-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 0;
+      background: #ffffff;
+      border: 1px solid #000000;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].europa-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].europa-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 0;
+      background: #ffffff;
+      border: 1px solid #000000;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    /* Simple black-and-white panels */
+    .bw-panel {
+      background: rgba(12, 12, 12, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 0;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Scrollbar for compact drawer on smaller screens */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.24);
+      border-radius: 0;
+    }
+
+    input[type="range"].europa-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #000000;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].europa-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"].europa-slider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #000000;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    /* Simple black-and-white panels */
+    .bw-panel {
+      background: rgba(12, 12, 12, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Scrollbar for compact drawer on smaller screens */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.24);
+      border-radius: 999px;
+    }
+
+    /* Marker labels floating over 3D canvas */
+    .geo-marker {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+      z-index: 15;
+    }
+
+    .geo-marker:hover {
+      transform: translate(-50%, -105%) scale(1.04);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Fullscreen WebGL Canvas Container -->
+  <div id="canvas-container" aria-label="Interactive 3D view of Europa"></div>
+
+  <!-- Dynamic Geological Markers Overlay -->
+  <div id="markers-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Top Header Bar -->
+  <header class="fixed top-4 left-4 right-4 sm:top-5 sm:left-6 sm:right-6 z-20 flex items-center justify-between gap-3 pointer-events-none">
+    <!-- Unboxed EUROPA Heading in Montserrat Thin -->
+    <h1 class="europa-thin-title text-2xl sm:text-3xl tracking-[0.2em] text-white pointer-events-auto">
+      EUROPA
+    </h1>
+
+    <!-- Top Right Controls -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      <button
+        id="btn-toggle-panels"
+        type="button"
+        class="lg:hidden px-3.5 py-1.5 rounded-none text-xs font-medium transition-colors bg-[#141414] text-white border border-white/25 hover:bg-white hover:text-black"
+      >
+        Controls
+      </button>
+
+      <button
+        id="btn-reset-view"
+        type="button"
+        class="px-3.5 py-1.5 rounded-none text-xs font-medium transition-colors bg-[#141414] text-white border border-white/25 hover:bg-white hover:text-black"
+        title="Reset View"
+      >
+        Reset View
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Control & View Mode Panel -->
+  <aside
+    id="left-panel"
+    class="fixed top-16 left-4 sm:left-6 z-20 w-[calc(100vw-2rem)] max-w-[320px] max-h-[calc(100vh-5.5rem)] overflow-y-auto custom-scroll bw-panel rounded-none p-4 space-y-4 transition-transform duration-300"
+  >
+    <!-- View Modes -->
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <span class="heading-font text-xs font-semibold uppercase tracking-wider text-neutral-300">What to Look At</span>
+        <span id="active-mode-badge" class="text-[11px] text-neutral-400">Surface</span>
+      </div>
+      <div class="grid grid-cols-1 gap-1.5">
+        <button
+          data-mode="surface"
+          type="button"
+          class="mode-btn w-full text-left px-3 py-2.5 rounded-none text-xs transition-colors flex items-center justify-between bg-white text-black border border-white"
+        >
+          <div>
+            <div class="font-semibold">Surface View</div>
+            <div class="text-[11px] text-neutral-700 font-normal">Cracks, reddish patches &amp; bright crater</div>
+          </div>
+          <span class="text-[11px] font-medium text-neutral-600">1</span>
+        </button>
+
+        <button
+          data-mode="cutaway"
+          type="button"
+          class="mode-btn w-full text-left px-3 py-2.5 rounded-none text-xs transition-colors flex items-center justify-between bg-[#141414] text-neutral-200 hover:bg-[#1f1f1f] border border-white/15"
+        >
+          <div>
+            <div class="font-semibold">Inside Cutaway</div>
+            <div class="text-[11px] text-neutral-400 font-normal">Ice shell, ocean, rock &amp; core</div>
+          </div>
+          <span class="text-[11px] font-medium text-neutral-400">2</span>
+        </button>
+
+        <button
+          data-mode="geology"
+          type="button"
+          class="mode-btn w-full text-left px-3 py-2.5 rounded-none text-xs transition-colors flex items-center justify-between bg-[#141414] text-neutral-200 hover:bg-[#1f1f1f] border border-white/15"
+        >
+          <div>
+            <div class="font-semibold">Landmarks &amp; Labels</div>
+            <div class="text-[11px] text-neutral-400 font-normal">Click spots on the moon to read about them</div>
+          </div>
+          <span class="text-[11px] font-medium text-neutral-400">3</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Rotation Controls -->
+    <div class="pt-3 border-t border-white/15 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="heading-font text-xs font-semibold uppercase tracking-wider text-neutral-300">Spin</span>
+        <button
+          id="btn-play-pause"
+          type="button"
+          class="px-3 py-1 rounded-none text-xs font-medium bg-white text-black hover:bg-neutral-200 transition-colors"
+        >
+          Pause
+        </button>
+      </div>
+
+      <div>
+        <div class="flex justify-between text-xs mb-1.5">
+          <span class="text-neutral-300">Spin speed</span>
+          <span id="rotation-speed-val" class="text-white font-medium">1.0x</span>
+        </div>
+        <input
+          id="slider-rotation-speed"
+          type="range"
+          min="0"
+          max="4"
+          step="0.05"
+          value="1"
+          class="europa-slider"
+        />
+      </div>
+    </div>
+
+    <!-- Cutaway Layer Legend (Shown when Inside Cutaway is active) -->
+    <div id="cutaway-legend" class="hidden pt-3 border-t border-white/15 space-y-2">
+      <span class="heading-font text-xs font-semibold uppercase tracking-wider text-neutral-300 block">Layers Inside</span>
+      <div class="space-y-1.5 text-xs">
+        <div class="flex items-center justify-between bg-[#141414] px-2.5 py-1.5 rounded-none border border-white/10">
+          <span class="flex items-center gap-2 text-neutral-100">
+            <span class="w-2 h-2 bg-white"></span>
+            Ice crust
+          </span>
+          <span class="text-[11px] text-neutral-400">~15–25 km</span>
+        </div>
+        <div class="flex items-center justify-between bg-[#141414] px-2.5 py-1.5 rounded-none border border-white/10">
+          <span class="flex items-center gap-2 text-neutral-100">
+            <span class="w-2 h-2 bg-neutral-400"></span>
+            Hidden liquid ocean
+          </span>
+          <span class="text-[11px] text-neutral-400">~60–150 km</span>
+        </div>
+        <div class="flex items-center justify-between bg-[#141414] px-2.5 py-1.5 rounded-none border border-white/10">
+          <span class="flex items-center gap-2 text-neutral-100">
+            <span class="w-2 h-2 bg-neutral-600"></span>
+            Rocky mantle
+          </span>
+          <span class="text-[11px] text-neutral-400">~1,350 km</span>
+        </div>
+        <div class="flex items-center justify-between bg-[#141414] px-2.5 py-1.5 rounded-none border border-white/10">
+          <span class="flex items-center gap-2 text-neutral-100">
+            <span class="w-2 h-2 bg-neutral-200 border border-black"></span>
+            Metal core
+          </span>
+          <span class="text-[11px] text-neutral-400">~600 km</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Selected Feature Inspector Card -->
+    <div id="feature-inspector" class="hidden pt-3 border-t border-white/15">
+      <div class="rounded-none bg-[#141414] border border-white/20 p-3 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span id="inspector-tag" class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-none bg-white/10 text-neutral-200">SPOT</span>
+          <button id="btn-close-inspector" type="button" class="text-xs text-neutral-400 hover:text-white">Close</button>
+        </div>
+        <h3 id="inspector-title" class="heading-font text-sm font-semibold text-white"></h3>
+        <p id="inspector-desc" class="text-xs text-neutral-300 leading-relaxed"></p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Tidal Heating Panel -->
+  <aside
+    id="right-panel"
+    class="fixed bottom-4 left-4 right-4 lg:bottom-auto lg:left-auto lg:top-16 lg:right-6 z-20 lg:w-[310px] max-h-[40vh] lg:max-h-[calc(100vh-5.5rem)] overflow-y-auto custom-scroll bw-panel rounded-none p-4 space-y-3.5 transition-transform duration-300"
+  >
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="heading-font text-xs font-semibold uppercase tracking-wider text-neutral-200">Tidal Heating</h2>
+        <p class="text-xs text-neutral-400">Gravity squeezing from Jupiter</p>
+      </div>
+      <span id="tidal-status-badge" class="text-[11px] px-2 py-0.5 rounded-none bg-white/10 text-neutral-200 border border-white/20">
+        Normal
+      </span>
+    </div>
+
+    <!-- Tidal Flexing Intensity Slider -->
+    <div class="bg-[#141414] rounded-none p-3 border border-white/10 space-y-2">
+      <div class="flex items-center justify-between text-xs">
+        <label for="slider-tidal" class="font-medium text-neutral-200">Tidal flexing</label>
+        <span id="tidal-val" class="text-white font-semibold">50%</span>
+      </div>
+      <input
+        id="slider-tidal"
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        value="50"
+        class="europa-slider"
+      />
+      <p class="text-[11px] text-neutral-400 leading-snug">
+        As Jupiter pulls on Europa, the moon stretches and flexes, warming the ice cracks and ocean below.
+      </p>
+    </div>
+
+    <!-- Everyday Numbers Grid -->
+    <div class="grid grid-cols-2 gap-2 text-xs">
+      <div class="bg-[#141414] rounded-none p-2.5 border border-white/10">
+        <div class="text-[11px] text-neutral-400">Ice shell</div>
+        <div id="stat-ice-shell" class="text-sm font-semibold text-white mt-0.5">20.0 km</div>
+      </div>
+
+      <div class="bg-[#141414] rounded-none p-2.5 border border-white/10">
+        <div class="text-[11px] text-neutral-400">Ocean depth</div>
+        <div id="stat-ocean-depth" class="text-sm font-semibold text-white mt-0.5">108 km</div>
+      </div>
+
+      <div class="bg-[#141414] rounded-none p-2.5 border border-white/10">
+        <div class="text-[11px] text-neutral-400">Surface temperature</div>
+        <div id="stat-surface-temp" class="text-sm font-semibold text-white mt-0.5">103 K (-170°C)</div>
+      </div>
+
+      <div class="bg-[#141414] rounded-none p-2.5 border border-white/10">
+        <div class="text-[11px] text-neutral-400">Orbit length</div>
+        <div id="stat-orbit-length" class="text-sm font-semibold text-white mt-0.5">3.55 days</div>
+      </div>
+    </div>
+
+    <!-- Heat Bar -->
+    <div class="space-y-1.5">
+      <div class="flex justify-between text-[11px]">
+        <span class="text-neutral-400">Heat from tides</span>
+        <span id="stat-heat-flux" class="text-neutral-200 font-medium">59 mW/m²</span>
+      </div>
+      <div class="w-full h-2 rounded-none bg-white/15 overflow-hidden">
+        <div
+          id="heat-flux-bar"
+          class="h-full rounded-none bg-white transition-all duration-200"
+          style="width: 50%;"
+        ></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Notification Toast -->
+  <div
+    id="toast-banner"
+    class="fixed bottom-24 lg:bottom-5 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300 bw-panel rounded-none px-4 py-2 text-xs text-white"
+  ></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Notification Toast -->
+  <div
+    id="toast-banner"
+    class="fixed bottom-24 lg:bottom-5 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300 bw-panel px-4 py-2 rounded-full text-xs text-white"
+  ></div>
+
+  <script>
+    // =========================================================================
+    // EUROPA 3D SIMULATION — ARCHITECTURE & PROCEDURAL SURFACE GENERATOR
+    // =========================================================================
+
+    (function () {
+      'use strict';
+
+      // --- Toast Notification Helper (no alert/confirm) ---
+      const toastEl = document.getElementById('toast-banner');
+      let toastTimer = null;
+      function showToast(msg) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0');
+        toastEl.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('opacity-100');
+          toastEl.classList.add('opacity-0');
+        }, 2600);
+      }
+
+      // --- Deterministic Pseudo-Random & Value Noise for Procedural Textures ---
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Smooth 2D lattice noise with seamless horizontal wrapping for equirectangular maps
+      function createSeamlessNoise(gridW, gridH, seed) {
+        const rand = mulberry32(seed);
+        const grid = new Float32Array(gridW * gridH);
+        for (let i = 0; i < grid.length; i++) {
+          grid[i] = rand();
+        }
+
+        function sampleGrid(gx, gy) {
+          const wx = ((gx % gridW) + gridW) % gridW;
+          const wy = Math.max(0, Math.min(gridH - 1, gy));
+          return grid[wy * gridW + wx];
+        }
+
+        function smoothstep(t) {
+          return t * t * (3 - 2 * t);
+        }
+
+        return function noise(u, v) {
+          // u in [0, 1], v in [0, 1]
+          const x = u * gridW;
+          const y = v * (gridH - 1);
+          const x0 = Math.floor(x);
+          const y0 = Math.floor(y);
+          const fx = smoothstep(x - x0);
+          const fy = smoothstep(y - y0);
+
+          const n00 = sampleGrid(x0, y0);
+          const n10 = sampleGrid(x0 + 1, y0);
+          const n01 = sampleGrid(x0, y0 + 1);
+          const n11 = sampleGrid(x0 + 1, y0 + 1);
+
+          const nx0 = n00 + (n10 - n00) * fx;
+          const nx1 = n01 + (n11 - n01) * fx;
+          return nx0 + (nx1 - nx0) * fy;
+        };
+      }
+
+      function fbm(noiseFn, u, v, octaves = 5, lacunarity = 2.05, gain = 0.5) {
+        let sum = 0;
+        let amp = 0.5;
+        let freq = 1;
+        let norm = 0;
+        for (let i = 0; i < octaves; i++) {
+          sum += amp * noiseFn((u * freq) % 1, Math.min(0.999, Math.max(0.001, v * freq)));
+          norm += amp;
+          freq *= lacunarity;
+          amp *= gain;
+        }
+        return sum / norm;
+      }
+
+      // Spherical distance helper on equirectangular (u, v) where u=[0..1], v=[0..1]
+      function uvToVec3(u, v) {
+        const theta = u * Math.PI * 2; // longitude
+        const phi = v * Math.PI; // 0 = north pole, PI = south pole
+        const sinPhi = Math.sin(phi);
+        return {
+          x: sinPhi * Math.cos(theta),
+          y: Math.cos(phi),
+          z: sinPhi * Math.sin(theta)
+        };
+      }
+
+      // Generate procedural equirectangular canvas texture inspired by Europa & reference image
+      function generateEuropaTextureSet(width = 1024, height = 512) {
+        const surfaceCanvas = document.createElement('canvas');
+        surfaceCanvas.width = width;
+        surfaceCanvas.height = height;
+        const ctx = surfaceCanvas.getContext('2d');
+
+        const bumpCanvas = document.createElement('canvas');
+        bumpCanvas.width = width;
+        bumpCanvas.height = height;
+        const bCtx = bumpCanvas.getContext('2d');
+
+        const thermalCanvas = document.createElement('canvas');
+        thermalCanvas.width = width;
+        thermalCanvas.height = height;
+        const tCtx = thermalCanvas.getContext('2d');
+
+        const imgData = ctx.createImageData(width, height);
+        const bumpData = bCtx.createImageData(width, height);
+        const thermData = tCtx.createImageData(width, height);
+
+        const baseNoise = createSeamlessNoise(12, 6, 4091);
+        const detailNoise = createSeamlessNoise(32, 16, 8821);
+        const microNoise = createSeamlessNoise(64, 32, 1937);
+
+        // Precompute pixel-level base ice, polar frost, and reddish-brown chaos/hydrated salt terrain
+        for (let py = 0; py < height; py++) {
+          const v = py / (height - 1); // 0 north pole, 1 south pole
+          const lat = Math.abs(v - 0.5) * 2; // 0 equator, 1 pole
+          const polarFactor = Math.pow(Math.max(0, (lat - 0.52) / 0.48), 1.45);
+
+          for (let px = 0; px < width; px++) {
+            const u = px / width;
+            const idx = (py * width + px) * 4;
+
+            const nBroad = fbm(baseNoise, u, v, 5, 2.0, 0.52);
+            const nDetail = fbm(detailNoise, u, v, 4, 2.1, 0.5);
+            const nMicro = microNoise((u * 1.5) % 1, Math.min(0.999, v * 1.5));
+
+            // Equatorial & mid-latitude band bias matching the prominent rusty/reddish-brown chaos in the reference
+            const eqBand = Math.exp(-Math.pow((v - 0.48) / 0.34, 2));
+            const easternBias = 0.65 + 0.35 * Math.sin(u * Math.PI * 2 - 0.7);
+
+            // Chaos terrain probability
+            let chaos = (nBroad * 0.68 + nDetail * 0.32 - 0.36) * (0.55 + 0.75 * eqBand * easternBias);
+            chaos = Math.max(0, Math.min(1, chaos * 1.95));
+
+            // Pale ice & bluish-grey polar/limb base colors
+            const iceBlueTint = polarFactor * 0.55 + (1 - nBroad) * 0.18;
+            let r = 214 - iceBlueTint * 34 + (nDetail - 0.5) * 22;
+            let g = 218 - iceBlueTint * 22 + (nDetail - 0.5) * 20;
+            let b = 220 - iceBlueTint * 6 + (nDetail - 0.5) * 18;
+
+            // Blend warm reddish-brown / rust / hydrated salt chaos terrain
+            const rustMix = Math.pow(chaos, 0.85) * (1 - polarFactor * 0.78);
+            const rustR = 148 + nDetail * 46 + (nMicro - 0.5) * 24;
+            const rustG = 86 + nDetail * 32 + (nMicro - 0.5) * 16;
+            const rustB = 58 + nDetail * 20 + (nMicro - 0.5) * 12;
+
+            r = r * (1 - rustMix) + rustR * rustMix;
+            g = g * (1 - rustMix) + rustG * rustMix;
+            b = b * (1 - rustMix) + rustB * rustMix;
+
+            // Subtle dark spots / lenticulae mottling
+            const spotSignal = Math.max(0, (nDetail - 0.67) * 3.1) * (1 - polarFactor * 0.7);
+            r -= spotSignal * 38;
+            g -= spotSignal * 34;
+            b -= spotSignal * 28;
+
+            imgData.data[idx] = Math.max(0, Math.min(255, r));
+            imgData.data[idx + 1] = Math.max(0, Math.min(255, g));
+            imgData.data[idx + 2] = Math.max(0, Math.min(255, b));
+            imgData.data[idx + 3] = 255;
+
+            // Base bump height
+            const bumpVal = Math.max(0, Math.min(255, 135 + (nDetail - 0.5) * 60 - rustMix * 24));
+            bumpData.data[idx] = bumpVal;
+            bumpData.data[idx + 1] = bumpVal;
+            bumpData.data[idx + 2] = bumpVal;
+            bumpData.data[idx + 3] = 255;
+
+            // Base thermal map (higher in chaos & ridge zones)
+            const thermVal = Math.max(0, Math.min(255, rustMix * 210 + spotSignal * 45));
+            thermData.data[idx] = thermVal;
+            thermData.data[idx + 1] = Math.floor(thermVal * 0.45);
+            thermData.data[idx + 2] = 0;
+            thermData.data[idx + 3] = 255;
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        bCtx.putImageData(bumpData, 0, 0);
+        tCtx.putImageData(thermData, 0, 0);
+
+        // --- Draw Dense Intersecting Lineae (Cracks & Double Ridges) ---
+        const lineRand = mulberry32(77319);
+        const numLineae = 125;
+
+        for (let i = 0; i < numLineae; i++) {
+          let u = lineRand();
+          let v = 0.1 + lineRand() * 0.8;
+          let heading = lineRand() * Math.PI * 2;
+          const steps = 26 + Math.floor(lineRand() * 42);
+          const stepLen = 0.008 + lineRand() * 0.014;
+          const isDoubleRidge = lineRand() > 0.42;
+          const isDark = lineRand() > 0.35;
+          const baseWidth = (0.9 + lineRand() * 2.2) * (width / 1024);
+
+          const pts = [{ u, v }];
+          for (let s = 0; s < steps; s++) {
+            heading += (lineRand() - 0.5) * 0.34;
+            u = (u + Math.cos(heading) * stepLen + 1) % 1;
+            v = Math.max(0.03, Math.min(0.97, v + Math.sin(heading) * stepLen * 0.72));
+            pts.push({ u, v });
+          }
+
+          // Split across u-wrap so lines don't streak across the whole map
+          const segments = [[]];
+          for (let p = 0; p < pts.length; p++) {
+            const curr = pts[p];
+            const prev = pts[p - 1];
+            if (prev && Math.abs(curr.u - prev.u) > 0.5) {
+              segments.push([]);
+            }
+            segments[segments.length - 1].push(curr);
+          }
+
+          for (const seg of segments) {
+            if (seg.length < 2) continue;
+
+            // Main crack/ridge line
+            ctx.beginPath();
+            ctx.moveTo(seg[0].u * width, seg[0].v * height);
+            for (let p = 1; p < seg.length; p++) {
+              ctx.lineTo(seg[p].u * width, seg[p].v * height);
+            }
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = baseWidth;
+            ctx.strokeStyle = isDark
+              ? `rgba(74, 34, 24, ${0.28 + lineRand() * 0.32})`
+              : `rgba(156, 86, 56, ${0.25 + lineRand() * 0.28})`;
+            ctx.stroke();
+
+            // Double ridge bright/warm inner crest
+            if (isDoubleRidge) {
+              ctx.beginPath();
+              ctx.moveTo(seg[0].u * width, seg[0].v * height - 0.6);
+              for (let p = 1; p < seg.length; p++) {
+                ctx.lineTo(seg[p].u * width, seg[p].v * height - 0.6);
+              }
+              ctx.lineWidth = Math.max(0.5, baseWidth * 0.35);
+              ctx.strokeStyle = `rgba(225, 196, 172, ${0.22 + lineRand() * 0.2})`;
+              ctx.stroke();
+            }
+
+            // Add thermal signature along active lineae
+            tCtx.beginPath();
+            tCtx.moveTo(seg[0].u * width, seg[0].v * height);
+            for (let p = 1; p < seg.length; p++) {
+              tCtx.lineTo(seg[p].u * width, seg[p].v * height);
+            }
+            tCtx.lineWidth = baseWidth * 1.4;
+            tCtx.strokeStyle = `rgba(255, 110, 30, 0.22)`;
+            tCtx.stroke();
+
+            // Groove in bump map
+            bCtx.beginPath();
+            bCtx.moveTo(seg[0].u * width, seg[0].v * height);
+            for (let p = 1; p < seg.length; p++) {
+              bCtx.lineTo(seg[p].u * width, seg[p].v * height);
+            }
+            bCtx.lineWidth = baseWidth * 1.2;
+            bCtx.strokeStyle = 'rgba(70, 70, 70, 0.35)';
+            bCtx.stroke();
+          }
+        }
+
+        // --- Lenticulae (Circular/Oval Pits & Domes) ---
+        const lentRand = mulberry32(55201);
+        for (let i = 0; i < 28; i++) {
+          const lu = lineRand();
+          const lv = 0.22 + lentRand() * 0.56;
+          const rx = (5 + lentRand() * 14) * (width / 1024);
+          const ry = rx * (0.65 + lentRand() * 0.45);
+          const cx = lu * width;
+          const cy = lv * height;
+
+          const grad = ctx.createRadialGradient(cx, cy, rx * 0.1, cx, cy, rx);
+          grad.addColorStop(0, 'rgba(92, 46, 32, 0.48)');
+          grad.addColorStop(0.65, 'rgba(130, 72, 48, 0.25)');
+          grad.addColorStop(1, 'rgba(130, 72, 48, 0)');
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, lentRand() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // --- Bright Radial Impact Crater & Ejecta Rays (Lower-Right / Southern Hemisphere like Reference) ---
+        // Positioned around u = 0.62, v = 0.68 so it appears prominently on the lower-right face
+        const craterU = 0.62;
+        const craterV = 0.68;
+        const cx = craterU * width;
+        const cy = craterV * height;
+        const rayCount = 34;
+        const rayRand = mulberry32(90210);
+
+        // Soft bright ejecta blanket
+        const blanketRadius = 86 * (width / 1024);
+        const blanketGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, blanketRadius);
+        blanketGrad.addColorStop(0, 'rgba(255, 252, 245, 0.96)');
+        blanketGrad.addColorStop(0.2, 'rgba(242, 238, 230, 0.72)');
+        blanketGrad.addColorStop(0.55, 'rgba(222, 224, 228, 0.28)');
+        blanketGrad.addColorStop(1, 'rgba(222, 224, 228, 0)');
+        ctx.fillStyle = blanketGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, blanketRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Radial bright icy ejecta rays
+        for (let r = 0; r < rayCount; r++) {
+          const angle = (r / rayCount) * Math.PI * 2 + (rayRand() - 0.5) * 0.12;
+          const len = (36 + rayRand() * 68) * (width / 1024);
+          const spread = (0.02 + rayRand() * 0.035);
+
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          const x1 = cx + Math.cos(angle - spread) * len * 0.6;
+          const y1 = cy + Math.sin(angle - spread) * len * 0.6;
+          const x2 = cx + Math.cos(angle) * len;
+          const y2 = cy + Math.sin(angle) * len;
+          const x3 = cx + Math.cos(angle + spread) * len * 0.6;
+          const y3 = cy + Math.sin(angle + spread) * len * 0.6;
+          ctx.quadraticCurveTo(x1, y1, x2, y2);
+          ctx.quadraticCurveTo(x3, y3, cx, cy);
+
+          ctx.fillStyle = `rgba(248, 246, 240, ${0.22 + rayRand() * 0.34})`;
+          ctx.fill();
+        }
+
+        // Small dark central pit & bright rim
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.5 * (width / 1024), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2.2 * (width / 1024), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(70, 48, 42, 0.72)';
+        ctx.fill();
+
+        const surfaceTex = new THREE.CanvasTexture(surfaceCanvas);
+        surfaceTex.wrapS = THREE.RepeatWrapping;
+        surfaceTex.wrapT = THREE.ClampToEdgeWrapping;
+        surfaceTex.colorSpace = THREE.SRGBColorSpace;
+        surfaceTex.anisotropy = 8;
+
+        const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+        bumpTex.wrapS = THREE.RepeatWrapping;
+        bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+
+        const thermalTex = new THREE.CanvasTexture(thermalCanvas);
+        thermalTex.wrapS = THREE.RepeatWrapping;
+        thermalTex.wrapT = THREE.ClampToEdgeWrapping;
+
+        return {
+          surfaceTex,
+          bumpTex,
+          thermalTex,
+          craterUV: { u: craterU, v: craterV }
+        };
+      }
+
+      // --- Three.js Scene Setup ---
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(
+        42,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        500
+      );
+
+      // Default camera position framing Europa cleanly on the right-of-center / clear space
+      const DEFAULT_CAM_POS = new THREE.Vector3(0, 0.4, 5.4);
+      const DEFAULT_TARGET = new THREE.Vector3(0, 0, 0);
+      camera.position.copy(DEFAULT_CAM_POS);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      // --- Starfield Background ---
+      function createStarfield() {
+        const starCount = 2400;
+        const positions = new Float32Array(starCount * 3);
+        const colors = new Float32Array(starCount * 3);
+        const rand = mulberry32(1337);
+
+        for (let i = 0; i < starCount; i++) {
+          const r = 95 + rand() * 140;
+          const theta = rand() * Math.PI * 2;
+          const phi = Math.acos(2 * rand() - 1);
+
+          positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = r * Math.cos(phi);
+          positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+          const tint = rand();
+          let cr = 1, cg = 1, cb = 1;
+          if (tint < 0.25) {
+            cr = 0.8; cg = 0.88; cb = 1.0;
+          } else if (tint > 0.82) {
+            cr = 1.0; cg = 0.91; cb = 0.78;
+          }
+          const brightness = 0.45 + rand() * 0.55;
+          colors[i * 3] = cr * brightness;
+          colors[i * 3 + 1] = cg * brightness;
+          colors[i * 3 + 2] = cb * brightness;
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const mat = new THREE.PointsMaterial({
+          size: 0.55,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.9,
+          sizeAttenuation: true
+        });
+
+        return new THREE.Points(geo, mat);
+      }
+
+      const starfield = createStarfield();
+      scene.add(starfield);
+
+      // --- Optional Distant Jupiter & Orbital Ring ---
+      const jupiterGroup = new THREE.Group();
+      jupiterGroup.visible = false;
+
+      function createJupiterTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0.0, '#b8a898');
+        grad.addColorStop(0.18, '#d9c3a3');
+        grad.addColorStop(0.32, '#a86844');
+        grad.addColorStop(0.45, '#e5d4b7');
+        grad.addColorStop(0.55, '#b56c43');
+        grad.addColorStop(0.68, '#dec9a8');
+        grad.addColorStop(0.84, '#9b7c64');
+        grad.addColorStop(1.0, '#8d8278');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 256);
+
+        // Subtle zonal bands & Great Red Spot hint
+        for (let i = 0; i < 24; i++) {
+          const y = (i / 24) * 256;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,245,230,0.08)' : 'rgba(70,35,20,0.10)';
+          ctx.fillRect(0, y, 512, 5);
+        }
+        ctx.fillStyle = 'rgba(186, 78, 46, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(310, 152, 26, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      const jupiterMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(14, 48, 32),
+        new THREE.MeshStandardMaterial({
+          map: createJupiterTexture(),
+          roughness: 0.75,
+          metalness: 0.05
+        })
+      );
+      jupiterMesh.position.set(-46, 11, -58);
+      jupiterMesh.rotation.z = 0.05;
+      jupiterGroup.add(jupiterMesh);
+
+      // Subtle orbital arc around Europa's neighborhood
+      const orbitPts = [];
+      const orbitRadius = 5.4;
+      for (let i = 0; i <= 128; i++) {
+        const a = (i / 128) * Math.PI * 2;
+        orbitPts.push(new THREE.Vector3(Math.cos(a) * orbitRadius, 0, Math.sin(a) * orbitRadius));
+      }
+      const orbitLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(orbitPts),
+        new THREE.LineBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.22
+        })
+      );
+      orbitLine.rotation.x = 0.12;
+      orbitLine.rotation.z = -0.05;
+      jupiterGroup.add(orbitLine);
+
+      scene.add(jupiterGroup);
+
+      // --- Lighting Rig (Directional Sunlight + Subtle Jovian Bounce + Rim) ---
+      const sunLight = new THREE.DirectionalLight(0xfff7ea, 2.35);
+      sunLight.position.set(8, 3.5, 6);
+      scene.add(sunLight);
+
+      // Soft cool/warm bounce light so dark limb retains subtle surface legibility
+      const ambientLight = new THREE.AmbientLight(0x4b5c7a, 0.55);
+      scene.add(ambientLight);
+
+      const jovianBounceLight = new THREE.DirectionalLight(0xf3c693, 0.38);
+      jovianBounceLight.position.set(-7, -2, -4);
+      scene.add(jovianBounceLight);
+
+      // --- Generate Procedural Surface Textures ---
+      const texSet = generateEuropaTextureSet(1024, 512);
+
+      // --- Europa Main Assembly ---
+      const europaGroup = new THREE.Group();
+      scene.add(europaGroup);
+
+      const EUROPA_RADIUS = 1.65;
+
+      // Custom shader injection on MeshStandardMaterial so tidal flexing warms/glows chaos & ridges dynamically
+      const tidalUniforms = {
+        uTidalIntensity: { value: 0.5 },
+        uTime: { value: 0.0 },
+        uThermalMap: { value: texSet.thermalTex }
+      };
+
+      const surfaceMaterial = new THREE.MeshStandardMaterial({
+        map: texSet.surfaceTex,
+        bumpMap: texSet.bumpTex,
+        bumpScale: 0.022,
+        roughness: 0.78,
+        metalness: 0.04
+      });
+
+      surfaceMaterial.onBeforeCompile = (shader) => {
+        shader.uniforms.uTidalIntensity = tidalUniforms.uTidalIntensity;
+        shader.uniforms.uTime = tidalUniforms.uTime;
+        shader.uniforms.uThermalMap = tidalUniforms.uThermalMap;
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+             varying vec2 vEuropaUv;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+             vEuropaUv = uv;`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+             varying vec2 vEuropaUv;
+             uniform float uTidalIntensity;
+             uniform float uTime;
+             uniform sampler2D uThermalMap;`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             float thermMask = texture2D(uThermalMap, vEuropaUv).r;
+             float pulse = 0.88 + 0.12 * sin(uTime * 2.2 + vEuropaUv.x * 18.0);
+             // Warm reddish-orange tidal stress glow along chaos & lineae when tidal flexing is raised
+             float heatStrength = pow(thermMask, 1.25) * uTidalIntensity * 1.15 * pulse;
+             vec3 tidalGlow = mix(vec3(0.75, 0.22, 0.05), vec3(1.0, 0.48, 0.12), thermMask);
+             totalEmissiveRadiance += tidalGlow * heatStrength;`
+          );
+      };
+
+      const europaSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(EUROPA_RADIUS, 96, 64),
+        surfaceMaterial
+      );
+      europaGroup.add(europaSphere);
+
+      // Soft Atmospheric / Exosphere Limb Glow (Fresnel)
+      const limbGlowMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.BackSide,
+        uniforms: {
+          uColor: { value: new THREE.Color(0x9ec5eb) },
+          uIntensity: { value: 0.34 }
+        },
+        vertexShader: `
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPosition.xyz);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColor;
+          uniform float uIntensity;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            float rim = 1.0 - max(0.0, dot(vNormalView, vViewDir));
+            float glow = pow(rim, 3.6) * uIntensity;
+            gl_FragColor = vec4(uColor, glow);
+          }
+        `
+      });
+
+      const limbGlowMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(EUROPA_RADIUS * 1.045, 64, 48),
+        limbGlowMaterial
+      );
+      europaGroup.add(limbGlowMesh);
+
+      // --- Internal Structure Cutaway Group ---
+      // Uses a spherical wedge cutaway (phiStart & phiLength < 2*PI) on concentric shells
+      const cutawayGroup = new THREE.Group();
+      cutawayGroup.visible = false;
+      europaGroup.add(cutawayGroup);
+
+      function createCutawayShell(radius, color, roughness, emissiveHex = 0x000000, emissiveIntensity = 0) {
+        // Leave an open wedge of ~105 degrees so the interior layers are clearly exposed
+        const phiStart = 0.45;
+        const phiLength = Math.PI * 2 - 1.55;
+        const geo = new THREE.SphereGeometry(
+          radius,
+          64,
+          48,
+          phiStart,
+          phiLength,
+          0,
+          Math.PI
+        );
+        const mat = new THREE.MeshStandardMaterial({
+          color,
+          roughness,
+          metalness: 0.08,
+          emissive: emissiveHex,
+          emissiveIntensity,
+          side: THREE.DoubleSide
+        });
+        return new THREE.Mesh(geo, mat);
+      }
+
+      // Layer radii scaled proportionally inside EUROPA_RADIUS (1.65)
+      const iceCrustShell = createCutawayShell(EUROPA_RADIUS * 0.995, 0xdbeafe, 0.45);
+      const oceanShell = createCutawayShell(EUROPA_RADIUS * 0.89, 0x0284c7, 0.2, 0x0369a1, 0.25);
+      const rockyMantleShell = createCutawayShell(EUROPA_RADIUS * 0.62, 0x7c2d12, 0.85);
+      const ironCoreMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(EUROPA_RADIUS * 0.28, 36, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xea580c,
+          emissiveIntensity: 0.45,
+          roughness: 0.35,
+          metalness: 0.75
+        })
+      );
+
+      // Cutaway cross-section face caps along the exposed wedge edges
+      function createCutawayCaps() {
+        const capGroup = new THREE.Group();
+        const phiStart = 0.45;
+        const phiLength = Math.PI * 2 - 1.55;
+        const phiEnd = phiStart + phiLength;
+
+        const layers = [
+          { rIn: EUROPA_RADIUS * 0.89, rOut: EUROPA_RADIUS * 0.995, color: 0xbae6fd },
+          { rIn: EUROPA_RADIUS * 0.62, rOut: EUROPA_RADIUS * 0.89, color: 0x0ea5e9 },
+          { rIn: EUROPA_RADIUS * 0.28, rOut: EUROPA_RADIUS * 0.62, color: 0x9a3412 }
+        ];
+
+        for (const l of layers) {
+          const ringGeo = new THREE.RingGeometry(l.rIn, l.rOut, 48, 1);
+          const mat = new THREE.MeshStandardMaterial({
+            color: l.color,
+            roughness: 0.55,
+            side: THREE.DoubleSide
+          });
+
+          const capA = new THREE.Mesh(ringGeo, mat);
+          capA.rotation.y = -phiStart - Math.PI / 2;
+          capGroup.add(capA);
+
+          const capB = new THREE.Mesh(ringGeo, mat);
+          capB.rotation.y = -phiEnd - Math.PI / 2;
+          capGroup.add(capB);
+        }
+        return capGroup;
+      }
+
+      cutawayGroup.add(iceCrustShell);
+      cutawayGroup.add(oceanShell);
+      cutawayGroup.add(rockyMantleShell);
+      cutawayGroup.add(ironCoreMesh);
+      cutawayGroup.add(createCutawayCaps());
+
+      // --- Geological Features & Interactive Markers ---
+      const GEO_FEATURES = [
+        {
+          id: 'ray-crater',
+          tag: 'IMPACT & EJECTA',
+          title: 'Bright Radial Ray Crater',
+          u: texSet.craterUV.u,
+          v: texSet.craterUV.v,
+          color: '#fef08a',
+          desc: 'Young impact structure surrounded by bright, high-albedo water-ice ejecta rays stretching across older reddish-brown terrain.'
+        },
+        {
+          id: 'chaos-terrain',
+          tag: 'CHAOS TERRAIN',
+          title: 'Conamara-Style Chaos Band',
+          u: 0.56,
+          v: 0.36,
+          color: '#fb923c',
+          desc: 'Jumbled blocks of ice rafted within a matrix of warm reddish-brown hydrated salts and sulfuric compounds warmed by tidal flexing.'
+        },
+        {
+          id: 'lineae-ridges',
+          tag: 'LINEAE & RIDGES',
+          title: 'Intersecting Lineae & Double Ridges',
+          u: 0.72,
+          v: 0.44,
+          color: '#f87171',
+          desc: 'Thousands of kilometers of linear fractures and twin ridges formed as Europa’s ice shell flexes and cracks under Jupiter’s gravity.'
+        },
+        {
+          id: 'polar-ice',
+          tag: 'ICY CRUST',
+          title: 'High-Latitude Cryosphere',
+          u: 0.45,
+          v: 0.16,
+          color: '#7dd3fc',
+          desc: 'Colder, brighter water-ice crust near the poles with less reddish-brown surface staining, overlying a global saltwater ocean.'
+        },
+        {
+          id: 'subsurface-ocean',
+          tag: 'SUBSURFACE OCEAN',
+          title: 'Global Liquid Ocean & Hydrothermal Zone',
+          u: 0.38,
+          v: 0.58,
+          color: '#22d3ee',
+          desc: 'A liquid water ocean estimated at ~60–150 km deep beneath the ice shell, containing more water than all of Earth’s oceans combined.'
+        }
+      ];
+
+      // Convert equirectangular (u, v) to local 3D point on a sphere of radius R
+      // Note: Three.js SphereGeometry UV mapping: u=0.5 is +X or -X depending on rotation; let's derive exact match
+      function uvToSphereLocal(u, v, radius) {
+        // In Three.js SphereGeometry(r, wSeg, hSeg):
+        // phi runs from 0 to 2*PI around Y; theta runs from 0 to PI from +Y down to -Y
+        // x = -r * cos(phi) * sin(theta), y = r * cos(theta), z = r * sin(phi) * sin(theta)
+        const phi = u * Math.PI * 2;
+        const theta = v * Math.PI;
+        const sinTheta = Math.sin(theta);
+        return new THREE.Vector3(
+          -radius * Math.cos(phi) * sinTheta,
+          radius * Math.cos(theta),
+          radius * Math.sin(phi) * sinTheta
+        );
+      }
+
+      const markersLayer = document.getElementById('markers-layer');
+      const markerElements = [];
+
+      GEO_FEATURES.forEach((feat) => {
+        const localPos = uvToSphereLocal(feat.u, feat.v, EUROPA_RADIUS * 1.015);
+
+        // 3D pin dot on Europa's surface
+        const pinMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.032, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        pinMesh.position.copy(localPos);
+        pinMesh.visible = false;
+        europaGroup.add(pinMesh);
+
+        // HTML floating label in black & white
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'geo-marker hidden items-center gap-1.5 px-2.5 py-1 rounded-none bw-panel text-[11px] font-medium text-white';
+        el.innerHTML = `
+          <span class="w-2 h-2 bg-white shrink-0"></span>
+          <span>${feat.title}</span>
+        `;
+
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openFeatureInspector(feat);
+        });
+
+        markersLayer.appendChild(el);
+        markerElements.push({ feat, localPos, pinMesh, el });
+      });
+
+      // --- Orbit / Zoom / Pan Controls (Mouse & Touch) ---
+      let isDragging = false;
+      let dragButton = 0;
+      let prevPointer = { x: 0, y: 0 };
+      let spherical = new THREE.Spherical();
+      let panOffset = new THREE.Vector3();
+
+      function syncSphericalFromCamera() {
+        const offset = camera.position.clone().sub(panOffset);
+        spherical.setFromVector3(offset);
+      }
+      syncSphericalFromCamera();
+
+      function applyCameraTransform() {
+        spherical.radius = Math.max(2.4, Math.min(14.0, spherical.radius));
+        // Clamp polar angle away from exact poles to avoid gimbal flip
+        spherical.phi = Math.max(0.14, Math.min(Math.PI - 0.14, spherical.phi));
+
+        const offset = new THREE.Vector3().setFromSpherical(spherical);
+        camera.position.copy(panOffset).add(offset);
+        camera.lookAt(panOffset);
+      }
+
+      const domElem = renderer.domElement;
+
+      domElem.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      domElem.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        dragButton = e.button;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        domElem.setPointerCapture(e.pointerId);
+      });
+
+      domElem.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+
+        const rotSpeed = 0.0062;
+        if (dragButton === 2 || e.shiftKey) {
+          // Pan camera target
+          const panScale = spherical.radius * 0.0014;
+          const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+          const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+          panOffset.addScaledVector(right, -dx * panScale);
+          panOffset.addScaledVector(up, dy * panScale);
+        } else {
+          // Orbit around Europa
+          spherical.theta -= dx * rotSpeed;
+          spherical.phi -= dy * rotSpeed;
+        }
+        applyCameraTransform();
+      });
+
+      function endDrag(e) {
+        if (isDragging) {
+          isDragging = false;
+          if (e && domElem.hasPointerCapture(e.pointerId)) {
+            domElem.releasePointerCapture(e.pointerId);
+          }
+        }
+      }
+      domElem.addEventListener('pointerup', endDrag);
+      domElem.addEventListener('pointercancel', endDrag);
+
+      // Wheel zoom
+      domElem.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const zoomFactor = 1 + e.deltaY * 0.0011;
+          spherical.radius *= zoomFactor;
+          applyCameraTransform();
+        },
+        { passive: false }
+      );
+
+      // Pinch-to-zoom support via touch events
+      let lastPinchDist = null;
+      domElem.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            lastPinchDist = Math.hypot(dx, dy);
+          }
+        },
+        { passive: true }
+      );
+
+      domElem.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches.length === 2 && lastPinchDist !== null) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0) {
+              spherical.radius *= lastPinchDist / dist;
+              applyCameraTransform();
+              lastPinchDist = dist;
+            }
+          }
+        },
+        { passive: true }
+      );
+
+      domElem.addEventListener('touchend', () => {
+        lastPinchDist = null;
+      });
+
+      // --- Simulation State & UI Bindings ---
+      const state = {
+        mode: 'surface', // 'surface' | 'cutaway' | 'geology'
+        isPlaying: true,
+        rotationSpeed: 1.0,
+        tidalIntensity: 0.5, // 0.0 to 1.0
+        showJupiter: false
+      };
+
+      const modeButtons = document.querySelectorAll('.mode-btn');
+      const activeModeBadge = document.getElementById('active-mode-badge');
+      const cutawayLegend = document.getElementById('cutaway-legend');
+      const featureInspector = document.getElementById('feature-inspector');
+      const inspectorTag = document.getElementById('inspector-tag');
+      const inspectorTitle = document.getElementById('inspector-title');
+      const inspectorDesc = document.getElementById('inspector-desc');
+
+      function openFeatureInspector(feat) {
+        inspectorTag.textContent = feat.tag;
+        inspectorTitle.textContent = feat.title;
+        inspectorDesc.textContent = feat.desc;
+        featureInspector.classList.remove('hidden');
+      }
+
+      document.getElementById('btn-close-inspector').addEventListener('click', () => {
+        featureInspector.classList.add('hidden');
+      });
+
+      function setViewMode(newMode) {
+        state.mode = newMode;
+
+        modeButtons.forEach((btn) => {
+          const active = btn.dataset.mode === newMode;
+          btn.classList.toggle('bg-white', active);
+          btn.classList.toggle('text-black', active);
+          btn.classList.toggle('border-white', active);
+          btn.classList.toggle('bg-[#141414]', !active);
+          btn.classList.toggle('text-neutral-200', !active);
+          btn.classList.toggle('border-white/15', !active);
+
+          const sub = btn.querySelector('div > div:nth-child(2)');
+          if (sub) {
+            sub.classList.toggle('text-neutral-700', active);
+            sub.classList.toggle('text-neutral-400', !active);
+          }
+          const num = btn.querySelector('span:last-child');
+          if (num) {
+            num.classList.toggle('text-neutral-600', active);
+            num.classList.toggle('text-neutral-400', !active);
+          }
+        });
+
+        const isCutaway = newMode === 'cutaway';
+        const isGeology = newMode === 'geology';
+
+        // Surface sphere remains visible in surface & geology modes; hidden when cutaway reveals interior
+        europaSphere.visible = !isCutaway;
+        limbGlowMesh.visible = !isCutaway;
+        cutawayGroup.visible = isCutaway;
+        cutawayLegend.classList.toggle('hidden', !isCutaway);
+
+        markerElements.forEach(({ pinMesh, el }) => {
+          pinMesh.visible = isGeology;
+          el.classList.toggle('hidden', !isGeology);
+          el.classList.toggle('flex', isGeology);
+        });
+
+        if (!isGeology) {
+          featureInspector.classList.add('hidden');
+        }
+
+        if (newMode === 'surface') {
+          activeModeBadge.textContent = 'Surface';
+          showToast('Showing Europa surface');
+        } else if (newMode === 'cutaway') {
+          activeModeBadge.textContent = 'Inside';
+          showToast('Showing layers inside Europa');
+        } else if (newMode === 'geology') {
+          activeModeBadge.textContent = 'Landmarks';
+          showToast('Tap any label to learn more');
+        }
+      }
+
+      modeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+      });
+
+      // Play / Pause
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        btnPlayPause.textContent = state.isPlaying ? 'Pause' : 'Play';
+      });
+
+      // Rotation Speed Slider
+      const sliderRotation = document.getElementById('slider-rotation-speed');
+      const rotationValEl = document.getElementById('rotation-speed-val');
+      sliderRotation.addEventListener('input', (e) => {
+        state.rotationSpeed = parseFloat(e.target.value);
+        rotationValEl.textContent = `${state.rotationSpeed.toFixed(1)}x`;
+      });
+
+      // Tidal Flexing Slider & Readouts
+      const sliderTidal = document.getElementById('slider-tidal');
+      const tidalValEl = document.getElementById('tidal-val');
+      const tidalBadgeEl = document.getElementById('tidal-status-badge');
+      const statIceShell = document.getElementById('stat-ice-shell');
+      const statOceanDepth = document.getElementById('stat-ocean-depth');
+      const statSurfaceTemp = document.getElementById('stat-surface-temp');
+      const statHeatFlux = document.getElementById('stat-heat-flux');
+      const heatFluxBar = document.getElementById('heat-flux-bar');
+
+      function updateTidalTelemetry(intensity01) {
+        tidalUniforms.uTidalIntensity.value = intensity01;
+
+        const pct = Math.round(intensity01 * 100);
+        tidalValEl.textContent = `${pct}%`;
+
+        // Higher tidal flexing slightly thins upper ice shell & deepens liquid ocean
+        const iceKm = (25.0 - intensity01 * 10.0).toFixed(1);
+        const oceanKm = Math.round(75 + intensity01 * 65);
+        const tempK = Math.round(92 + intensity01 * 22);
+        const tempC = tempK - 273;
+        const heatMw = Math.round(18 + intensity01 * 82);
+
+        statIceShell.textContent = `${iceKm} km`;
+        statOceanDepth.textContent = `${oceanKm} km`;
+        statSurfaceTemp.textContent = `${tempK} K (${tempC}°C)`;
+        statHeatFlux.textContent = `${heatMw} mW/m²`;
+        heatFluxBar.style.width = `${Math.max(6, Math.min(100, pct))}%`;
+
+        if (pct < 30) {
+          tidalBadgeEl.textContent = 'Gentle';
+          tidalBadgeEl.className = 'text-[11px] px-2 py-0.5 rounded-none bg-white/10 text-neutral-300 border border-white/15';
+        } else if (pct <= 70) {
+          tidalBadgeEl.textContent = 'Normal';
+          tidalBadgeEl.className = 'text-[11px] px-2 py-0.5 rounded-none bg-white/15 text-white border border-white/25';
+        } else {
+          tidalBadgeEl.textContent = 'Strong';
+          tidalBadgeEl.className = 'text-[11px] px-2 py-0.5 rounded-none bg-white text-black border border-white font-medium';
+        }
+      }
+
+      sliderTidal.addEventListener('input', (e) => {
+        state.tidalIntensity = parseFloat(e.target.value) / 100;
+        updateTidalTelemetry(state.tidalIntensity);
+      });
+      updateTidalTelemetry(state.tidalIntensity);
+
+      // Reset Camera View
+      document.getElementById('btn-reset-view').addEventListener('click', () => {
+        panOffset.copy(DEFAULT_TARGET);
+        camera.position.copy(DEFAULT_CAM_POS);
+        syncSphericalFromCamera();
+        applyCameraTransform();
+        showToast('View reset');
+      });
+
+      // Mobile / Tablet Panel Drawer Toggle
+      const btnTogglePanels = document.getElementById('btn-toggle-panels');
+      const leftPanel = document.getElementById('left-panel');
+      let panelsCompact = false;
+      btnTogglePanels.addEventListener('click', () => {
+        panelsCompact = !panelsCompact;
+        leftPanel.classList.toggle('hidden', panelsCompact);
+        btnTogglePanels.textContent = panelsCompact ? 'Show Controls' : 'Controls';
+      });
+
+      // --- Window Resize Handling ---
+      function handleResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      }
+      window.addEventListener('resize', handleResize);
+
+      // --- Project 3D Markers to 2D Screen Coordinates ---
+      const projVec = new THREE.Vector3();
+      const camDir = new THREE.Vector3();
+      const pointDir = new THREE.Vector3();
+
+      function updateMarkersScreenPosition() {
+        if (state.mode !== 'geology') return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        camera.getWorldDirection(camDir);
+
+        for (const item of markerElements) {
+          const worldPt = item.localPos.clone().applyMatrix4(europaGroup.matrixWorld);
+          pointDir.copy(worldPt).sub(camera.position).normalize();
+
+          // Hide marker if on the back hemisphere facing away from camera
+          const worldCenter = new THREE.Vector3().setFromMatrixPosition(europaGroup.matrixWorld);
+          const centerToPoint = worldPt.clone().sub(worldCenter).normalize();
+          const pointToCam = camera.position.clone().sub(worldPt).normalize();
+          const facingCamera = centerToPoint.dot(pointToCam) > 0.08;
+
+          if (!facingCamera) {
+            item.el.style.opacity = '0';
+            item.el.style.pointerEvents = 'none';
+            continue;
+          }
+
+          projVec.copy(worldPt).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+            item.el.style.pointerEvents = 'none';
+            continue;
+          }
+
+          const sx = (projVec.x * 0.5 + 0.5) * w;
+          const sy = (-projVec.y * 0.5 + 0.5) * h;
+
+          item.el.style.opacity = '1';
+          item.el.style.pointerEvents = 'auto';
+          item.el.style.left = `${sx}px`;
+          item.el.style.top = `${sy}px`;
+        }
+      }
+
+      // --- Main Animation Loop ---
+      let lastTime = performance.now();
+      let elapsedTime = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (state.isPlaying) {
+          elapsedTime += dt * Math.max(0.2, state.rotationSpeed);
+          europaGroup.rotation.y += dt * 0.14 * state.rotationSpeed;
+          jupiterMesh.rotation.y += dt * 0.05 * state.rotationSpeed;
+        }
+
+        tidalUniforms.uTime.value = elapsedTime;
+
+        updateMarkersScreenPosition();
+        renderer.render(scene, camera);
+      }
+
+      // Start animation loop on window load
+      window.addEventListener('load', () => {
+        applyCameraTransform();
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
