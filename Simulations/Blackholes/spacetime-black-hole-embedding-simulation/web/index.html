@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spacetime Black Hole Embedding Simulation</title>
+  <!-- Tailwind CSS for clean, responsive UI styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Montserrat & Inter fonts for thin editorial headings and crisp controls -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@100;200;300;400;500;600&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 for 3D WebGL rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090c12;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f1f5f9;
+    }
+
+    .font-editorial-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 200;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Screen-space callout labels */
+    .callout-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .callout-tag {
+      position: absolute;
+      transform: translate(0, -50%);
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+    }
+
+    /* Sharp black-and-white range sliders inside the inverted right panel */
+    .bw-panel input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: #ffffff;
+      border-radius: 0px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .bw-panel input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 0px;
+      background: #ffffff;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    .bw-panel input[type="range"]::-webkit-slider-thumb:hover {
+      background: #000000;
+      transform: scale(1.1);
+    }
+
+    .bw-panel input[type="range"]::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 0px;
+      background: #ffffff;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+    }
+
+    /* Sharp squared checkbox styling in inverted black and white */
+    .bw-panel input[type="checkbox"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border: 1px solid #ffffff;
+      border-radius: 0px;
+      background-color: #000000;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .bw-panel input[type="checkbox"]:checked {
+      background-color: #ffffff;
+    }
+
+    .bw-panel input[type="checkbox"]:checked::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 1px;
+      width: 4px;
+      height: 8px;
+      border: solid #000000;
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(42deg);
+    }
+
+    /* Custom subtle scrollbar for control drawer on small screens */
+    .panel-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .panel-scroll::-webkit-scrollbar-track {
+      background: #000000;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: #ffffff;
+      border-radius: 0px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-viewport 3D WebGL Canvas Container -->
+  <div id="canvas-container" aria-label="3D Spacetime Black Hole Simulation"></div>
+
+  <!-- Screen-space Callout Annotations ("Black Hole" and "Event Horizon" with Arrow) -->
+  <div id="callout-layer" class="callout-layer">
+    <!-- "Black Hole" Callout -->
+    <div id="label-black-hole" class="callout-tag flex items-center gap-2">
+      <span class="text-sm sm:text-base font-bold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+        Black Hole
+      </span>
+    </div>
+
+    <!-- "Event Horizon" Callout with Pointer Arrow matching the reference diagram -->
+    <div id="label-event-horizon" class="callout-tag flex items-center gap-1.5">
+      <svg class="w-6 h-4 sm:w-7 sm:h-4 text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] shrink-0" viewBox="0 0 32 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M1 9H24M24 9L17 3M24 9L17 15" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="leading-tight text-left text-xs sm:text-sm font-bold text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+        <div>Event</div>
+        <div>Horizon</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-left Unenclosed Thin Montserrat Heading -->
+  <header class="fixed top-5 left-5 sm:top-7 sm:left-7 z-20 max-w-[calc(100vw-9rem)] sm:max-w-xl pointer-events-none">
+    <h1
+      class="font-editorial-thin text-3xl sm:text-5xl md:text-6xl text-white tracking-tight leading-[1.04] lowercase drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]"
+      style="font-weight: 100;"
+    >
+      spacetime curvature embedding
+    </h1>
+  </header>
+
+  <!-- Mobile / Collapsible Control Toggle Button (Sharp Black Background, White Text) -->
+  <button
+    id="toggle-panel-btn"
+    type="button"
+    aria-expanded="true"
+    aria-controls="control-panel"
+    class="bw-panel fixed top-4 right-4 sm:top-5 sm:right-5 z-30 bg-black hover:bg-neutral-900 active:bg-neutral-800 text-white border border-white rounded-none px-3.5 py-2 text-xs font-medium tracking-wide transition cursor-pointer flex items-center gap-2"
+  >
+    <svg id="panel-icon" class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+    </svg>
+    <span id="toggle-panel-text">Controls</span>
+  </button>
+
+  <!-- Sharp Squared-Off Black Background, White Text Humanistic Right Panel -->
+  <aside
+    id="control-panel"
+    class="bw-panel fixed top-16 right-4 sm:top-[4.5rem] sm:right-5 z-20 w-[calc(100vw-2rem)] max-w-xs sm:w-80 max-h-[calc(100vh-5.5rem)] overflow-y-auto panel-scroll bg-black text-white border border-white rounded-none p-5 transition-all duration-150 origin-top-right"
+  >
+    <!-- Humanistic Intro Note -->
+    <div class="pb-4 mb-4 border-b border-white/25">
+      <h2 class="font-editorial-thin text-lg text-white tracking-tight" style="font-weight: 100;">
+        Curvature and Motion
+      </h2>
+      <p class="mt-1 text-xs text-neutral-300 leading-relaxed">
+        Shape the gravity well and observe how nearby paths bend or spiral inward.
+      </p>
+    </div>
+
+    <!-- 1. Black Hole Mass / Gravity Well Depth -->
+    <div class="space-y-2 pb-4 mb-4 border-b border-white/25">
+      <div class="flex items-baseline justify-between gap-2">
+        <label for="mass-slider" class="font-editorial-thin text-sm text-white" style="font-weight: 100;">
+          Mass and Well Depth
+        </label>
+        <span id="mass-value" class="font-mono text-[11px] text-white border border-white px-1.5 py-0.5 rounded-none">
+          1.25 M☉
+        </span>
+      </div>
+      <input id="mass-slider" type="range" min="0.4" max="2.2" step="0.05" value="1.25" />
+      <div class="flex justify-between text-[11px] text-neutral-400">
+        <span>Gentle bend</span>
+        <span>Deep throat</span>
+      </div>
+    </div>
+
+    <!-- 2. Particle Launch / Orbital Speed and Impact Parameter -->
+    <div class="space-y-4 pb-4 mb-4 border-b border-white/25">
+      <div class="space-y-2">
+        <div class="flex items-baseline justify-between gap-2">
+          <label for="speed-slider" class="font-editorial-thin text-sm text-white" style="font-weight: 100;">
+            Launch Speed
+          </label>
+          <span id="speed-value" class="font-mono text-[11px] text-white border border-white px-1.5 py-0.5 rounded-none">
+            1.00×
+          </span>
+        </div>
+        <input id="speed-slider" type="range" min="0.35" max="2.1" step="0.05" value="1.0" />
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-baseline justify-between gap-2">
+          <label for="aim-slider" class="font-editorial-thin text-sm text-white" style="font-weight: 100;">
+            Approach Offset
+          </label>
+          <span id="aim-value" class="font-mono text-[11px] text-white border border-white px-1.5 py-0.5 rounded-none">
+            Balanced
+          </span>
+        </div>
+        <input id="aim-slider" type="range" min="-1.0" max="1.0" step="0.05" value="0.35" />
+        <div class="flex justify-between text-[11px] text-neutral-400">
+          <span>Inward spiral</span>
+          <span>Wide flyby</span>
+        </div>
+      </div>
+
+      <!-- Circular Spawn and Reset Action Buttons -->
+      <div class="flex items-center justify-around pt-1">
+        <button
+          id="spawn-particle-btn"
+          type="button"
+          title="Launch Particle"
+          aria-label="Launch Particle"
+          class="w-16 h-16 rounded-full bg-white hover:bg-neutral-200 active:bg-neutral-300 text-black font-medium text-[10px] leading-tight tracking-tight border border-white transition cursor-pointer flex items-center justify-center text-center p-1 shrink-0"
+        >
+          Launch<br />Particle
+        </button>
+        <button
+          id="reset-sim-btn"
+          type="button"
+          title="Reset Stream"
+          aria-label="Reset Stream"
+          class="w-16 h-16 rounded-full bg-black hover:bg-neutral-900 active:bg-neutral-800 text-white font-medium text-[10px] leading-tight tracking-tight border border-white transition cursor-pointer flex items-center justify-center text-center p-1 shrink-0"
+        >
+          Reset<br />Stream
+        </button>
+      </div>
+    </div>
+
+    <!-- 3. Toggles: Grid, Helical Trails, Labels, Auto-Orbit -->
+    <div class="space-y-2.5 pb-4 mb-4 border-b border-white/25">
+      <h3 class="font-editorial-thin text-sm text-white mb-1.5" style="font-weight: 100;">
+        Surface and Guides
+      </h3>
+
+      <label class="flex items-center justify-between py-0.5 cursor-pointer text-xs text-neutral-200">
+        <span>Coordinate Grid Lines</span>
+        <input id="toggle-grid" type="checkbox" checked />
+      </label>
+
+      <label class="flex items-center justify-between py-0.5 cursor-pointer text-xs text-neutral-200">
+        <span>Helical Trails and Arrows</span>
+        <input id="toggle-trails" type="checkbox" checked />
+      </label>
+
+      <label class="flex items-center justify-between py-0.5 cursor-pointer text-xs text-neutral-200">
+        <span>Horizon and Hole Labels</span>
+        <input id="toggle-labels" type="checkbox" checked />
+      </label>
+
+      <label class="flex items-center justify-between py-0.5 cursor-pointer text-xs text-neutral-200">
+        <span>Gentle Auto-Orbit</span>
+        <input id="toggle-orbit" type="checkbox" />
+      </label>
+    </div>
+
+    <!-- 4. Camera View Presets -->
+    <div class="space-y-2.5">
+      <h3 class="font-editorial-thin text-sm text-white" style="font-weight: 100;">
+        Perspective
+      </h3>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button
+          id="view-embedding"
+          type="button"
+          class="view-btn px-2 py-1.5 rounded-none text-[11px] font-medium bg-white text-black border border-white transition cursor-pointer"
+        >
+          Embedding
+        </button>
+        <button
+          id="view-top"
+          type="button"
+          class="view-btn px-2 py-1.5 rounded-none text-[11px] font-medium bg-black hover:bg-neutral-900 text-white border border-white transition cursor-pointer"
+        >
+          Top Bend
+        </button>
+        <button
+          id="view-side"
+          type="button"
+          class="view-btn px-2 py-1.5 rounded-none text-[11px] font-medium bg-black hover:bg-neutral-900 text-white border border-white transition cursor-pointer"
+        >
+          Profile
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Subtle Status Toast / Feedback Banner (Sharp inverted monochrome) -->
+  <div
+    id="status-toast"
+    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-200 bg-black text-white border border-white rounded-none text-xs px-4 py-2"
+  >
+    Stream reset
+  </div>
+
+  <script>
+    /**
+     * Spacetime Black Hole Embedding Simulation (Three.js)
+     *
+     * Architecture & Physics Intuition:
+     * - We construct a 3D embedding surface where horizontal coordinates (x, z) represent a 2D slice
+     *   of space, and vertical coordinate y represents spatial curvature (gravity well depth).
+     * - Far from the center, the surface is a wide, slightly tilted sheet. Approaching the throat,
+     *   it curves smoothly inward and plunges into a deep vertical funnel.
+     * - Test particles move in the (x, z) plane under an effective relativistic-inspired
+     *   gravitational potential with angular momentum and frame/helical spiraling near the funnel.
+     *   As they move inward or downward into the funnel, their vertical y position is locked to the
+     *   embedding surface y(r) while they trace helical paths along the funnel wall!
+     * - A highlighted Event Horizon ring sits lower down along the funnel throat, matching the
+     *   reference diagram's callout ("Event Horizon" with a pointer arrow) and "Black Hole" label.
+     */
+
+    (function () {
+      'use strict';
+
+      // --- Simulation Configuration & State ---
+      const state = {
+        mass: 1.25,          // Controls well depth & gravitational strength
+        launchSpeed: 1.0,    // Multiplier for particle initial velocity
+        aimOffset: 0.35,     // Normalized impact parameter (-1 to +1)
+        showGrid: true,
+        showTrails: true,
+        showLabels: true,
+        autoOrbit: false,
+        activeView: 'embedding',
+        panelOpen: true
+      };
+
+      // Funnel & Grid Dimensions (in 3D world units)
+      const SHEET_HALF_SIZE = 14.5;
+      const THROAT_RADIUS = 1.65;
+      const FUNNEL_BOTTOM_Y = -14.5;
+
+      // Three.js core objects
+      let scene, camera, renderer;
+      let embeddingMesh, wireframeOverlay;
+      let gridLinesGroup, eventHorizonGroup, singularityCoreGroup;
+      let particlesGroup;
+
+      // Camera orbit spherical coordinates
+      const cameraOrbit = {
+        theta: 0.32,       // Horizontal angle
+        phi: 1.08,         // Polar angle from +Y axis (radians)
+        radius: 25.5,      // Distance from target
+        target: new THREE.Vector3(0, -3.2, 0),
+        desiredTheta: 0.32,
+        desiredPhi: 1.08,
+        desiredRadius: 25.5,
+        desiredTarget: new THREE.Vector3(0, -3.2, 0),
+        isDragging: false,
+        prevX: 0,
+        prevY: 0,
+        prevPinchDist: null
+      };
+
+      // Particle collection
+      const particles = [];
+      const MAX_PARTICLES = 18;
+      let autoSpawnTimer = 0;
+
+      // DOM References
+      const containerEl = document.getElementById('canvas-container');
+      const labelBlackHoleEl = document.getElementById('label-black-hole');
+      const labelEventHorizonEl = document.getElementById('label-event-horizon');
+      const toastEl = document.getElementById('status-toast');
+
+      let toastTimeout = null;
+      function showToast(message) {
+        if (!toastEl) return;
+        toastEl.textContent = message;
+        toastEl.classList.remove('opacity-0');
+        toastEl.classList.add('opacity-100');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toastEl.classList.remove('opacity-100');
+          toastEl.classList.add('opacity-0');
+        }, 1800);
+      }
+
+      /**
+       * Computes the embedding height y(r) for radial distance r from the center axis.
+       * Produces a broad upper sheet that curves smoothly into a deep vertical throat.
+       */
+      function getEmbeddingY(r) {
+        const safeR = Math.max(0.001, r);
+        const massScale = Math.pow(state.mass, 0.72);
+
+        // Smooth funnel profile:
+        // For r > THROAT_RADIUS, curves gently and then plunges steeply toward the throat.
+        // Inside/along the throat (r <= THROAT_RADIUS), extends smoothly down into the deep funnel.
+        const rimR = THROAT_RADIUS * (0.95 + 0.12 * (state.mass - 1.0));
+        const normalizedDist = Math.max(0, (safeR - rimR * 0.45) / (2.4 + 0.8 * massScale));
+
+        // Funnel curve combines a smooth hyperbolic/Gaussian funnel well + deep throat drop
+        const funnelWell = -6.2 * massScale / (1.0 + Math.pow(normalizedDist, 1.45));
+
+        // Additional throat extension so the vertical funnel matches the tall reference silhouette
+        let throatDrop = 0;
+        if (safeR < rimR * 1.45) {
+          const t = 1.0 - Math.min(1.0, safeR / (rimR * 1.45));
+          throatDrop = -7.8 * Math.pow(t, 1.35) * Math.min(1.35, 0.75 + 0.35 * state.mass);
+        }
+
+        // Subtle outer sheet curvature so the sheet isn't completely flat at edges
+        const outerCurve = -0.35 * massScale / (1.0 + (safeR * safeR) / 55.0);
+
+        const rawY = funnelWell + throatDrop + outerCurve;
+        return Math.max(FUNNEL_BOTTOM_Y, rawY);
+      }
+
+      /**
+       * Returns the radial slope dy/dr numerically for accurate gravitational acceleration
+       * along the embedding surface.
+       */
+      function getEmbeddingSlope(r) {
+        const eps = 0.04;
+        const yPlus = getEmbeddingY(r + eps);
+        const yMinus = getEmbeddingY(Math.max(0.02, r - eps));
+        return (yPlus - yMinus) / (2 * eps);
+      }
+
+      /**
+       * Computes the world position of the Event Horizon ring along the funnel throat.
+       */
+      function getEventHorizonInfo() {
+        // Positioned lower down along the vertical throat, just like in the reference image
+        const horizonRadius = THROAT_RADIUS * 0.82;
+        const horizonY = getEmbeddingY(horizonRadius) * 0.68;
+        return {
+          radius: horizonRadius,
+          y: horizonY
+        };
+      }
+
+      /**
+       * Initializes the Three.js scene, camera, renderer, and lighting.
+       */
+      function initThree() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x090c12);
+        scene.fog = new THREE.FogExp2(0x090c12, 0.011);
+
+        const width = containerEl.clientWidth || window.innerWidth;
+        const height = containerEl.clientHeight || window.innerHeight;
+
+        camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 200);
+        updateCameraTransform(true);
+
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+
+        containerEl.innerHTML = '';
+        containerEl.appendChild(renderer.domElement);
+
+        // Studio & rim lighting to sculpt the dark metallic/slate funnel like the reference image
+        const ambientLight = new THREE.AmbientLight(0x9fb3c8, 0.72);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+        keyLight.position.set(10, 22, 14);
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+        rimLight.position.set(-14, 6, -12);
+        scene.add(rimLight);
+
+        const deepFillLight = new THREE.PointLight(0x475569, 1.4, 35);
+        deepFillLight.position.set(0, -8, 4);
+        scene.add(deepFillLight);
+
+        // Groups for organized scene hierarchy
+        gridLinesGroup = new THREE.Group();
+        eventHorizonGroup = new THREE.Group();
+        singularityCoreGroup = new THREE.Group();
+        particlesGroup = new THREE.Group();
+
+        scene.add(gridLinesGroup);
+        scene.add(eventHorizonGroup);
+        scene.add(singularityCoreGroup);
+        scene.add(particlesGroup);
+
+        buildEmbeddingSurface();
+        buildGridOverlay();
+        buildEventHorizonAndThroat();
+        seedInitialParticles();
+      }
+
+      /**
+       * Builds or rebuilds the main spacetime embedding sheet & funnel mesh.
+       */
+      function buildEmbeddingSurface() {
+        if (embeddingMesh) {
+          scene.remove(embeddingMesh);
+          embeddingMesh.geometry.dispose();
+          embeddingMesh.material.dispose();
+        }
+        if (wireframeOverlay) {
+          scene.remove(wireframeOverlay);
+          wireframeOverlay.geometry.dispose();
+          wireframeOverlay.material.dispose();
+        }
+
+        // High-resolution grid in (x, z) so the funnel throat is smooth and curved
+        const segs = 128;
+        const size = SHEET_HALF_SIZE * 2;
+        const geometry = new THREE.PlaneGeometry(size, size, segs, segs);
+        geometry.rotateX(-Math.PI / 2);
+
+        const posAttr = geometry.attributes.position;
+        const colors = new Float32Array(posAttr.count * 3);
+
+        const colorSheet = new THREE.Color(0x525b66);   // Slate grey upper spacetime sheet
+        const colorFunnel = new THREE.Color(0x272d36);  // Darker funnel interior
+        const colorThroat = new THREE.Color(0x11151c);  // Deep throat shadow
+        const tempColor = new THREE.Color();
+
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = posAttr.getX(i);
+          const z = posAttr.getZ(i);
+          const r = Math.hypot(x, z);
+          const y = getEmbeddingY(r);
+
+          posAttr.setY(i, y);
+
+          // Vertex shading based on depth so the funnel has rich tonal gradation
+          const depthRatio = Math.min(1, Math.max(0, -y / 11.5));
+          if (depthRatio < 0.45) {
+            tempColor.lerpColors(colorSheet, colorFunnel, depthRatio / 0.45);
+          } else {
+            tempColor.lerpColors(colorFunnel, colorThroat, (depthRatio - 0.45) / 0.55);
+          }
+
+          colors[i * 3] = tempColor.r;
+          colors[i * 3 + 1] = tempColor.g;
+          colors[i * 3 + 2] = tempColor.b;
+        }
+
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.computeVertexNormals();
+
+        const material = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.58,
+          metalness: 0.18,
+          side: THREE.DoubleSide
+        });
+
+        embeddingMesh = new THREE.Mesh(geometry, material);
+        scene.add(embeddingMesh);
+      }
+
+      /**
+       * Builds the coordinate grid lines (Cartesian sheet lines + curved deflection/radial lines)
+       * following the exact contour of the spacetime surface.
+       */
+      function buildGridOverlay() {
+        // Clear previous grid lines
+        while (gridLinesGroup.children.length > 0) {
+          const child = gridLinesGroup.children[0];
+          gridLinesGroup.remove(child);
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) child.material.dispose();
+        }
+
+        gridLinesGroup.visible = state.showGrid;
+        if (!state.showGrid) return;
+
+        const lineMaterial = new THREE.LineBasicMaterial({
+          color: 0xcbd5e1,
+          transparent: true,
+          opacity: 0.36
+        });
+
+        const accentLineMaterial = new THREE.LineBasicMaterial({
+          color: 0xf1f5f9,
+          transparent: true,
+          opacity: 0.58
+        });
+
+        // 1. Cartesian coordinate lines across the upper sheet that bend into the funnel
+        const gridStep = 2.4;
+        const minCoord = -SHEET_HALF_SIZE;
+        const maxCoord = SHEET_HALF_SIZE;
+        const samplesPerLine = 96;
+
+        for (let c = -12; c <= 12; c++) {
+          const fixedVal = c * gridStep;
+          if (Math.abs(fixedVal) > maxCoord) continue;
+
+          // Line parallel to Z (varying X)
+          const ptsX = [];
+          for (let s = 0; s <= samplesPerLine; s++) {
+            const t = s / samplesPerLine;
+            const x = minCoord + t * (maxCoord - minCoord);
+            const z = fixedVal;
+            const r = Math.hypot(x, z);
+            ptsX.push(new THREE.Vector3(x, getEmbeddingY(r) + 0.025, z));
+          }
+          const geoX = new THREE.BufferGeometry().setFromPoints(ptsX);
+          const lineX = new THREE.Line(geoX, c === 0 ? accentLineMaterial : lineMaterial);
+          gridLinesGroup.add(lineX);
+
+          // Line parallel to X (varying Z)
+          const ptsZ = [];
+          for (let s = 0; s <= samplesPerLine; s++) {
+            const t = s / samplesPerLine;
+            const x = fixedVal;
+            const z = minCoord + t * (maxCoord - minCoord);
+            const r = Math.hypot(x, z);
+            ptsZ.push(new THREE.Vector3(x, getEmbeddingY(r) + 0.025, z));
+          }
+          const geoZ = new THREE.BufferGeometry().setFromPoints(ptsZ);
+          const lineZ = new THREE.Line(geoZ, c === 0 ? accentLineMaterial : lineMaterial);
+          gridLinesGroup.add(lineZ);
+        }
+
+        // 2. Curved radial/geodesic guide curves & concentric rings down the funnel throat
+        const numRadialCurves = 12;
+        for (let k = 0; k < numRadialCurves; k++) {
+          const baseAngle = (k / numRadialCurves) * Math.PI * 2;
+          const pts = [];
+          const steps = 80;
+          for (let i = 0; i <= steps; i++) {
+            const frac = i / steps; // 0 = outer edge, 1 = deep throat
+            const r = THREE.MathUtils.lerp(SHEET_HALF_SIZE * 0.95, 0.35, Math.pow(frac, 0.72));
+            // Gentle swirl inside the funnel throat
+            const swirl = frac > 0.55 ? Math.pow((frac - 0.55) / 0.45, 1.5) * 1.45 : 0;
+            const theta = baseAngle + swirl;
+            const x = Math.cos(theta) * r;
+            const z = Math.sin(theta) * r;
+            pts.push(new THREE.Vector3(x, getEmbeddingY(r) + 0.03, z));
+          }
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          gridLinesGroup.add(new THREE.Line(geo, lineMaterial));
+        }
+
+        // Concentric throat rings
+        const ringRadii = [1.45, 1.05, 0.72, 0.45];
+        ringRadii.forEach((rr) => {
+          const ringPts = [];
+          const segs = 64;
+          const yVal = getEmbeddingY(rr) + 0.025;
+          for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            ringPts.push(new THREE.Vector3(Math.cos(a) * rr, yVal, Math.sin(a) * rr));
+          }
+          const geo = new THREE.BufferGeometry().setFromPoints(ringPts);
+          gridLinesGroup.add(new THREE.Line(geo, lineMaterial));
+        });
+      }
+
+      /**
+       * Builds the highlighted Event Horizon ring lower down in the funnel throat,
+       * plus a subtle deep core glow at the bottom of the throat.
+       */
+      function buildEventHorizonAndThroat() {
+        while (eventHorizonGroup.children.length > 0) {
+          const child = eventHorizonGroup.children[0];
+          eventHorizonGroup.remove(child);
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) child.material.dispose();
+        }
+
+        while (singularityCoreGroup.children.length > 0) {
+          const child = singularityCoreGroup.children[0];
+          singularityCoreGroup.remove(child);
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) child.material.dispose();
+        }
+
+        const info = getEventHorizonInfo();
+
+        // Highlighted Event Horizon torus ring matching the reference diagram
+        const torusGeo = new THREE.TorusGeometry(info.radius, 0.055, 16, 72);
+        torusGeo.rotateX(Math.PI / 2);
+        const torusMat = new THREE.MeshBasicMaterial({
+          color: 0xf8fafc
+        });
+        const horizonRing = new THREE.Mesh(torusGeo, torusMat);
+        horizonRing.position.set(0, info.y, 0);
+        eventHorizonGroup.add(horizonRing);
+
+        // Subtle luminous halo ring around the Event Horizon
+        const glowGeo = new THREE.TorusGeometry(info.radius, 0.14, 12, 72);
+        glowGeo.rotateX(Math.PI / 2);
+        const glowMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.25
+        });
+        const horizonGlow = new THREE.Mesh(glowGeo, glowMat);
+        horizonGlow.position.set(0, info.y, 0);
+        eventHorizonGroup.add(horizonGlow);
+
+        // Deep throat inner shadow cylinder so the bottom looks deep and enclosed
+        const coreGeo = new THREE.CylinderGeometry(0.45, 0.35, 3.0, 24);
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0x05070a });
+        const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+        coreMesh.position.set(0, FUNNEL_BOTTOM_Y + 1.2, 0);
+        singularityCoreGroup.add(coreMesh);
+      }
+
+      /**
+       * Creates a test particle with a glowing head, trail line, and directional cone arrow.
+       */
+      function createParticle(customAimOffset = null, customSpeedMult = null) {
+        if (particles.length >= MAX_PARTICLES) {
+          const oldest = particles.shift();
+          removeParticleMesh(oldest);
+        }
+
+        const aim = customAimOffset !== null ? customAimOffset : state.aimOffset;
+        const speedMult = customSpeedMult !== null ? customSpeedMult : state.launchSpeed;
+
+        // Launch from the upper-left / front-left edge similar to the reference diagram's arrowed paths
+        const startX = -SHEET_HALF_SIZE * 0.88;
+        const startZ = aim * 6.2;
+
+        // Slight inward angle + speed controlled by user
+        const baseSpeed = 4.6 * speedMult;
+        const vx = baseSpeed;
+        // Small lateral component so particles naturally curve and spiral around the well
+        const vz = -aim * 1.15 * speedMult;
+
+        const r = Math.hypot(startX, startZ);
+        const y = getEmbeddingY(r) + 0.09;
+
+        const willCapture = Math.abs(aim) < (0.52 * Math.pow(state.mass, 0.45) / Math.max(0.55, speedMult));
+        const primaryColor = willCapture ? 0xfbbf24 : 0x7dd3fc; // Amber for helical capture, sky-blue for flyby
+
+        // Particle sphere
+        const sphereGeo = new THREE.SphereGeometry(0.16, 16, 16);
+        const sphereMat = new THREE.MeshBasicMaterial({ color: primaryColor });
+        const mesh = new THREE.Mesh(sphereGeo, sphereMat);
+        mesh.position.set(startX, y, startZ);
+
+        // Directional arrow cone showing motion direction
+        const coneGeo = new THREE.ConeGeometry(0.14, 0.36, 12);
+        const coneMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const arrow = new THREE.Mesh(coneGeo, coneMat);
+        arrow.position.copy(mesh.position);
+
+        // Trail geometry (dynamic buffer of points)
+        const maxTrailPoints = 140;
+        const trailPositions = new Float32Array(maxTrailPoints * 3);
+        const trailGeo = new THREE.BufferGeometry();
+        trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+        trailGeo.setDrawRange(0, 0);
+
+        const trailMat = new THREE.LineBasicMaterial({
+          color: primaryColor,
+          transparent: true,
+          opacity: 0.82
+        });
+        const trailLine = new THREE.Line(trailGeo, trailMat);
+        trailLine.visible = state.showTrails;
+        arrow.visible = state.showTrails;
+
+        particlesGroup.add(mesh);
+        particlesGroup.add(arrow);
+        particlesGroup.add(trailLine);
+
+        const particle = {
+          x: startX,
+          z: startZ,
+          y: y,
+          vx: vx,
+          vz: vz,
+          spiralAngularVel: 0,
+          captured: false,
+          age: 0,
+          maxAge: 14.0,
+          trailPoints: [new THREE.Vector3(startX, y, startZ)],
+          maxTrailPoints,
+          mesh,
+          arrow,
+          trailLine,
+          trailGeo
+        };
+
+        particles.push(particle);
+        return particle;
+      }
+
+      function removeParticleMesh(p) {
+        particlesGroup.remove(p.mesh);
+        particlesGroup.remove(p.arrow);
+        particlesGroup.remove(p.trailLine);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
+        p.arrow.geometry.dispose();
+        p.arrow.material.dispose();
+        p.trailGeo.dispose();
+        p.trailLine.material.dispose();
+      }
+
+      function clearAllParticles() {
+        while (particles.length > 0) {
+          const p = particles.pop();
+          removeParticleMesh(p);
+        }
+      }
+
+      /**
+       * Seeds a default set of particles (both a helical spiraling particle and flyby paths)
+       * so the scene immediately shows rich motion like the reference diagram.
+       */
+      function seedInitialParticles() {
+        clearAllParticles();
+        // Helical / captured particle spiraling down into the throat
+        createParticle(0.18, 0.95);
+        // Second helical particle with slightly different offset
+        createParticle(-0.22, 1.05);
+        // Grazing deflection / flyby particle
+        createParticle(0.72, 1.15);
+      }
+
+      /**
+       * Steps particle physics forward by dt seconds.
+       * Particles bend across the upper sheet and spiral helically along the funnel wall.
+       */
+      function updateParticles(dt) {
+        const clampedDt = Math.min(dt, 0.04);
+        const gravityStrength = 14.5 * state.mass;
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.age += clampedDt;
+
+          const r = Math.hypot(p.x, p.z);
+          const safeR = Math.max(0.18, r);
+          const slope = getEmbeddingSlope(safeR);
+
+          // Radial inward unit vector (-x/r, -z/r)
+          const radialX = -p.x / safeR;
+          const radialZ = -p.z / safeR;
+
+          // Tangential unit vector for helical/orbital swirl
+          const tangentX = -radialZ;
+          const tangentZ = radialX;
+
+          // Gravitational pull toward the funnel center increases with mass and steepness
+          const steepnessBoost = 1.0 + Math.min(3.5, Math.abs(slope) * 0.45);
+          const pullAccel = (gravityStrength / (safeR * safeR + 1.8)) * steepnessBoost;
+
+          // Inside the funnel rim, add helical/orbital tangential swirl so paths spiral
+          // down the funnel wall just like the helical curves in the reference image
+          let swirlAccel = 0;
+          if (r < THROAT_RADIUS * 2.2) {
+            const funnelFactor = 1.0 - Math.min(1.0, r / (THROAT_RADIUS * 2.2));
+            swirlAccel = (4.2 + 3.5 * state.mass) * funnelFactor;
+            p.captured = true;
+          }
+
+          p.vx += (radialX * pullAccel + tangentX * swirlAccel) * clampedDt;
+          p.vz += (radialZ * pullAccel + tangentZ * swirlAccel) * clampedDt;
+
+          // Mild damping inside deep throat so spirals remain graceful and legible
+          if (r < THROAT_RADIUS * 0.9) {
+            const drag = Math.pow(0.68, clampedDt * 5);
+            p.vx *= drag;
+            p.vz *= drag;
+            // Ensure steady downward/helical progression inside throat
+            p.vx += tangentX * 2.2 * clampedDt;
+            p.vz += tangentZ * 2.2 * clampedDt;
+          }
+
+          // Clamp max horizontal speed for stability
+          const speed = Math.hypot(p.vx, p.vz);
+          const maxSpeed = 16.0;
+          if (speed > maxSpeed) {
+            p.vx = (p.vx / speed) * maxSpeed;
+            p.vz = (p.vz / speed) * maxSpeed;
+          }
+
+          p.x += p.vx * clampedDt;
+          p.z += p.vz * clampedDt;
+
+          const newR = Math.hypot(p.x, p.z);
+          const surfaceY = getEmbeddingY(newR);
+          p.y = surfaceY + 0.08;
+
+          p.mesh.position.set(p.x, p.y, p.z);
+
+          // Orient directional arrow along 3D velocity vector
+          const dy = (surfaceY - (p.trailPoints.length > 0 ? p.trailPoints[p.trailPoints.length - 1].y - 0.08 : surfaceY)) / Math.max(0.0001, clampedDt);
+          const velDir = new THREE.Vector3(p.vx, dy * 0.45, p.vz).normalize();
+          if (velDir.lengthSq() > 0.001) {
+            const upAxis = new THREE.Vector3(0, 1, 0);
+            p.arrow.quaternion.setFromUnitVectors(upAxis, velDir);
+          }
+          p.arrow.position.set(
+            p.x + velDir.x * 0.26,
+            p.y + velDir.y * 0.26,
+            p.z + velDir.z * 0.26
+          );
+          p.arrow.visible = state.showTrails;
+
+          // Append point to trail
+          p.trailPoints.push(new THREE.Vector3(p.x, p.y, p.z));
+          if (p.trailPoints.length > p.maxTrailPoints) {
+            p.trailPoints.shift();
+          }
+
+          // Update trail buffer geometry
+          const posAttr = p.trailGeo.getAttribute('position');
+          for (let k = 0; k < p.trailPoints.length; k++) {
+            const pt = p.trailPoints[k];
+            posAttr.setXYZ(k, pt.x, pt.y, pt.z);
+          }
+          posAttr.needsUpdate = true;
+          p.trailGeo.setDrawRange(0, p.trailPoints.length);
+          p.trailLine.visible = state.showTrails;
+
+          // Check expiration (left sheet or reached bottom of deep funnel)
+          const outOfBounds = Math.abs(p.x) > SHEET_HALF_SIZE * 1.15 || Math.abs(p.z) > SHEET_HALF_SIZE * 1.15;
+          const reachedBottom = p.y <= FUNNEL_BOTTOM_Y + 0.45;
+
+          if (outOfBounds || reachedBottom || p.age > p.maxAge) {
+            removeParticleMesh(p);
+            particles.splice(i, 1);
+          }
+        }
+
+        // Gently keep a stream of particles active so the simulation stays alive
+        autoSpawnTimer += clampedDt;
+        if (autoSpawnTimer > 2.6 && particles.length < 4) {
+          autoSpawnTimer = 0;
+          const jitterAim = THREE.MathUtils.clamp(
+            state.aimOffset + (Math.random() - 0.5) * 0.35,
+            -1.0,
+            1.0
+          );
+          createParticle(jitterAim, state.launchSpeed);
+        }
+      }
+
+      /**
+       * Projects 3D world positions to 2D screen coordinates for the "Black Hole"
+       * and "Event Horizon" callout labels.
+       */
+      function updateCalloutLabels() {
+        if (!labelBlackHoleEl || !labelEventHorizonEl || !camera) return;
+
+        if (!state.showLabels) {
+          labelBlackHoleEl.style.opacity = '0';
+          labelEventHorizonEl.style.opacity = '0';
+          return;
+        }
+
+        const width = containerEl.clientWidth || window.innerWidth;
+        const height = containerEl.clientHeight || window.innerHeight;
+
+        const projectToScreen = (worldVec) => {
+          const v = worldVec.clone().project(camera);
+          const visible = v.z < 1.0;
+          return {
+            x: (v.x * 0.5 + 0.5) * width,
+            y: (-v.y * 0.5 + 0.5) * height,
+            visible
+          };
+        };
+
+        // "Black Hole" label positioned to the right of the upper funnel rim like the reference image
+        const bhWorldPos = new THREE.Vector3(THROAT_RADIUS * 1.55, getEmbeddingY(THROAT_RADIUS * 1.2) * 0.55, 0.6);
+        const bhScreen = projectToScreen(bhWorldPos);
+        if (bhScreen.visible) {
+          labelBlackHoleEl.style.opacity = '1';
+          const clampedX = Math.min(width - 120, Math.max(12, bhScreen.x + 12));
+          const clampedY = Math.min(height - 40, Math.max(64, bhScreen.y));
+          labelBlackHoleEl.style.left = `${clampedX}px`;
+          labelBlackHoleEl.style.top = `${clampedY}px`;
+        } else {
+          labelBlackHoleEl.style.opacity = '0';
+        }
+
+        // "Event Horizon" callout with arrow pointing to the Event Horizon ring in the throat
+        const ehInfo = getEventHorizonInfo();
+        const ehWorldPos = new THREE.Vector3(ehInfo.radius * 0.85, ehInfo.y, 0.2);
+        const ehScreen = projectToScreen(ehWorldPos);
+        if (ehScreen.visible) {
+          labelEventHorizonEl.style.opacity = '1';
+          const clampedX = Math.min(width - 135, Math.max(12, ehScreen.x + 10));
+          const clampedY = Math.min(height - 48, Math.max(64, ehScreen.y));
+          labelEventHorizonEl.style.left = `${clampedX}px`;
+          labelEventHorizonEl.style.top = `${clampedY}px`;
+        } else {
+          labelEventHorizonEl.style.opacity = '0';
+        }
+      }
+
+      /**
+       * Smoothly interpolates camera orbit angles, distance, and target, then updates camera.
+       */
+      function updateCameraTransform(instant = false) {
+        if (state.autoOrbit && !cameraOrbit.isDragging) {
+          cameraOrbit.desiredTheta += 0.0035;
+        }
+
+        const lerpFactor = instant ? 1.0 : 0.09;
+        cameraOrbit.theta += (cameraOrbit.desiredTheta - cameraOrbit.theta) * lerpFactor;
+        cameraOrbit.phi += (cameraOrbit.desiredPhi - cameraOrbit.phi) * lerpFactor;
+        cameraOrbit.radius += (cameraOrbit.desiredRadius - cameraOrbit.radius) * lerpFactor;
+        cameraOrbit.target.lerp(cameraOrbit.desiredTarget, lerpFactor);
+
+        // Clamp polar angle so camera doesn't flip upside down
+        cameraOrbit.phi = Math.max(0.14, Math.min(Math.PI - 0.14, cameraOrbit.phi));
+        cameraOrbit.radius = Math.max(8, Math.min(48, cameraOrbit.radius));
+
+        const sinPhi = Math.sin(cameraOrbit.phi);
+        const cx = cameraOrbit.target.x + cameraOrbit.radius * sinPhi * Math.sin(cameraOrbit.theta);
+        const cy = cameraOrbit.target.y + cameraOrbit.radius * Math.cos(cameraOrbit.phi);
+        const cz = cameraOrbit.target.z + cameraOrbit.radius * sinPhi * Math.cos(cameraOrbit.theta);
+
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(cameraOrbit.target);
+      }
+
+      /**
+       * Applies one of the camera view presets ("Embedding", "Top Deflect", "Side Throat").
+       */
+      function setCameraPreset(presetName) {
+        state.activeView = presetName;
+
+        if (presetName === 'embedding') {
+          // Angled embedding view matching the reference diagram
+          cameraOrbit.desiredTheta = 0.28;
+          cameraOrbit.desiredPhi = 1.06;
+          cameraOrbit.desiredRadius = 25.5;
+          cameraOrbit.desiredTarget.set(0, -3.2, 0);
+        } else if (presetName === 'top') {
+          // Top-down deflection view showing how trajectories curve around the well
+          cameraOrbit.desiredTheta = 0.0;
+          cameraOrbit.desiredPhi = 0.18;
+          cameraOrbit.desiredRadius = 24.5;
+          cameraOrbit.desiredTarget.set(0, -1.5, 0);
+        } else if (presetName === 'side') {
+          // Side funnel profile view showing well depth and Event Horizon position
+          cameraOrbit.desiredTheta = Math.PI * 0.45;
+          cameraOrbit.desiredPhi = 1.42;
+          cameraOrbit.desiredRadius = 26.5;
+          cameraOrbit.desiredTarget.set(0, -5.0, 0);
+        }
+
+        // Update active button styling in sharp inverted black-and-white monochrome
+        document.querySelectorAll('.view-btn').forEach((btn) => {
+          btn.className = 'view-btn px-2 py-1.5 rounded-none text-[11px] font-medium bg-black hover:bg-neutral-900 text-white border border-white transition cursor-pointer';
+        });
+
+        const activeBtn = document.getElementById(`view-${presetName}`);
+        if (activeBtn) {
+          activeBtn.className = 'view-btn px-2 py-1.5 rounded-none text-[11px] font-medium bg-white text-black border border-white transition cursor-pointer';
+        }
+      }
+
+      /**
+       * Rebuilds geometry when the Black Hole Mass / Well Depth changes.
+       */
+      function rebuildWellGeometry() {
+        buildEmbeddingSurface();
+        buildGridOverlay();
+        buildEventHorizonAndThroat();
+      }
+
+      /**
+       * Binds all UI controls, mouse/touch camera orbit interactions, and window resize.
+       */
+      function bindEvents() {
+        // Panel collapse / expand toggle
+        const togglePanelBtn = document.getElementById('toggle-panel-btn');
+        const controlPanel = document.getElementById('control-panel');
+        const togglePanelText = document.getElementById('toggle-panel-text');
+
+        togglePanelBtn.addEventListener('click', () => {
+          state.panelOpen = !state.panelOpen;
+          togglePanelBtn.setAttribute('aria-expanded', String(state.panelOpen));
+          if (state.panelOpen) {
+            controlPanel.classList.remove('hidden');
+            togglePanelText.textContent = 'Controls';
+          } else {
+            controlPanel.classList.add('hidden');
+            togglePanelText.textContent = 'Show';
+          }
+        });
+
+        // Mass / Well Depth slider
+        const massSlider = document.getElementById('mass-slider');
+        const massValueEl = document.getElementById('mass-value');
+        massSlider.addEventListener('input', (e) => {
+          state.mass = parseFloat(e.target.value);
+          massValueEl.textContent = `${state.mass.toFixed(2)} M☉`;
+          rebuildWellGeometry();
+        });
+
+        // Particle Launch Speed slider
+        const speedSlider = document.getElementById('speed-slider');
+        const speedValueEl = document.getElementById('speed-value');
+        speedSlider.addEventListener('input', (e) => {
+          state.launchSpeed = parseFloat(e.target.value);
+          speedValueEl.textContent = `${state.launchSpeed.toFixed(2)}×`;
+        });
+
+        // Impact Aim slider
+        const aimSlider = document.getElementById('aim-slider');
+        const aimValueEl = document.getElementById('aim-value');
+        aimSlider.addEventListener('input', (e) => {
+          state.aimOffset = parseFloat(e.target.value);
+          if (Math.abs(state.aimOffset) < 0.25) {
+            aimValueEl.textContent = 'Direct Spiral';
+          } else if (Math.abs(state.aimOffset) < 0.65) {
+            aimValueEl.textContent = 'Balanced';
+          } else {
+            aimValueEl.textContent = 'Grazing Flyby';
+          }
+        });
+
+        // Launch Particle button
+        document.getElementById('spawn-particle-btn').addEventListener('click', () => {
+          createParticle(state.aimOffset, state.launchSpeed);
+          showToast('Launched test particle');
+        });
+
+        // Reset Stream button
+        document.getElementById('reset-sim-btn').addEventListener('click', () => {
+          seedInitialParticles();
+          showToast('Reset particle stream');
+        });
+
+        // Layer toggles
+        document.getElementById('toggle-grid').addEventListener('change', (e) => {
+          state.showGrid = e.target.checked;
+          gridLinesGroup.visible = state.showGrid;
+        });
+
+        document.getElementById('toggle-trails').addEventListener('change', (e) => {
+          state.showTrails = e.target.checked;
+          particles.forEach((p) => {
+            p.trailLine.visible = state.showTrails;
+            p.arrow.visible = state.showTrails;
+          });
+        });
+
+        document.getElementById('toggle-labels').addEventListener('change', (e) => {
+          state.showLabels = e.target.checked;
+          updateCalloutLabels();
+        });
+
+        document.getElementById('toggle-orbit').addEventListener('change', (e) => {
+          state.autoOrbit = e.target.checked;
+        });
+
+        // Camera view presets
+        document.getElementById('view-embedding').addEventListener('click', () => setCameraPreset('embedding'));
+        document.getElementById('view-top').addEventListener('click', () => setCameraPreset('top'));
+        document.getElementById('view-side').addEventListener('click', () => setCameraPreset('side'));
+
+        // Pointer / Mouse drag to orbit camera
+        const domElem = renderer.domElement;
+
+        domElem.addEventListener('mousedown', (e) => {
+          cameraOrbit.isDragging = true;
+          cameraOrbit.prevX = e.clientX;
+          cameraOrbit.prevY = e.clientY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!cameraOrbit.isDragging) return;
+          const dx = e.clientX - cameraOrbit.prevX;
+          const dy = e.clientY - cameraOrbit.prevY;
+          cameraOrbit.prevX = e.clientX;
+          cameraOrbit.prevY = e.clientY;
+
+          cameraOrbit.desiredTheta -= dx * 0.0065;
+          cameraOrbit.desiredPhi -= dy * 0.0065;
+          cameraOrbit.desiredPhi = Math.max(0.14, Math.min(Math.PI - 0.14, cameraOrbit.desiredPhi));
+        });
+
+        window.addEventListener('mouseup', () => {
+          cameraOrbit.isDragging = false;
+        });
+
+        // Wheel zoom
+        domElem.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          cameraOrbit.desiredRadius += e.deltaY * 0.018;
+          cameraOrbit.desiredRadius = Math.max(8, Math.min(48, cameraOrbit.desiredRadius));
+        }, { passive: false });
+
+        // Touch drag & pinch zoom for mobile/tablet
+        domElem.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            cameraOrbit.isDragging = true;
+            cameraOrbit.prevX = e.touches[0].clientX;
+            cameraOrbit.prevY = e.touches[0].clientY;
+            cameraOrbit.prevPinchDist = null;
+          } else if (e.touches.length === 2) {
+            cameraOrbit.isDragging = false;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            cameraOrbit.prevPinchDist = Math.hypot(dx, dy);
+          }
+        }, { passive: true });
+
+        domElem.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1 && cameraOrbit.isDragging) {
+            const dx = e.touches[0].clientX - cameraOrbit.prevX;
+            const dy = e.touches[0].clientY - cameraOrbit.prevY;
+            cameraOrbit.prevX = e.touches[0].clientX;
+            cameraOrbit.prevY = e.touches[0].clientY;
+
+            cameraOrbit.desiredTheta -= dx * 0.0075;
+            cameraOrbit.desiredPhi -= dy * 0.0075;
+            cameraOrbit.desiredPhi = Math.max(0.14, Math.min(Math.PI - 0.14, cameraOrbit.desiredPhi));
+          } else if (e.touches.length === 2 && cameraOrbit.prevPinchDist !== null) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            const deltaDist = cameraOrbit.prevPinchDist - dist;
+            cameraOrbit.prevPinchDist = dist;
+
+            cameraOrbit.desiredRadius += deltaDist * 0.04;
+            cameraOrbit.desiredRadius = Math.max(8, Math.min(48, cameraOrbit.desiredRadius));
+          }
+        }, { passive: true });
+
+        domElem.addEventListener('touchend', () => {
+          cameraOrbit.isDragging = false;
+          cameraOrbit.prevPinchDist = null;
+        });
+
+        // Responsive window resize
+        window.addEventListener('resize', handleResize);
+      }
+
+      function handleResize() {
+        if (!renderer || !camera) return;
+        const width = containerEl.clientWidth || window.innerWidth;
+        const height = containerEl.clientHeight || window.innerHeight;
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        updateCalloutLabels();
+      }
+
+      // --- Main Animation Loop ---
+      let lastTime = performance.now();
+
+      function animate(now = performance.now()) {
+        requestAnimationFrame(animate);
+
+        const dt = (now - lastTime) / 1000;
+        lastTime = now;
+
+        try {
+          updateCameraTransform(false);
+          updateParticles(dt);
+          renderer.render(scene, camera);
+          updateCalloutLabels();
+        } catch (err) {
+          console.error('Simulation frame error:', err);
+        }
+      }
+
+      // Start on window load
+      window.addEventListener('load', () => {
+        try {
+          initThree();
+          bindEvents();
+          handleResize();
+          animate(performance.now());
+        } catch (err) {
+          console.error('Failed to initialize simulation:', err);
+          showToast('WebGL initialization issue — please refresh.');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
