@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ceres — Dwarf Planet Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@200;300;400&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050608;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f3f4f6;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Custom subtle range slider styling */
+    input[type="range"].ceres-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 0px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].ceres-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 26px;
+      height: 18px;
+      border-radius: 1px / 2px;
+      background: #0b0d12;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow:
+        1.5px 1px 0px 0px rgba(255, 255, 255, 0.45),
+        -1px -1px 0px 0px rgba(255, 255, 255, 0.28),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    input[type="range"].ceres-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.08) rotate(-0.5deg);
+      background: #ffffff;
+      border-color: #ffffff;
+    }
+
+    input[type="range"].ceres-slider::-moz-range-thumb {
+      width: 26px;
+      height: 18px;
+      border-radius: 1px / 2px;
+      background: #0b0d12;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow:
+        1.5px 1px 0px 0px rgba(255, 255, 255, 0.45),
+        -1px -1px 0px 0px rgba(255, 255, 255, 0.28),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    input[type="range"].ceres-slider::-moz-range-thumb:hover {
+      transform: scale(1.08) rotate(-0.5deg);
+      background: #ffffff;
+      border-color: #ffffff;
+    }
+
+    .glass-panel {
+      background: rgba(10, 13, 19, 0.68);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 0px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    .ceres-title {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 200;
+      letter-spacing: 0.28em;
+      color: #ffffff;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.75);
+    }
+
+    .preset-btn {
+      border-radius: 0px;
+      transition: all 0.18s ease;
+    }
+
+    .preset-btn.active {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(255, 255, 255, 0.42);
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.12);
+    }
+
+    /* Hand-drawn wide horizontal rectangle styling for controls & buttons */
+    @keyframes sketchWobble {
+      0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+      25% { transform: translate(-0.7px, 0.5px) rotate(-0.35deg); }
+      50% { transform: translate(0.7px, -0.5px) rotate(0.35deg); }
+      75% { transform: translate(-0.4px, -0.6px) rotate(-0.2deg); }
+    }
+
+    .sketch-rect {
+      position: relative;
+      background: rgba(8, 10, 14, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.78);
+      border-radius: 1px / 2px;
+      box-shadow:
+        1.5px 1px 0px 0px rgba(255, 255, 255, 0.34),
+        -1px -1px 0px 0px rgba(255, 255, 255, 0.18),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .sketch-rect:hover {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.96);
+      animation: sketchWobble 0.42s ease-in-out infinite;
+    }
+
+    .sketch-rect:active {
+      background: rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0.5px 0.5px 0px 0px rgba(255, 255, 255, 0.4),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    }
+
+    .yt-rect-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 68px;
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 1px;
+    }
+
+    .sketch-preset-btn {
+      width: 100%;
+      min-height: 38px;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      border-radius: 1px;
+    }
+
+    .sketch-preset-btn.active {
+      background: rgba(255, 255, 255, 0.92);
+      color: #060709;
+      border-color: #ffffff;
+      box-shadow:
+        2px 2px 0px 0px rgba(255, 255, 255, 0.45),
+        -1px -0.5px 0px 0px rgba(255, 255, 255, 0.25);
+    }
+
+    .sketch-slider-track {
+      padding: 6px 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
+
+    .sketch-stat-box {
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1.25px solid rgba(255, 255, 255, 0.45);
+      border-radius: 1px;
+      box-shadow: 1.25px 1px 0px rgba(255, 255, 255, 0.22);
+    }
+
+    /* Scrollbar for info card on small screens */
+    .info-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .info-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 0px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-viewport 3D Canvas Container -->
+  <div id="canvas-container" aria-label="Interactive 3D simulation of the dwarf planet Ceres"></div>
+
+  <!-- Top Header Overlay -->
+  <header class="fixed top-3 left-3 right-3 sm:top-5 sm:left-5 sm:right-5 z-20 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+    <h1 class="ceres-title text-2xl sm:text-4xl leading-none py-1 pointer-events-none select-none">
+      CERES
+    </h1>
+
+    <!-- Top Right Action Buttons -->
+    <div class="flex items-center gap-2.5 pointer-events-auto ml-auto">
+      <button
+        id="toggle-controls-btn"
+        type="button"
+        class="sketch-rect yt-rect-btn text-xs font-medium text-white cursor-pointer gap-2"
+        aria-expanded="true"
+      >
+        <svg class="w-3.5 h-3.5 text-white shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M4 5h16v14H4V5zm6 3.5v7l5.5-3.5L10 8.5z" />
+        </svg>
+        <span>Controls</span>
+      </button>
+
+      <button
+        id="toggle-info-btn"
+        type="button"
+        class="sketch-rect yt-rect-btn text-xs font-medium text-white cursor-pointer gap-2"
+        aria-expanded="false"
+      >
+        <svg class="w-3.5 h-3.5 text-white shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M3 6h18v12H3V6zm7 2.5v7l5.5-3.5L10 8.5z" />
+        </svg>
+        <span>Ceres Facts</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Collapsible Controls Panel -->
+  <aside
+    id="controls-panel"
+    class="fixed top-24 right-3 sm:top-20 sm:right-5 z-20 w-[calc(100vw-1.5rem)] max-w-xs sm:w-80 glass-panel rounded-none p-4 sm:p-5 transition-all duration-200"
+  >
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-200">CAMERA AND VIEW PRESETS</h2>
+      <span id="status-badge" class="text-[11px] font-medium text-gray-300 shrink-0">Reference Lighting</span>
+    </div>
+
+    <!-- Wide YouTube-proportioned horizontal hand-drawn preset rectangles -->
+    <div class="grid grid-cols-1 gap-2 mb-4">
+      <button data-preset="reference" type="button" class="sketch-rect sketch-preset-btn active text-xs font-medium text-white cursor-pointer gap-2.5">
+        <svg class="w-4 h-3 shrink-0" viewBox="0 0 28 20" fill="currentColor" aria-hidden="true">
+          <rect x="1" y="1" width="26" height="18" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <polygon points="11,5.5 19,10 11,14.5" />
+        </svg>
+        <span>Reference Lighting</span>
+      </button>
+      <button data-preset="occator" type="button" class="sketch-rect sketch-preset-btn text-xs font-medium text-white cursor-pointer gap-2.5">
+        <svg class="w-4 h-3 shrink-0" viewBox="0 0 28 20" fill="currentColor" aria-hidden="true">
+          <rect x="1" y="1" width="26" height="18" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <polygon points="11,5.5 19,10 11,14.5" />
+        </svg>
+        <span>Occator Bright Spots</span>
+      </button>
+      <button data-preset="slow" type="button" class="sketch-rect sketch-preset-btn text-xs font-medium text-white cursor-pointer gap-2.5">
+        <svg class="w-4 h-3 shrink-0" viewBox="0 0 28 20" fill="currentColor" aria-hidden="true">
+          <rect x="1" y="1" width="26" height="18" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <polygon points="11,5.5 19,10 11,14.5" />
+        </svg>
+        <span>Slow Rotation</span>
+      </button>
+      <button data-preset="orbital" type="button" class="sketch-rect sketch-preset-btn text-xs font-medium text-white cursor-pointer gap-2.5">
+        <svg class="w-4 h-3 shrink-0" viewBox="0 0 28 20" fill="currentColor" aria-hidden="true">
+          <rect x="1" y="1" width="26" height="18" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <polygon points="11,5.5 19,10 11,14.5" />
+        </svg>
+        <span>Orbital View</span>
+      </button>
+    </div>
+
+    <div class="space-y-3 border-t border-white/15 pt-3.5">
+      <!-- Sun Angle Slider -->
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <label for="sun-angle-slider" class="text-gray-200 font-medium">Sun / Terminator Angle</label>
+          <span id="sun-angle-value" class="text-gray-200 font-mono">128°</span>
+        </div>
+        <div class="sketch-slider-track">
+          <input id="sun-angle-slider" type="range" min="0" max="360" step="1" value="128" class="ceres-slider" />
+        </div>
+      </div>
+
+      <!-- Sun Elevation Slider -->
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <label for="sun-elev-slider" class="text-gray-200 font-medium">Sun Elevation</label>
+          <span id="sun-elev-value" class="text-gray-200 font-mono">+14°</span>
+        </div>
+        <div class="sketch-slider-track">
+          <input id="sun-elev-slider" type="range" min="-60" max="60" step="1" value="14" class="ceres-slider" />
+        </div>
+      </div>
+
+      <!-- Rotation Speed Slider -->
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <label for="rotation-speed-slider" class="text-gray-200 font-medium">Rotation Speed</label>
+          <span id="rotation-speed-value" class="text-gray-200 font-mono">0.35x</span>
+        </div>
+        <div class="sketch-slider-track">
+          <input id="rotation-speed-slider" type="range" min="0" max="3" step="0.05" value="0.35" class="ceres-slider" />
+        </div>
+      </div>
+
+      <!-- Bright Salt Deposits Intensity Slider -->
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <label for="salt-intensity-slider" class="text-gray-200 font-medium">Bright Salt / Faculae</label>
+          <span id="salt-intensity-value" class="text-gray-200 font-mono">100%</span>
+        </div>
+        <div class="sketch-slider-track">
+          <input id="salt-intensity-slider" type="range" min="0" max="150" step="5" value="100" class="ceres-slider" />
+        </div>
+      </div>
+
+      <!-- Crater Relief / Bump Intensity Slider -->
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <label for="relief-slider" class="text-gray-200 font-medium">Crater Relief and Scarps</label>
+          <span id="relief-value" class="text-gray-200 font-mono">115%</span>
+        </div>
+        <div class="sketch-slider-track">
+          <input id="relief-slider" type="range" min="20" max="200" step="5" value="115" class="ceres-slider" />
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-4 pt-3 border-t border-white/15 flex items-center justify-between gap-2 text-[11px] text-gray-300">
+      <span>Drag to orbit · Scroll or pinch to zoom</span>
+      <button id="reset-view-btn" type="button" class="sketch-rect px-3 py-1 text-xs font-medium text-white cursor-pointer shrink-0">
+        Reset
+      </button>
+    </div>
+  </aside>
+
+  <!-- Toggleable Ceres Facts Card -->
+  <section
+    id="info-card"
+    class="hidden fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-5 sm:right-auto z-20 sm:w-96 max-h-[62vh] info-scroll overflow-y-auto glass-panel rounded-none p-4 sm:p-5"
+    aria-label="Ceres Facts"
+  >
+    <div class="flex items-start justify-between gap-3 mb-2.5">
+      <div>
+        <span class="text-[11px] uppercase tracking-wider text-gray-300 font-semibold">Dwarf Planet Profile</span>
+        <h2 class="text-base font-semibold text-white">1 Ceres</h2>
+      </div>
+      <button
+        id="close-info-btn"
+        type="button"
+        class="sketch-rect px-2.5 py-1 text-xs text-white cursor-pointer"
+        aria-label="Close facts card"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <p class="text-xs text-gray-300 leading-relaxed mb-3.5">
+      Discovered in 1801 by Giuseppe Piazzi, Ceres is the largest body in the main asteroid belt between Mars and Jupiter and the only dwarf planet located inside Neptune’s orbit.
+    </p>
+
+    <dl class="grid grid-cols-2 gap-2.5 text-xs mb-3.5">
+      <div class="sketch-stat-box">
+        <dt class="text-gray-400 text-[11px]">Mean Radius</dt>
+        <dd class="text-white font-semibold mt-0.5">~470 km (469.7 km)</dd>
+      </div>
+      <div class="sketch-stat-box">
+        <dt class="text-gray-400 text-[11px]">Location</dt>
+        <dd class="text-white font-semibold mt-0.5">Main Asteroid Belt</dd>
+      </div>
+      <div class="sketch-stat-box">
+        <dt class="text-gray-400 text-[11px]">Rotation Period</dt>
+        <dd class="text-white font-semibold mt-0.5">~9.07 hours</dd>
+      </div>
+      <div class="sketch-stat-box">
+        <dt class="text-gray-400 text-[11px]">Spacecraft Mission</dt>
+        <dd class="text-white font-semibold mt-0.5">NASA Dawn (2015–2018)</dd>
+      </div>
+    </dl>
+
+    <div class="sketch-stat-box text-xs text-gray-200 leading-relaxed">
+      <span class="font-semibold text-white">Occator Crater and Cerealia Facula:</span>
+      Ceres’s most famous bright patches are reflective deposits dominated by sodium carbonate (<span class="font-mono text-[11px]">Na₂CO₃</span>), left behind when subsurface brines rose and evaporated.
+    </div>
+  </section>
+
+  <!-- Subtle Notification Toast (Replaces alert/confirm) -->
+  <div
+    id="toast-banner"
+    class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-none px-4 py-2 text-xs text-gray-100 pointer-events-none"
+  ></div>
+
+  <script>
+    /**
+     * =========================================================================
+     * CERES — DWARF PLANET 3D SIMULATION
+     * Architectural Overview:
+     * 1. Procedural Surface Synthesis: Generates high-resolution offscreen canvas
+     *    textures (diffuse albedo, bump/height relief, and bright salt faculae
+     *    emissive/albedo map) inspired by Ceres's heavily cratered grey-brown
+     *    regolith, broad basins, tectonic scarps, and Occator-style bright spots.
+     * 2. Three.js Scene & Lighting: Configures a high-segment sphere for Ceres,
+     *    directional sunlight casting dramatic shadows along the day-night
+     *    terminator, subtle rim/fill light, multi-layered starfield, and optional
+     *    asteroid belt dust/rocks for Orbital View.
+     * 3. Interactive Camera & Controls: Supports smooth mouse drag & touch
+     *    orbiting, wheel/pinch zooming, camera presets, live sliders for sun
+     *    angle/elevation, rotation speed, salt brightness, and crater relief,
+     *    plus a toggleable facts card.
+     * =========================================================================
+     */
+
+    (function () {
+      "use strict";
+
+      // --- DOM References ---
+      const container = document.getElementById("canvas-container");
+      const controlsPanel = document.getElementById("controls-panel");
+      const toggleControlsBtn = document.getElementById("toggle-controls-btn");
+      const infoCard = document.getElementById("info-card");
+      const toggleInfoBtn = document.getElementById("toggle-info-btn");
+      const closeInfoBtn = document.getElementById("close-info-btn");
+      const resetViewBtn = document.getElementById("reset-view-btn");
+      const statusBadge = document.getElementById("status-badge");
+      const toastBanner = document.getElementById("toast-banner");
+
+      const sunAngleSlider = document.getElementById("sun-angle-slider");
+      const sunElevSlider = document.getElementById("sun-elev-slider");
+      const rotSpeedSlider = document.getElementById("rotation-speed-slider");
+      const saltSlider = document.getElementById("salt-intensity-slider");
+      const reliefSlider = document.getElementById("relief-slider");
+
+      const sunAngleVal = document.getElementById("sun-angle-value");
+      const sunElevVal = document.getElementById("sun-elev-value");
+      const rotSpeedVal = document.getElementById("rotation-speed-value");
+      const saltVal = document.getElementById("salt-intensity-value");
+      const reliefVal = document.getElementById("relief-value");
+
+      const presetButtons = Array.from(document.querySelectorAll(".preset-btn"));
+
+      // --- Simulation State ---
+      const state = {
+        sunAzimuthDeg: 128,
+        sunElevationDeg: 14,
+        rotationSpeed: 0.35, // radians per second scale
+        saltIntensity: 1.0,
+        reliefScale: 1.15,
+        orbitalMode: false,
+        activePreset: "reference",
+        // Camera spherical coordinates around origin
+        camTheta: 0.15,
+        camPhi: 1.48,
+        camRadius: 3.15,
+        targetTheta: 0.15,
+        targetPhi: 1.48,
+        targetRadius: 3.15,
+        ceresSpinY: -0.65,
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        lastPinchDist: null
+      };
+
+      function showToast(msg) {
+        if (!toastBanner) return;
+        toastBanner.textContent = msg;
+        toastBanner.classList.remove("hidden");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          toastBanner.classList.add("hidden");
+        }, 2200);
+      }
+
+      // --- Deterministic Pseudo-Random Helper (Mulberry32) ---
+      function createRng(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // --- Procedural Texture Generator for Ceres ---
+      function generateCeresTextures() {
+        const width = 1024;
+        const height = 512;
+        const rng = createRng(4701801); // Inspired by Ceres radius ~470km & discovery year 1801
+
+        // Heightmap buffer (0.0 to 1.0)
+        const heightMap = new Float32Array(width * height);
+        // Salt deposit mask buffer (0.0 to 1.0)
+        const saltMap = new Float32Array(width * height);
+
+        // Base undulating regolith & broad basins using multi-frequency sine/cosine harmonics
+        const phase1 = rng() * Math.PI * 2;
+        const phase2 = rng() * Math.PI * 2;
+        const phase3 = rng() * Math.PI * 2;
+
+        for (let y = 0; y < height; y++) {
+          const v = y / (height - 1);
+          const lat = (v - 0.5) * Math.PI;
+          const cosLat = Math.cos(lat);
+          const sinLat = Math.sin(lat);
+
+          for (let x = 0; x < width; x++) {
+            const u = x / width;
+            const lon = u * Math.PI * 2;
+
+            // 3D unit direction for seamless pole-to-pole & wrap-around evaluation
+            const dx = cosLat * Math.cos(lon);
+            const dy = sinLat;
+            const dz = cosLat * Math.sin(lon);
+
+            const h1 = Math.sin(dx * 3.1 + phase1) * Math.cos(dy * 2.7 - phase2);
+            const h2 = Math.cos(dz * 6.4 + phase3) * Math.sin(dx * 5.8 + dy * 4.2);
+            const h3 = Math.sin(dx * 13.5 - dz * 12.1) * Math.cos(dy * 14.0);
+            const fine = (rng() - 0.5) * 0.08;
+
+            let h = 0.5 + h1 * 0.14 + h2 * 0.08 + h3 * 0.04 + fine;
+            heightMap[y * width + x] = Math.max(0, Math.min(1, h));
+          }
+        }
+
+        // Helper to compute spherical distance between two (lon, lat) coordinates in radians
+        function angularDist(lon1, lat1, lon2, lat2) {
+          const dLat = lat2 - lat1;
+          const dLon = lon2 - lon1;
+          const a =
+            Math.sin(dLat * 0.5) * Math.sin(dLat * 0.5) +
+            Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon * 0.5) * Math.sin(dLon * 0.5);
+          return 2 * Math.atan2(Math.sqrt(Math.min(1, a)), Math.sqrt(Math.max(0, 1 - a)));
+        }
+
+        // Stamp a realistic crater (bowl depression + raised rim + slight central peak for larger ones)
+        function stampCrater(centerLon, centerLat, radiusRad, depthStrength, rimStrength, hasCentralPeak) {
+          // Bounding box in UV space for speed
+          const latMin = Math.max(-Math.PI * 0.5, centerLat - radiusRad * 1.45);
+          const latMax = Math.min(Math.PI * 0.5, centerLat + radiusRad * 1.45);
+          const yStart = Math.max(0, Math.floor(((latMin / Math.PI) + 0.5) * (height - 1)));
+          const yEnd = Math.min(height - 1, Math.ceil(((latMax / Math.PI) + 0.5) * (height - 1)));
+
+          const spanLon = Math.min(Math.PI, radiusRad * 1.6 / Math.max(0.22, Math.cos(centerLat)));
+          const fullLonScan = spanLon >= Math.PI * 0.95;
+
+          for (let y = yStart; y <= yEnd; y++) {
+            const v = y / (height - 1);
+            const lat = (v - 0.5) * Math.PI;
+
+            for (let x = 0; x < width; x++) {
+              const u = x / width;
+              const lon = u * Math.PI * 2;
+
+              if (!fullLonScan) {
+                let diff = Math.abs(lon - centerLon);
+                if (diff > Math.PI) diff = Math.PI * 2 - diff;
+                if (diff > spanLon) continue;
+              }
+
+              const dist = angularDist(lon, lat, centerLon, centerLat);
+              const rNorm = dist / radiusRad;
+              if (rNorm > 1.42) continue;
+
+              const idx = y * width + x;
+              let delta = 0;
+
+              if (rNorm < 0.85) {
+                // Bowl interior
+                const bowlT = rNorm / 0.85;
+                delta = -depthStrength * (1.0 - bowlT * bowlT);
+                if (hasCentralPeak && rNorm < 0.22) {
+                  const peakT = 1.0 - rNorm / 0.22;
+                  delta += depthStrength * 0.34 * peakT * peakT;
+                }
+              } else if (rNorm <= 1.38) {
+                // Raised crater rim tapering smoothly outward
+                const rimPhase = (rNorm - 0.85) / (1.38 - 0.85);
+                const rimProfile = Math.sin(rimPhase * Math.PI);
+                delta = rimStrength * Math.pow(rimProfile, 1.35);
+              }
+
+              heightMap[idx] = Math.max(0, Math.min(1, heightMap[idx] + delta));
+            }
+          }
+        }
+
+        // 1. Broad ancient basins & large craters (like Kerwan / Vendimia Planitia feel)
+        const largeCraters = [
+          { lon: 0.25, lat: -0.22, r: 0.42, d: 0.16, rim: 0.09, peak: false },
+          { lon: 2.15, lat: 0.38, r: 0.36, d: 0.15, rim: 0.08, peak: true },
+          { lon: 4.10, lat: -0.15, r: 0.45, d: 0.17, rim: 0.09, peak: false },
+          { lon: 5.35, lat: 0.44, r: 0.31, d: 0.14, rim: 0.08, peak: true },
+          { lon: 1.25, lat: 0.62, r: 0.28, d: 0.13, rim: 0.07, peak: false },
+          { lon: 3.30, lat: -0.58, r: 0.34, d: 0.15, rim: 0.08, peak: true }
+        ];
+        for (const c of largeCraters) {
+          stampCrater(c.lon, c.lat, c.r, c.d, c.rim, c.peak);
+        }
+
+        // 2. Medium craters
+        for (let i = 0; i < 42; i++) {
+          const lon = rng() * Math.PI * 2;
+          const lat = (rng() - 0.5) * Math.PI * 0.88;
+          const r = 0.07 + rng() * 0.13;
+          const d = 0.09 + rng() * 0.10;
+          const rim = 0.05 + rng() * 0.06;
+          stampCrater(lon, lat, r, d, rim, rng() > 0.72);
+        }
+
+        // 3. Dense small & fresh impact craters for heavily cratered regolith look
+        for (let i = 0; i < 165; i++) {
+          const lon = rng() * Math.PI * 2;
+          const lat = (rng() - 0.5) * Math.PI * 0.94;
+          const r = 0.018 + rng() * 0.052;
+          const d = 0.06 + rng() * 0.09;
+          const rim = 0.04 + rng() * 0.05;
+          stampCrater(lon, lat, r, d, rim, false);
+        }
+
+        // 4. Tectonic scarps / linear ridges across the surface
+        for (let s = 0; s < 10; s++) {
+          const startLon = rng() * Math.PI * 2;
+          const startLat = (rng() - 0.5) * Math.PI * 0.7;
+          const angle = rng() * Math.PI * 2;
+          const length = 0.35 + rng() * 0.45;
+          const steps = 45;
+
+          for (let step = 0; step < steps; step++) {
+            const t = step / steps;
+            const pLon = startLon + Math.cos(angle) * length * t;
+            const pLat = Math.max(-1.35, Math.min(1.35, startLat + Math.sin(angle) * length * t));
+            stampCrater(pLon, pLat, 0.025, -0.025, 0.032, false);
+          }
+        }
+
+        // 5. Occator Crater & Bright Salt Deposits (Cerealia Facula + Vinalia Faculae)
+        // Positioned on the visible hemisphere near the front-left/center-right so users easily spot it
+        const occatorLon = 0.42;
+        const occatorLat = 0.12;
+        const occatorRadius = 0.155;
+
+        // Carve Occator Crater bowl & rim
+        stampCrater(occatorLon, occatorLat, occatorRadius, 0.24, 0.11, false);
+
+        // Add bright sodium carbonate salt patches inside Occator & a couple smaller craters
+        const saltPatches = [
+          // Main central dome (Cerealia Facula)
+          { lon: occatorLon, lat: occatorLat, r: 0.036, strength: 1.0 },
+          // Scattered surrounding faculae inside Occator floor (Vinalia Faculae)
+          { lon: occatorLon + 0.045, lat: occatorLat + 0.028, r: 0.017, strength: 0.78 },
+          { lon: occatorLon - 0.042, lat: occatorLat - 0.024, r: 0.015, strength: 0.72 },
+          { lon: occatorLon + 0.022, lat: occatorLat - 0.046, r: 0.014, strength: 0.68 },
+          { lon: occatorLon - 0.028, lat: occatorLat + 0.042, r: 0.013, strength: 0.65 },
+          // Secondary smaller bright crater patch elsewhere on Ceres
+          { lon: 2.48, lat: -0.18, r: 0.022, strength: 0.72 },
+          { lon: 4.55, lat: 0.24, r: 0.019, strength: 0.62 }
+        ];
+
+        for (let y = 0; y < height; y++) {
+          const v = y / (height - 1);
+          const lat = (v - 0.5) * Math.PI;
+          for (let x = 0; x < width; x++) {
+            const u = x / width;
+            const lon = u * Math.PI * 2;
+            let sVal = 0;
+
+            for (const patch of saltPatches) {
+              const d = angularDist(lon, lat, patch.lon, patch.lat);
+              if (d < patch.r * 1.45) {
+                const falloff = Math.max(0, 1.0 - d / (patch.r * 1.45));
+                const coreBoost = d < patch.r * 0.45 ? 1.0 : Math.pow(falloff, 1.8);
+                sVal = Math.max(sVal, patch.strength * coreBoost);
+              }
+            }
+            saltMap[y * width + x] = Math.min(1, sVal);
+          }
+        }
+
+        // --- Render Diffuse Color Canvas & Bump Height Canvas ---
+        const albedoCanvas = document.createElement("canvas");
+        albedoCanvas.width = width;
+        albedoCanvas.height = height;
+        const albedoCtx = albedoCanvas.getContext("2d");
+        const albedoImg = albedoCtx.createImageData(width, height);
+
+        const bumpCanvas = document.createElement("canvas");
+        bumpCanvas.width = width;
+        bumpCanvas.height = height;
+        const bumpCtx = bumpCanvas.getContext("2d");
+        const bumpImg = bumpCtx.createImageData(width, height);
+
+        for (let i = 0; i < width * height; i++) {
+          const h = heightMap[i];
+          const salt = saltMap[i];
+
+          // Ceres base regolith palette: dark carbonaceous grey-brown to dusty slate-grey
+          // High ridges/rims slightly lighter grey; deep crater floors slightly darker brownish-grey
+          const baseTone = 68 + h * 92; // ~68 to 160
+          let r = baseTone * 1.04 + 6;
+          let g = baseTone * 1.00 + 3;
+          let b = baseTone * 0.96;
+
+          // Subtle brownish-ochre mineral tint in low/mid regolith
+          const mineralTint = Math.max(0, (0.55 - h) * 28);
+          r += mineralTint * 0.85;
+          g += mineralTint * 0.45;
+          b -= mineralTint * 0.25;
+
+          // Blend bright sodium carbonate salt deposits (reflective off-white / icy pale cream)
+          if (salt > 0.01) {
+            const s = Math.min(1, salt * 1.25);
+            const saltR = 238;
+            const saltG = 236;
+            const saltB = 228;
+            r = r * (1 - s) + saltR * s;
+            g = g * (1 - s) + saltG * s;
+            b = b * (1 - s) + saltB * s;
+          }
+
+          const p = i * 4;
+          albedoImg.data[p] = Math.max(0, Math.min(255, r));
+          albedoImg.data[p + 1] = Math.max(0, Math.min(255, g));
+          albedoImg.data[p + 2] = Math.max(0, Math.min(255, b));
+          albedoImg.data[p + 3] = 255;
+
+          // Bump map encodes crater bowls, rims, and gentle central salt dome
+          const bumpVal = Math.max(0, Math.min(255, (h * 0.92 + salt * 0.08) * 255));
+          bumpImg.data[p] = bumpVal;
+          bumpImg.data[p + 1] = bumpVal;
+          bumpImg.data[p + 2] = bumpVal;
+          bumpImg.data[p + 3] = 255;
+        }
+
+        albedoCtx.putImageData(albedoImg, 0, 0);
+        bumpCtx.putImageData(bumpImg, 0, 0);
+
+        const albedoTex = new THREE.CanvasTexture(albedoCanvas);
+        albedoTex.wrapS = THREE.RepeatWrapping;
+        albedoTex.wrapT = THREE.ClampToEdgeWrapping;
+        albedoTex.anisotropy = 8;
+
+        const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+        bumpTex.wrapS = THREE.RepeatWrapping;
+        bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+        bumpTex.anisotropy = 8;
+
+        return { albedoTex, bumpTex, saltMap, width, height };
+      }
+
+      // --- Create Bright Salt Faculae Overlay Mesh (For Crisp Reflective Pop) ---
+      function createSaltOverlayMesh(ceresRadius, saltMap, texWidth, texHeight) {
+        const overlayCanvas = document.createElement("canvas");
+        overlayCanvas.width = texWidth;
+        overlayCanvas.height = texHeight;
+        const ctx = overlayCanvas.getContext("2d");
+        const img = ctx.createImageData(texWidth, texHeight);
+
+        for (let i = 0; i < texWidth * texHeight; i++) {
+          const s = saltMap[i];
+          const p = i * 4;
+          if (s > 0.02) {
+            const alpha = Math.min(255, Math.pow(s, 0.85) * 245);
+            img.data[p] = 248;
+            img.data[p + 1] = 246;
+            img.data[p + 2] = 238;
+            img.data[p + 3] = alpha;
+          } else {
+            img.data[p + 3] = 0;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+
+        const saltTex = new THREE.CanvasTexture(overlayCanvas);
+        saltTex.wrapS = THREE.RepeatWrapping;
+        saltTex.wrapT = THREE.ClampToEdgeWrapping;
+
+        const geo = new THREE.SphereGeometry(ceresRadius * 1.0018, 128, 96);
+        const mat = new THREE.MeshStandardMaterial({
+          map: saltTex,
+          transparent: true,
+          opacity: 1.0,
+          roughness: 0.45,
+          metalness: 0.05,
+          emissive: new THREE.Color(0xdbeafe),
+          emissiveMap: saltTex,
+          emissiveIntensity: 0.22,
+          depthWrite: false
+        });
+
+        const mesh = new THREE.Mesh(geo, mat);
+        return { mesh, material: mat };
+      }
+
+      // --- Starfield & Subtle Asteroid Belt Particles ---
+      function createStarfield() {
+        const starCount = 2400;
+        const positions = new Float32Array(starCount * 3);
+        const colors = new Float32Array(starCount * 3);
+        const rng = createRng(9001);
+
+        for (let i = 0; i < starCount; i++) {
+          // Distribute on a large sphere around the scene
+          const u = rng();
+          const v = rng();
+          const theta = u * 2.0 * Math.PI;
+          const phi = Math.acos(2.0 * v - 1.0);
+          const dist = 48 + rng() * 35;
+
+          positions[i * 3] = dist * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = dist * Math.cos(phi);
+          positions[i * 3 + 2] = dist * Math.sin(phi) * Math.sin(theta);
+
+          // Slight cool/warm star variations matching deep-space reference
+          const tint = rng();
+          const brightness = 0.45 + rng() * 0.55;
+          let r = brightness;
+          let g = brightness;
+          let b = brightness;
+          if (tint < 0.2) {
+            r *= 0.82;
+            b *= 1.08;
+          } else if (tint > 0.85) {
+            r *= 1.08;
+            g *= 0.94;
+            b *= 0.8;
+          }
+
+          colors[i * 3] = Math.min(1, r);
+          colors[i * 3 + 1] = Math.min(1, g);
+          colors[i * 3 + 2] = Math.min(1, b);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+        const mat = new THREE.PointsMaterial({
+          size: 0.19,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.88,
+          sizeAttenuation: true
+        });
+
+        return new THREE.Points(geo, mat);
+      }
+
+      function createAsteroidBelt() {
+        const group = new THREE.Group();
+        group.visible = false; // Enabled in Orbital View
+
+        const rng = createRng(20152018); // NASA Dawn arrival & mission span
+        const rockCount = 420;
+        const positions = new Float32Array(rockCount * 3);
+        const colors = new Float32Array(rockCount * 3);
+
+        for (let i = 0; i < rockCount; i++) {
+          const angle = rng() * Math.PI * 2;
+          const radius = 2.55 + rng() * 2.8;
+          const ySpread = (rng() - 0.5) * 0.65;
+
+          positions[i * 3] = Math.cos(angle) * radius;
+          positions[i * 3 + 1] = ySpread;
+          positions[i * 3 + 2] = Math.sin(angle) * radius;
+
+          const shade = 0.35 + rng() * 0.4;
+          colors[i * 3] = shade * 1.05;
+          colors[i * 3 + 1] = shade * 0.98;
+          colors[i * 3 + 2] = shade * 0.92;
+        }
+
+        const dustGeo = new THREE.BufferGeometry();
+        dustGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        dustGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+        const dustMat = new THREE.PointsMaterial({
+          size: 0.032,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.65
+        });
+
+        const dustPoints = new THREE.Points(dustGeo, dustMat);
+        group.add(dustPoints);
+
+        // Add ~24 small faceted rock chunks for closer inspection in Orbital View
+        const chunkGeo = new THREE.DodecahedronGeometry(0.024, 0);
+        const chunkMat = new THREE.MeshStandardMaterial({
+          color: 0x7c766f,
+          roughness: 0.92,
+          metalness: 0.05
+        });
+
+        for (let k = 0; k < 24; k++) {
+          const angle = (k / 24) * Math.PI * 2 + rng() * 0.2;
+          const r = 2.75 + rng() * 1.8;
+          const mesh = new THREE.Mesh(chunkGeo, chunkMat);
+          mesh.position.set(
+            Math.cos(angle) * r,
+            (rng() - 0.5) * 0.35,
+            Math.sin(angle) * r
+          );
+          mesh.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+          const scale = 0.6 + rng() * 1.3;
+          mesh.scale.set(scale, scale * 0.8, scale * 1.1);
+          group.add(mesh);
+        }
+
+        return { group, dustPoints };
+      }
+
+      // --- Initialize WebGL Scene ---
+      let scene, camera, renderer;
+      let ceresGroup, ceresMesh, ceresMaterial, saltOverlay;
+      let sunLight, fillLight, rimLight;
+      let starfield, asteroidBelt;
+
+      function initScene() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050608);
+
+        const width = container.clientWidth || window.innerWidth;
+        const height = container.clientHeight || window.innerHeight;
+
+        camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
+
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          powerPreference: "high-performance"
+        });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        container.innerHTML = "";
+        container.appendChild(renderer.domElement);
+
+        // Ceres body group (slight axial tilt ~4 degrees like real Ceres)
+        ceresGroup = new THREE.Group();
+        ceresGroup.rotation.z = THREE.MathUtils.degToRad(4.0);
+        scene.add(ceresGroup);
+
+        const ceresRadius = 1.0;
+        const { albedoTex, bumpTex, saltMap, width: texW, height: texH } = generateCeresTextures();
+
+        const ceresGeo = new THREE.SphereGeometry(ceresRadius, 128, 96);
+        ceresMaterial = new THREE.MeshStandardMaterial({
+          map: albedoTex,
+          bumpMap: bumpTex,
+          bumpScale: 0.032 * state.reliefScale,
+          roughness: 0.91,
+          metalness: 0.03
+        });
+
+        ceresMesh = new THREE.Mesh(ceresGeo, ceresMaterial);
+        ceresGroup.add(ceresMesh);
+
+        // Salt deposit layer
+        saltOverlay = createSaltOverlayMesh(ceresRadius, saltMap, texW, texH);
+        ceresGroup.add(saltOverlay.mesh);
+
+        // Lighting: Strong directional sunlight for crisp crater shadow relief & terminator
+        sunLight = new THREE.DirectionalLight(0xfffcf5, 2.75);
+        scene.add(sunLight);
+
+        // Subtle ambient/fill so night side isn't pitch-black void and subtle detail remains
+        fillLight = new THREE.AmbientLight(0x1e2533, 0.24);
+        scene.add(fillLight);
+
+        // Very faint back/rim light to gently separate limb from deep space
+        rimLight = new THREE.DirectionalLight(0x8fa8c8, 0.18);
+        scene.add(rimLight);
+
+        // Starfield & Asteroid Belt
+        starfield = createStarfield();
+        scene.add(starfield);
+
+        asteroidBelt = createAsteroidBelt();
+        scene.add(asteroidBelt.group);
+
+        updateSunPosition();
+        updateCameraImmediate();
+        applyMaterialSliders();
+      }
+
+      // --- Update Sun & Rim Lights from Azimuth + Elevation ---
+      function updateSunPosition() {
+        if (!sunLight) return;
+        const azRad = THREE.MathUtils.degToRad(state.sunAzimuthDeg);
+        const elRad = THREE.MathUtils.degToRad(state.sunElevationDeg);
+        const dist = 14;
+
+        const cosEl = Math.cos(elRad);
+        const x = dist * cosEl * Math.cos(azRad);
+        const y = dist * Math.sin(elRad);
+        const z = dist * cosEl * Math.sin(azRad);
+
+        sunLight.position.set(x, y, z);
+
+        if (rimLight) {
+          rimLight.position.set(-x * 0.7, 3.0, -z * 0.7);
+        }
+      }
+
+      // --- Sync Material Parameters with Sliders ---
+      function applyMaterialSliders() {
+        if (ceresMaterial) {
+          ceresMaterial.bumpScale = 0.028 * state.reliefScale;
+          ceresMaterial.needsUpdate = true;
+        }
+        if (saltOverlay && saltOverlay.material) {
+          saltOverlay.material.opacity = Math.min(1, state.saltIntensity);
+          saltOverlay.material.emissiveIntensity = 0.24 * state.saltIntensity;
+          saltOverlay.material.visible = state.saltIntensity > 0.01;
+        }
+      }
+
+      // --- Camera Spherical -> Cartesian ---
+      function updateCameraFromSpherical(theta, phi, radius) {
+        const clampedPhi = Math.max(0.16, Math.min(Math.PI - 0.16, phi));
+        const sinPhi = Math.sin(clampedPhi);
+        camera.position.set(
+          radius * sinPhi * Math.sin(theta),
+          radius * Math.cos(clampedPhi),
+          radius * sinPhi * Math.cos(theta)
+        );
+        camera.lookAt(0, 0, 0);
+      }
+
+      function updateCameraImmediate() {
+        state.camTheta = state.targetTheta;
+        state.camPhi = state.targetPhi;
+        state.camRadius = state.targetRadius;
+        updateCameraFromSpherical(state.camTheta, state.camPhi, state.camRadius);
+      }
+
+      // --- Camera & Mode Presets ---
+      function applyPreset(presetName) {
+        state.activePreset = presetName;
+        presetButtons.forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.preset === presetName);
+        });
+
+        if (presetName === "reference") {
+          state.orbitalMode = false;
+          asteroidBelt.group.visible = false;
+          state.sunAzimuthDeg = 128;
+          state.sunElevationDeg = 14;
+          state.rotationSpeed = 0.35;
+          state.saltIntensity = 1.0;
+          state.reliefScale = 1.15;
+          state.targetTheta = 0.15;
+          state.targetPhi = 1.48;
+          state.targetRadius = 3.15;
+          state.ceresSpinY = -0.65;
+          statusBadge.textContent = "Reference Lighting";
+          showToast("Applied Reference Lighting and terminator shadow view");
+        } else if (presetName === "occator") {
+          state.orbitalMode = false;
+          asteroidBelt.group.visible = false;
+          state.sunAzimuthDeg = 42;
+          state.sunElevationDeg = 22;
+          state.rotationSpeed = 0.12;
+          state.saltIntensity = 1.35;
+          state.reliefScale = 1.3;
+          // Aim camera squarely toward Occator Crater & Cerealia Facula (lon ~ 0.42 rad)
+          state.ceresSpinY = 0.0;
+          state.targetTheta = 0.42;
+          state.targetPhi = 1.45;
+          state.targetRadius = 2.05;
+          statusBadge.textContent = "Occator Bright Spots";
+          showToast("Zoomed in on Occator Crater and bright salt faculae");
+        } else if (presetName === "slow") {
+          state.orbitalMode = false;
+          asteroidBelt.group.visible = false;
+          state.rotationSpeed = 0.05;
+          state.targetRadius = 3.0;
+          statusBadge.textContent = "Slow Rotation";
+          showToast("Slow rotation enabled for inspecting craters");
+        } else if (presetName === "orbital") {
+          state.orbitalMode = true;
+          asteroidBelt.group.visible = true;
+          state.sunAzimuthDeg = 105;
+          state.sunElevationDeg = 18;
+          state.rotationSpeed = 0.55;
+          state.targetPhi = 1.12;
+          state.targetRadius = 4.65;
+          statusBadge.textContent = "Orbital View";
+          showToast("Orbital View with main asteroid belt dust and rocks");
+        }
+
+        syncSlidersToState();
+        updateSunPosition();
+        applyMaterialSliders();
+      }
+
+      function syncSlidersToState() {
+        sunAngleSlider.value = String(Math.round(state.sunAzimuthDeg));
+        sunAngleVal.textContent = `${Math.round(state.sunAzimuthDeg)}°`;
+
+        sunElevSlider.value = String(Math.round(state.sunElevationDeg));
+        const elInt = Math.round(state.sunElevationDeg);
+        sunElevVal.textContent = `${elInt >= 0 ? "+" : ""}${elInt}°`;
+
+        rotSpeedSlider.value = String(state.rotationSpeed.toFixed(2));
+        rotSpeedVal.textContent = `${state.rotationSpeed.toFixed(2)}x`;
+
+        const saltPct = Math.round(state.saltIntensity * 100);
+        saltSlider.value = String(saltPct);
+        saltVal.textContent = `${saltPct}%`;
+
+        const reliefPct = Math.round(state.reliefScale * 100);
+        reliefSlider.value = String(reliefPct);
+        reliefVal.textContent = `${reliefPct}%`;
+      }
+
+      function markCustomPreset() {
+        state.activePreset = "custom";
+        presetButtons.forEach((btn) => btn.classList.remove("active"));
+        statusBadge.textContent = "Custom View";
+      }
+
+      // --- Event Listeners: Sliders ---
+      sunAngleSlider.addEventListener("input", () => {
+        state.sunAzimuthDeg = parseFloat(sunAngleSlider.value);
+        sunAngleVal.textContent = `${Math.round(state.sunAzimuthDeg)}°`;
+        updateSunPosition();
+        markCustomPreset();
+      });
+
+      sunElevSlider.addEventListener("input", () => {
+        state.sunElevationDeg = parseFloat(sunElevSlider.value);
+        const v = Math.round(state.sunElevationDeg);
+        sunElevVal.textContent = `${v >= 0 ? "+" : ""}${v}°`;
+        updateSunPosition();
+        markCustomPreset();
+      });
+
+      rotSpeedSlider.addEventListener("input", () => {
+        state.rotationSpeed = parseFloat(rotSpeedSlider.value);
+        rotSpeedVal.textContent = `${state.rotationSpeed.toFixed(2)}x`;
+        markCustomPreset();
+      });
+
+      saltSlider.addEventListener("input", () => {
+        const pct = parseFloat(saltSlider.value);
+        state.saltIntensity = pct / 100;
+        saltVal.textContent = `${Math.round(pct)}%`;
+        applyMaterialSliders();
+        markCustomPreset();
+      });
+
+      reliefSlider.addEventListener("input", () => {
+        const pct = parseFloat(reliefSlider.value);
+        state.reliefScale = pct / 100;
+        reliefVal.textContent = `${Math.round(pct)}%`;
+        applyMaterialSliders();
+        markCustomPreset();
+      });
+
+      // --- Event Listeners: Presets & Panels ---
+      presetButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          applyPreset(btn.dataset.preset);
+        });
+      });
+
+      toggleControlsBtn.addEventListener("click", () => {
+        const isHidden = controlsPanel.classList.toggle("hidden");
+        toggleControlsBtn.setAttribute("aria-expanded", String(!isHidden));
+      });
+
+      toggleInfoBtn.addEventListener("click", () => {
+        const isHidden = infoCard.classList.toggle("hidden");
+        toggleInfoBtn.setAttribute("aria-expanded", String(!isHidden));
+      });
+
+      closeInfoBtn.addEventListener("click", () => {
+        infoCard.classList.add("hidden");
+        toggleInfoBtn.setAttribute("aria-expanded", "false");
+      });
+
+      resetViewBtn.addEventListener("click", () => {
+        applyPreset("reference");
+      });
+
+      // --- Pointer & Touch Orbit / Zoom Controls ---
+      const domElem = () => renderer && renderer.domElement;
+
+      function onPointerDown(e) {
+        if (e.touches && e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          state.lastPinchDist = Math.hypot(dx, dy);
+          state.isDragging = false;
+          return;
+        }
+        const pt = e.touches ? e.touches[0] : e;
+        state.isDragging = true;
+        state.lastPointerX = pt.clientX;
+        state.lastPointerY = pt.clientY;
+      }
+
+      function onPointerMove(e) {
+        if (e.touches && e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (state.lastPinchDist) {
+            const delta = (state.lastPinchDist - dist) * 0.006;
+            state.targetRadius = Math.max(1.45, Math.min(7.5, state.targetRadius + delta));
+          }
+          state.lastPinchDist = dist;
+          return;
+        }
+
+        if (!state.isDragging) return;
+        const pt = e.touches ? e.touches[0] : e;
+        const dx = pt.clientX - state.lastPointerX;
+        const dy = pt.clientY - state.lastPointerY;
+        state.lastPointerX = pt.clientX;
+        state.lastPointerY = pt.clientY;
+
+        const rotateSpeed = 0.0062;
+        state.targetTheta -= dx * rotateSpeed;
+        state.targetPhi -= dy * rotateSpeed;
+        state.targetPhi = Math.max(0.18, Math.min(Math.PI - 0.18, state.targetPhi));
+      }
+
+      function onPointerUp() {
+        state.isDragging = false;
+        state.lastPinchDist = null;
+      }
+
+      function onWheel(e) {
+        e.preventDefault();
+        const zoomFactor = e.deltaY * 0.0018;
+        state.targetRadius = Math.max(1.45, Math.min(7.5, state.targetRadius + zoomFactor));
+      }
+
+      function bindInteractions() {
+        const el = domElem();
+        if (!el) return;
+        el.addEventListener("mousedown", onPointerDown, { passive: true });
+        window.addEventListener("mousemove", onPointerMove, { passive: true });
+        window.addEventListener("mouseup", onPointerUp, { passive: true });
+
+        el.addEventListener("touchstart", onPointerDown, { passive: true });
+        window.addEventListener("touchmove", onPointerMove, { passive: true });
+        window.addEventListener("touchend", onPointerUp, { passive: true });
+
+        el.addEventListener("wheel", onWheel, { passive: false });
+      }
+
+      // --- Responsive Resize Handler ---
+      function onResize() {
+        if (!renderer || !camera) return;
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      }
+
+      window.addEventListener("resize", onResize);
+
+      // --- Main Animation Loop ---
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // Rotate Ceres around its axis
+        if (!state.isPaused && state.rotationSpeed > 0) {
+          state.ceresSpinY += dt * state.rotationSpeed * 0.45;
+        }
+        if (ceresMesh) {
+          ceresMesh.rotation.y = state.ceresSpinY;
+        }
+        if (saltOverlay && saltOverlay.mesh) {
+          saltOverlay.mesh.rotation.y = state.ceresSpinY;
+        }
+
+        // Gently drift asteroid belt in Orbital View
+        if (asteroidBelt && asteroidBelt.group.visible) {
+          asteroidBelt.group.rotation.y += dt * 0.04;
+        }
+
+        // Subtle slow drift of distant stars
+        if (starfield) {
+          starfield.rotation.y += dt * 0.002;
+        }
+
+        // Smooth camera damping
+        const damping = 1.0 - Math.exp(-8.0 * dt);
+        state.camTheta += (state.targetTheta - state.camTheta) * damping;
+        state.camPhi += (state.targetPhi - state.camPhi) * damping;
+        state.camRadius += (state.targetRadius - state.camRadius) * damping;
+
+        updateCameraFromSpherical(state.camTheta, state.camPhi, state.camRadius);
+
+        renderer.render(scene, camera);
+      }
+
+      // --- Startup ---
+      window.addEventListener("load", function () {
+        try {
+          initScene();
+          bindInteractions();
+          syncSlidersToState();
+          lastTime = performance.now();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error("Failed to initialize Ceres simulation:", err);
+          showToast("Unable to initialize 3D WebGL context in this browser.");
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
