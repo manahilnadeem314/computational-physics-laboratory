@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lunar Phases — Observation Notes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+    }
+
+    .mono-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"].plain-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #27272a;
+      border-radius: 3px;
+      outline: none;
+    }
+
+    input[type="range"].plain-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f4f4f5;
+      border: 2px solid #09090b;
+      cursor: pointer;
+    }
+
+    input[type="range"].plain-range::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f4f4f5;
+      border: 2px solid #09090b;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-black text-zinc-100">
+  <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Simple Page Title and Subtitle -->
+    <header class="border-b border-zinc-800 pb-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-zinc-100">Lunar Phases</h1>
+        <p class="text-sm text-zinc-400 mt-0.5">
+          Top-down orbit geometry and what appears from Earth over a 29.53-day cycle.
+        </p>
+      </div>
+      <div class="text-xs text-zinc-400 mono-num" id="headerClockReadout">
+        Day 0.0 · 0.0°
+      </div>
+    </header>
+
+    <!-- Main Two-Column Observation Area -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Top-Down Orbital View -->
+      <section class="lg:col-span-7 bg-[#0c0d10] border border-zinc-800 rounded-md p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-200">Orbit Plane (Top View)</h2>
+            <p class="text-xs text-zinc-400">Sun on the left; Moon orbits counter-clockwise. Drag the Moon or click a phase mark.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <button
+              id="toggleRaysBtn"
+              type="button"
+              class="px-2.5 py-1 rounded border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+            >
+              Rays: On
+            </button>
+            <button
+              id="toggleGuidesBtn"
+              type="button"
+              class="px-2.5 py-1 rounded border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+            >
+              Marks: On
+            </button>
+          </div>
+        </div>
+
+        <div class="w-full h-[360px] sm:h-[420px] bg-black border border-zinc-800 rounded-sm overflow-hidden">
+          <canvas id="orbitalCanvas" class="w-full h-full block touch-none cursor-grab active:cursor-grabbing"></canvas>
+        </div>
+      </section>
+
+      <!-- Synchronized View from Earth -->
+      <aside class="lg:col-span-5 bg-[#0c0d10] border border-zinc-800 rounded-md p-4 space-y-4">
+        <div class="flex items-baseline justify-between">
+          <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-200">View from Earth</h2>
+          <span class="text-xs text-zinc-400" id="motionDirectionText">Waxing</span>
+        </div>
+
+        <div class="w-full aspect-square max-h-[260px] mx-auto bg-black border border-zinc-800 rounded-sm overflow-hidden">
+          <canvas id="earthViewCanvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <!-- Plain Readout Table/Rows -->
+        <dl class="divide-y divide-zinc-800 border-t border-b border-zinc-800 text-sm">
+          <div class="py-2 flex items-center justify-between">
+            <dt class="text-zinc-400">Phase</dt>
+            <dd id="phaseNameReadout" class="font-medium text-zinc-100">New Moon</dd>
+          </div>
+          <div class="py-2 flex items-center justify-between">
+            <dt class="text-zinc-400">Illuminated</dt>
+            <dd id="illuminationReadout" class="mono-num text-zinc-100">0.0%</dd>
+          </div>
+          <div class="py-2 flex items-center justify-between">
+            <dt class="text-zinc-400">Cycle Day</dt>
+            <dd id="dayReadout" class="mono-num text-zinc-100">0.0 / 29.5 d</dd>
+          </div>
+          <div class="py-2 flex items-center justify-between">
+            <dt class="text-zinc-400">Angle from Sun</dt>
+            <dd id="angleReadout" class="mono-num text-zinc-100">0.0°</dd>
+          </div>
+        </dl>
+
+        <p id="phaseNoteText" class="text-xs leading-relaxed text-zinc-300">
+          The Moon is nearly between the Sun and Earth, with its sunlit half turned away from Earth.
+        </p>
+      </aside>
+    </main>
+
+    <!-- Playback, Slider, Speed, and Phase Jumps -->
+    <section class="bg-[#0c0d10] border border-zinc-800 rounded-md p-4 space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+        <!-- Play/Pause and Reset -->
+        <div class="md:col-span-3 flex items-center gap-2">
+          <button
+            id="playPauseBtn"
+            type="button"
+            class="flex-1 px-3 py-1.5 rounded border border-zinc-200 bg-zinc-100 text-zinc-950 text-sm font-medium hover:bg-zinc-200 cursor-pointer"
+          >
+            Pause
+          </button>
+          <button
+            id="resetBtn"
+            type="button"
+            class="px-3 py-1.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-200 text-sm hover:bg-zinc-800 cursor-pointer"
+          >
+            0°
+          </button>
+        </div>
+
+        <!-- Angle Slider -->
+        <div class="md:col-span-6 space-y-1">
+          <div class="flex items-center justify-between text-xs text-zinc-400">
+            <label for="cycleSlider">Orbit angle</label>
+            <span id="sliderAngleLabel" class="mono-num">0.0°</span>
+          </div>
+          <input
+            id="cycleSlider"
+            type="range"
+            min="0"
+            max="360"
+            step="0.1"
+            value="0"
+            class="plain-range"
+          />
+        </div>
+
+        <!-- Speed Buttons -->
+        <div class="md:col-span-3 space-y-1">
+          <div class="flex items-center justify-between text-xs text-zinc-400">
+            <span>Speed</span>
+            <span id="speedLabel" class="mono-num">1×</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5" role="group" aria-label="Simulation speed">
+            <button type="button" data-speed="0.25" aria-label="Speed 0.25x" class="speed-btn w-10 h-10 rounded-full flex items-center justify-center text-[11px] leading-none mono-num border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 cursor-pointer shrink-0">0.25×</button>
+            <button type="button" data-speed="1" aria-label="Speed 1x" class="speed-btn w-10 h-10 rounded-full flex items-center justify-center text-[11px] leading-none mono-num border border-zinc-200 bg-zinc-100 text-zinc-950 cursor-pointer shrink-0">1×</button>
+            <button type="button" data-speed="5" aria-label="Speed 5x" class="speed-btn w-10 h-10 rounded-full flex items-center justify-center text-[11px] leading-none mono-num border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 cursor-pointer shrink-0">5×</button>
+            <button type="button" data-speed="20" aria-label="Speed 20x" class="speed-btn w-10 h-10 rounded-full flex items-center justify-center text-[11px] leading-none mono-num border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 cursor-pointer shrink-0">20×</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 Phase Jump Buttons -->
+      <div class="pt-3 border-t border-zinc-800">
+        <div class="text-xs text-zinc-400 mb-2">Jump to phase</div>
+        <div id="phaseButtonsRow" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5"></div>
+      </div>
+    </section>
+
+    <!-- Basic Astronomy Notes -->
+    <section class="bg-[#0c0d10] border border-zinc-800 rounded-md p-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed text-zinc-300">
+      <div>
+        <h3 class="font-semibold text-zinc-100 mb-1">Waxing vs. Waning</h3>
+        <p>
+          Waxing means the visible lit portion is increasing (0° to 180°, from New to Full). Waning means it is decreasing (180° to 360°, back toward New).
+        </p>
+      </div>
+      <div>
+        <h3 class="font-semibold text-zinc-100 mb-1">Sunlit Half and Line of Sight</h3>
+        <p>
+          Half of the Moon is lit by the Sun at all times. What we see from Earth depends on the angle between the Sun, Moon, and Earth along the Moon's orbit.
+        </p>
+      </div>
+      <div>
+        <h3 class="font-semibold text-zinc-100 mb-1">Phases vs. Eclipses</h3>
+        <p>
+          Normal phases are not caused by Earth's shadow. A lunar eclipse happens only near Full Moon when the Moon passes into Earth's shadow near a lunar node.
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const SYNODIC_DAYS = 29.530588;
+
+      const PHASES = [
+        {
+          id: 'new',
+          name: 'New Moon',
+          short: 'New',
+          angle: 0,
+          note: 'The Moon is nearly between the Sun and Earth, with its sunlit half turned away from Earth.'
+        },
+        {
+          id: 'wax-crescent',
+          name: 'Waxing Crescent',
+          short: 'Wax. Crescent',
+          angle: 45,
+          note: 'A narrow lit arc appears along the right edge (Northern Hemisphere view) as the Moon moves ahead of the Sun.'
+        },
+        {
+          id: 'first-qtr',
+          name: 'First Quarter',
+          short: 'First Quarter',
+          angle: 90,
+          note: 'The Sun, Earth, and Moon form about a 90° angle, showing half of the Moon’s Earth-facing side illuminated.'
+        },
+        {
+          id: 'wax-gibbous',
+          name: 'Waxing Gibbous',
+          short: 'Wax. Gibbous',
+          angle: 135,
+          note: 'More than half of the visible face is sunlit and still growing toward Full Moon.'
+        },
+        {
+          id: 'full',
+          name: 'Full Moon',
+          short: 'Full',
+          angle: 180,
+          note: 'The Moon is roughly opposite the Sun from Earth, so its near side is fully lit.'
+        },
+        {
+          id: 'wan-gibbous',
+          name: 'Waning Gibbous',
+          short: 'Wan. Gibbous',
+          angle: 225,
+          note: 'Past Full Moon, illumination decreases while more than half of the near side remains lit.'
+        },
+        {
+          id: 'third-qtr',
+          name: 'Third Quarter',
+          short: 'Third Quarter',
+          angle: 270,
+          note: 'Three-quarters of the cycle is complete; half of the visible disk is lit on the opposite side from First Quarter.'
+        },
+        {
+          id: 'wan-crescent',
+          name: 'Waning Crescent',
+          short: 'Wan. Crescent',
+          angle: 315,
+          note: 'A thin crescent remains before the cycle returns to New Moon.'
+        }
+      ];
+
+      const state = {
+        angleDeg: 45,
+        playing: true,
+        speed: 1,
+        showRays: true,
+        showGuides: true,
+        dragging: false,
+        lastTs: null
+      };
+
+      const orbitalCanvas = document.getElementById('orbitalCanvas');
+      const orbitalCtx = orbitalCanvas.getContext('2d');
+      const earthViewCanvas = document.getElementById('earthViewCanvas');
+      const earthViewCtx = earthViewCanvas.getContext('2d');
+
+      const headerClockReadout = document.getElementById('headerClockReadout');
+      const motionDirectionText = document.getElementById('motionDirectionText');
+      const phaseNameReadout = document.getElementById('phaseNameReadout');
+      const illuminationReadout = document.getElementById('illuminationReadout');
+      const dayReadout = document.getElementById('dayReadout');
+      const angleReadout = document.getElementById('angleReadout');
+      const phaseNoteText = document.getElementById('phaseNoteText');
+
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const cycleSlider = document.getElementById('cycleSlider');
+      const sliderAngleLabel = document.getElementById('sliderAngleLabel');
+      const speedLabel = document.getElementById('speedLabel');
+      const speedButtons = Array.from(document.querySelectorAll('.speed-btn'));
+      const phaseButtonsRow = document.getElementById('phaseButtonsRow');
+      const toggleRaysBtn = document.getElementById('toggleRaysBtn');
+      const toggleGuidesBtn = document.getElementById('toggleGuidesBtn');
+
+      let orbitGeom = { cx: 0, cy: 0, radius: 120 };
+      let markerHits = [];
+
+      function normAngle(deg) {
+        const m = deg % 360;
+        return m < 0 ? m + 360 : m;
+      }
+
+      function illuminationFrac(angleDeg) {
+        return (1 - Math.cos((normAngle(angleDeg) * Math.PI) / 180)) / 2;
+      }
+
+      function cycleDay(angleDeg) {
+        return (normAngle(angleDeg) / 360) * SYNODIC_DAYS;
+      }
+
+      function describeAngle(angleDeg) {
+        const a = normAngle(angleDeg);
+        let nearest = PHASES[0];
+        let best = 360;
+        for (const p of PHASES) {
+          let d = Math.abs(a - p.angle);
+          if (d > 180) d = 360 - d;
+          if (d < best) {
+            best = d;
+            nearest = p;
+          }
+        }
+
+        let name = nearest.name;
+        if (a < 3 || a > 357) name = 'New Moon';
+        else if (Math.abs(a - 90) < 2.5) name = 'First Quarter';
+        else if (Math.abs(a - 180) < 2.5) name = 'Full Moon';
+        else if (Math.abs(a - 270) < 2.5) name = 'Third Quarter';
+        else if (a > 3 && a < 87.5) name = 'Waxing Crescent';
+        else if (a >= 87.5 && a < 177.5) name = 'Waxing Gibbous';
+        else if (a > 182.5 && a < 267.5) name = 'Waning Gibbous';
+        else if (a >= 272.5 && a < 357) name = 'Waning Crescent';
+
+        let trend = 'New / Full Alignment';
+        if (a > 0 && a < 180) trend = 'Waxing';
+        else if (a > 180 && a < 360) trend = 'Waning';
+
+        return {
+          name,
+          nearestId: nearest.id,
+          trend,
+          note: nearest.note
+        };
+      }
+
+      function drawEarthViewMoon(ctx, cx, cy, r, angleDeg, mini) {
+        const a = normAngle(angleDeg);
+        const rad = (a * Math.PI) / 180;
+        const frac = illuminationFrac(a);
+
+        ctx.save();
+
+        // Dark side of Moon
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#262930';
+        ctx.fill();
+
+        // Lit side (right half when waxing 0..180, left half when waning 180..360)
+        if (frac > 0.001) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.clip();
+
+          const rx = Math.max(0.25, Math.abs(Math.cos(rad)) * r);
+          const isWaxing = a > 0 && a < 180;
+
+          ctx.beginPath();
+          if (isWaxing) {
+            ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);
+            ctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, -Math.PI / 2, a < 90);
+          } else {
+            ctx.arc(cx, cy, r, Math.PI / 2, (3 * Math.PI) / 2, false);
+            ctx.ellipse(cx, cy, rx, r, 0, -Math.PI / 2, Math.PI / 2, a > 270);
+          }
+          ctx.closePath();
+          ctx.fillStyle = '#e7dfd0';
+          ctx.fill();
+
+          if (!mini && r > 25) {
+            ctx.fillStyle = 'rgba(130, 122, 108, 0.25)';
+            ctx.beginPath();
+            ctx.arc(cx - r * 0.25, cy - r * 0.15, r * 0.16, 0, Math.PI * 2);
+            ctx.arc(cx + r * 0.2, cy + r * 0.22, r * 0.19, 0, Math.PI * 2);
+            ctx.arc(cx + r * 0.12, cy - r * 0.32, r * 0.11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = mini ? '#525866' : '#9ca3af';
+        ctx.lineWidth = mini ? 1 : 1.25;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function buildPhaseButtons() {
+        phaseButtonsRow.innerHTML = '';
+        PHASES.forEach((p) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.id = p.id;
+          btn.className =
+            'phase-btn flex flex-col items-center p-2 rounded border border-zinc-800 bg-zinc-950 text-zinc-200 hover:bg-zinc-900 cursor-pointer';
+
+          const c = document.createElement('canvas');
+          c.width = 28;
+          c.height = 28;
+          c.className = 'w-7 h-7 mb-1';
+          drawEarthViewMoon(c.getContext('2d'), 14, 14, 12, p.angle, true);
+
+          const txt = document.createElement('span');
+          txt.className = 'text-[11px] leading-tight text-center';
+          txt.textContent = p.short;
+
+          btn.appendChild(c);
+          btn.appendChild(txt);
+          btn.addEventListener('click', () => setAngle(p.angle, false));
+          phaseButtonsRow.appendChild(btn);
+        });
+      }
+
+      function angleToOrbitXY(phaseDeg, cx, cy, r) {
+        const rad = (normAngle(phaseDeg) * Math.PI) / 180;
+        return {
+          x: cx - Math.cos(rad) * r,
+          y: cy - Math.sin(rad) * r
+        };
+      }
+
+      function renderOrbit() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = orbitalCanvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        const wPx = Math.round(rect.width * dpr);
+        const hPx = Math.round(rect.height * dpr);
+        if (orbitalCanvas.width !== wPx || orbitalCanvas.height !== hPx) {
+          orbitalCanvas.width = wPx;
+          orbitalCanvas.height = hPx;
+        }
+
+        const ctx = orbitalCtx;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#050507';
+        ctx.fillRect(0, 0, w, h);
+
+        const leftMargin = Math.min(95, Math.max(54, w * 0.14));
+        const cx = leftMargin + (w - leftMargin - 16) * 0.5;
+        const cy = h * 0.5;
+        const orbitR = Math.max(62, Math.min((w - leftMargin - 48) * 0.42, h * 0.34, 165));
+        const earthR = Math.max(14, Math.min(24, orbitR * 0.17));
+        const moonR = Math.max(8, Math.min(13, orbitR * 0.1));
+
+        orbitGeom = { cx, cy, radius: orbitR };
+
+        // Sunlight rays from left
+        if (state.showRays) {
+          const lines = 7;
+          ctx.strokeStyle = 'rgba(234, 179, 8, 0.24)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([5, 5]);
+          for (let i = 0; i < lines; i++) {
+            const y = 24 + ((h - 48) * i) / (lines - 1);
+            ctx.beginPath();
+            ctx.moveTo(28, y);
+            ctx.lineTo(w - 14, y);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        // Sun marker on left
+        ctx.fillStyle = '#eab308';
+        ctx.beginPath();
+        ctx.arc(8, cy, 24, -Math.PI / 2, Math.PI / 2);
+        ctx.fill();
+        ctx.fillStyle = '#d1d5db';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('Sun', 12, cy + 38);
+
+        // Orbit circle
+        ctx.strokeStyle = '#4b5563';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(cx, cy, orbitR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Phase markers around orbit
+        markerHits = [];
+        const info = describeAngle(state.angleDeg);
+
+        if (state.showGuides) {
+          PHASES.forEach((p) => {
+            const pt = angleToOrbitXY(p.angle, cx, cy, orbitR);
+            markerHits.push({ x: pt.x, y: pt.y, r: 12, angle: p.angle });
+
+            const active = p.id === info.nearestId;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, active ? 4.5 : 3, 0, Math.PI * 2);
+            ctx.fillStyle = active ? '#f3f4f6' : '#6b7280';
+            ctx.fill();
+
+            const ux = (pt.x - cx) / orbitR;
+            const uy = (pt.y - cy) / orbitR;
+            const lx = cx + ux * (orbitR + 18);
+            const ly = cy + uy * (orbitR + 16);
+
+            ctx.font = active ? '600 10px sans-serif' : '10px sans-serif';
+            ctx.fillStyle = active ? '#f9fafb' : '#9ca3af';
+            ctx.textAlign = Math.abs(ux) < 0.2 ? 'center' : ux < 0 ? 'right' : 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(p.short, lx, ly);
+          });
+        }
+
+        // Sightline from Earth to Moon
+        const moonXY = angleToOrbitXY(state.angleDeg, cx, cy, orbitR);
+        if (state.showGuides) {
+          ctx.strokeStyle = 'rgba(156, 163, 175, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(moonXY.x, moonXY.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Moon in orbit (left side lit by Sun on left)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(moonXY.x, moonXY.y, moonR, 0, Math.PI * 2);
+        ctx.fillStyle = '#262930';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(moonXY.x, moonXY.y, moonR, Math.PI / 2, (3 * Math.PI) / 2, false);
+        ctx.closePath();
+        ctx.fillStyle = '#e7dfd0';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(moonXY.x, moonXY.y, moonR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#f3f4f6';
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        ctx.restore();
+
+        // Earth at center (left side lit)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, earthR, 0, Math.PI * 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, earthR, Math.PI / 2, (3 * Math.PI) / 2, false);
+        ctx.closePath();
+        ctx.fillStyle = '#60a5fa';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, earthR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+
+        ctx.fillStyle = '#d1d5db';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Earth', cx, cy + earthR + 13);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function renderEarthView() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = earthViewCanvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        const wPx = Math.round(rect.width * dpr);
+        const hPx = Math.round(rect.height * dpr);
+        if (earthViewCanvas.width !== wPx || earthViewCanvas.height !== hPx) {
+          earthViewCanvas.width = wPx;
+          earthViewCanvas.height = hPx;
+        }
+
+        const ctx = earthViewCtx;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#050507';
+        ctx.fillRect(0, 0, w, h);
+
+        // Simple fixed star dots
+        const stars = [
+          [0.15, 0.2], [0.32, 0.14], [0.74, 0.19], [0.85, 0.36],
+          [0.2, 0.72], [0.78, 0.75], [0.55, 0.12], [0.12, 0.48]
+        ];
+        ctx.fillStyle = 'rgba(229, 231, 235, 0.45)';
+        stars.forEach(([sx, sy]) => {
+          ctx.beginPath();
+          ctx.arc(sx * w, sy * h, 1, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        const r = Math.min(w, h) * 0.28;
+        drawEarthViewMoon(ctx, w * 0.5, h * 0.5, r, state.angleDeg, false);
+
+        ctx.restore();
+      }
+
+      function syncReadouts() {
+        const a = normAngle(state.angleDeg);
+        const day = cycleDay(a);
+        const illum = illuminationFrac(a) * 100;
+        const info = describeAngle(a);
+
+        headerClockReadout.textContent = `Day ${day.toFixed(1)} · ${a.toFixed(1)}°`;
+        motionDirectionText.textContent = info.trend;
+        phaseNameReadout.textContent = info.name;
+        illuminationReadout.textContent = `${illum.toFixed(1)}%`;
+        dayReadout.textContent = `${day.toFixed(1)} / ${SYNODIC_DAYS.toFixed(1)} d`;
+        angleReadout.textContent = `${a.toFixed(1)}°`;
+        phaseNoteText.textContent = info.note;
+
+        if (document.activeElement !== cycleSlider) {
+          cycleSlider.value = a.toFixed(1);
+        }
+        sliderAngleLabel.textContent = `${a.toFixed(1)}°`;
+
+        phaseButtonsRow.querySelectorAll('.phase-btn').forEach((btn) => {
+          const selected = btn.dataset.id === info.nearestId;
+          btn.className = selected
+            ? 'phase-btn flex flex-col items-center p-2 rounded border border-zinc-200 bg-zinc-100 text-zinc-950 cursor-pointer'
+            : 'phase-btn flex flex-col items-center p-2 rounded border border-zinc-800 bg-zinc-950 text-zinc-200 hover:bg-zinc-900 cursor-pointer';
+        });
+      }
+
+      function setAngle(deg, pauseIfPlaying) {
+        state.angleDeg = normAngle(deg);
+        if (pauseIfPlaying && state.playing) {
+          setPlaying(false);
+        }
+        syncReadouts();
+        renderOrbit();
+        renderEarthView();
+      }
+
+      function setPlaying(p) {
+        state.playing = p;
+        state.lastTs = null;
+        playPauseBtn.textContent = state.playing ? 'Pause' : 'Play';
+      }
+
+      function setSpeed(s) {
+        state.speed = s;
+        speedLabel.textContent = `${s}×`;
+        speedButtons.forEach((b) => {
+          const active = Number(b.dataset.speed) === s;
+          b.setAttribute('aria-pressed', String(active));
+          b.className = active
+            ? 'speed-btn w-10 h-10 rounded-full flex items-center justify-center text-[11px] leading-none mono-num border border-zinc-200 bg-zinc-100 text-zinc-950 cursor-pointer shrink-0'
+            : 'speed-btn w-10 h-10 rounded-full flex items-center justify-center text-[11px] leading-none mono-num border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 cursor-pointer shrink-0';
+        });
+      }
+
+      function pointerToAngle(clientX, clientY) {
+        const rect = orbitalCanvas.getBoundingClientRect();
+        const dx = clientX - rect.left - orbitGeom.cx;
+        const dy = clientY - rect.top - orbitGeom.cy;
+        return normAngle((Math.atan2(-dy, -dx) * 180) / Math.PI);
+      }
+
+      orbitalCanvas.addEventListener('pointerdown', (e) => {
+        const rect = orbitalCanvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        if (state.showGuides) {
+          for (const m of markerHits) {
+            if (Math.hypot(px - m.x, py - m.y) <= m.r) {
+              setAngle(m.angle, true);
+              return;
+            }
+          }
+        }
+
+        state.dragging = true;
+        if (state.playing) setPlaying(false);
+        orbitalCanvas.setPointerCapture?.(e.pointerId);
+        setAngle(pointerToAngle(e.clientX, e.clientY), false);
+      });
+
+      orbitalCanvas.addEventListener('pointermove', (e) => {
+        if (!state.dragging) return;
+        setAngle(pointerToAngle(e.clientX, e.clientY), false);
+      });
+
+      orbitalCanvas.addEventListener('pointerup', (e) => {
+        if (!state.dragging) return;
+        state.dragging = false;
+        orbitalCanvas.releasePointerCapture?.(e.pointerId);
+      });
+
+      orbitalCanvas.addEventListener('pointercancel', (e) => {
+        if (!state.dragging) return;
+        state.dragging = false;
+        orbitalCanvas.releasePointerCapture?.(e.pointerId);
+      });
+
+      playPauseBtn.addEventListener('click', () => setPlaying(!state.playing));
+      resetBtn.addEventListener('click', () => setAngle(0, false));
+
+      cycleSlider.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        if (!Number.isNaN(v)) {
+          if (state.playing) setPlaying(false);
+          setAngle(v, false);
+        }
+      });
+
+      speedButtons.forEach((btn) => {
+        btn.addEventListener('click', () => setSpeed(Number(btn.dataset.speed)));
+      });
+
+      toggleRaysBtn.addEventListener('click', () => {
+        state.showRays = !state.showRays;
+        toggleRaysBtn.textContent = `Rays: ${state.showRays ? 'On' : 'Off'}`;
+        renderOrbit();
+      });
+
+      toggleGuidesBtn.addEventListener('click', () => {
+        state.showGuides = !state.showGuides;
+        toggleGuidesBtn.textContent = `Marks: ${state.showGuides ? 'On' : 'Off'}`;
+        renderOrbit();
+      });
+
+      window.addEventListener('resize', () => {
+        renderOrbit();
+        renderEarthView();
+      });
+
+      function tick(ts) {
+        if (state.playing) {
+          if (state.lastTs !== null) {
+            const dt = Math.min(0.1, (ts - state.lastTs) / 1000);
+            state.angleDeg = normAngle(state.angleDeg + 45 * state.speed * dt);
+            syncReadouts();
+          }
+          state.lastTs = ts;
+        }
+        renderOrbit();
+        renderEarthView();
+        requestAnimationFrame(tick);
+      }
+
+      buildPhaseButtons();
+      setSpeed(1);
+      setPlaying(true);
+      syncReadouts();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
