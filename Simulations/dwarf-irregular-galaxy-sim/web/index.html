@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dwarf Irregular Galaxy Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@100;200;300&display=swap" rel="stylesheet" />
+  <style>
+    /* Base typography and full-viewport layout */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070c;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Minimalistic black-and-white Montserrat thin panel */
+    .bw-panel {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      background-color: #000000;
+      color: #ffffff;
+      border: 1px solid #ffffff;
+      border-radius: 0;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    .bw-panel, .bw-panel * {
+      font-family: 'Montserrat', sans-serif;
+      box-shadow: none;
+      text-shadow: none;
+    }
+
+    .bw-thin {
+      font-weight: 100;
+    }
+
+    .bw-extralight {
+      font-weight: 200;
+    }
+
+    /* Independent bold display title sitting freely over the canvas */
+    .hero-title {
+      font-family: 'Montserrat', sans-serif !important;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+      text-shadow: none;
+      box-shadow: none;
+      background: transparent;
+      border: none;
+      pointer-events: none;
+    }
+
+    /* Flat matte pink orb without any glow or shadow */
+    .matte-pink-orb {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background-color: #e8a0b5;
+      border: 1px solid #ffffff;
+      box-shadow: none;
+      filter: none;
+      flex-shrink: 0;
+    }
+
+    .matte-pink-orb--inactive {
+      background-color: #f2b6c6;
+      opacity: 0.55;
+    }
+
+    /* Circular top-right action buttons */
+    .circle-action-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid #ffffff;
+      background-color: #000000;
+      color: #ffffff;
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+      font-size: 9px;
+      letter-spacing: 0.06em;
+      line-height: 1;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 0;
+      flex-shrink: 0;
+      box-shadow: none;
+      text-shadow: none;
+      cursor: pointer;
+    }
+
+    .circle-action-btn:hover {
+      background-color: #ffffff;
+      color: #000000;
+    }
+
+    /* Minimal black-and-white range slider */
+    input[type="range"].bw-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 1px;
+      background: #ffffff;
+      outline: none;
+      border-radius: 0;
+    }
+
+    input[type="range"].bw-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: #e8a0b5;
+      border: 1px solid #ffffff;
+      box-shadow: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].bw-slider::-moz-range-thumb {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: #e8a0b5;
+      border: 1px solid #ffffff;
+      box-shadow: none;
+      border-radius: 9999px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-viewport interactive galaxy canvas -->
+  <canvas id="galaxyCanvas"></canvas>
+
+  <!-- Independent bold display heading sitting freely above/beside the panel without a box -->
+  <h1
+    id="heroHeading"
+    style="font-family: 'Montserrat', sans-serif;"
+    class="hero-title fixed top-4 left-4 sm:top-6 sm:left-6 z-20 text-3xl sm:text-5xl md:text-6xl uppercase leading-none select-none"
+  >
+    Dwarf Galaxy
+  </h1>
+
+  <!-- Minimal top-right circular camera reset & panel toggle -->
+  <div class="fixed top-4 right-4 z-30 flex items-center gap-2.5 bg-transparent">
+    <button
+      id="resetViewBtn"
+      type="button"
+      title="Reset Zoom & Pan"
+      class="circle-action-btn uppercase transition-colors"
+    >
+      <span class="matte-pink-orb" aria-hidden="true"></span>
+      <span>Reset</span>
+    </button>
+    <button
+      id="toggleHudBtn"
+      type="button"
+      title="Toggle Control Panel"
+      class="circle-action-btn uppercase transition-colors"
+    >
+      <span id="hudDot" class="matte-pink-orb" aria-hidden="true"></span>
+      <span id="hudBtnText">Hide</span>
+    </button>
+  </div>
+
+  <!-- Minimalistic Black & White Left Control Panel -->
+  <aside
+    id="hudPanel"
+    class="bw-panel fixed bottom-4 left-4 right-4 sm:top-24 sm:left-6 sm:right-auto sm:bottom-auto z-20 sm:w-72 max-h-[58vh] sm:max-h-[calc(100vh-7.5rem)] overflow-y-auto p-5 transition-opacity duration-200"
+  >
+    <!-- Top Info Row -->
+    <div class="flex items-center justify-between pb-3.5 border-b border-neutral-800">
+      <span class="text-[10px] bw-extralight tracking-[0.18em] uppercase text-neutral-300">
+        Controls
+      </span>
+      <span class="text-[11px] bw-thin text-neutral-300 tabular-nums" id="zoomReadout">1.00x</span>
+    </div>
+
+    <!-- Presets -->
+    <div class="mt-4 pt-3.5 border-t border-neutral-800">
+      <div class="flex items-center mb-2.5">
+        <span class="text-[10px] bw-extralight tracking-[0.18em] uppercase text-neutral-300">
+          Presets
+        </span>
+      </div>
+      <div class="grid grid-cols-3 border border-white divide-x divide-white">
+        <button
+          id="presetReference"
+          type="button"
+          class="preset-btn py-2 px-1.5 text-[11px] bw-thin tracking-wide bg-white text-black transition-colors"
+        >
+          Reference
+        </button>
+        <button
+          id="presetStarburst"
+          type="button"
+          class="preset-btn py-2 px-1.5 text-[11px] bw-thin tracking-wide bg-black text-white hover:bg-neutral-900 transition-colors"
+        >
+          Burst
+        </button>
+        <button
+          id="presetCalm"
+          type="button"
+          class="preset-btn py-2 px-1.5 text-[11px] bw-thin tracking-wide bg-black text-white hover:bg-neutral-900 transition-colors"
+        >
+          Calm
+        </button>
+      </div>
+    </div>
+
+    <!-- Sliders -->
+    <div class="mt-4 pt-3.5 border-t border-neutral-800 space-y-4">
+      <!-- Star Formation Rate -->
+      <div>
+        <div class="flex items-center justify-between text-[11px] mb-2">
+          <label for="sfrSlider" class="bw-thin text-white">
+            <span>Star Formation</span>
+          </label>
+          <span id="sfrValue" class="bw-extralight text-neutral-300 tabular-nums">65%</span>
+        </div>
+        <input id="sfrSlider" type="range" min="0" max="100" value="65" class="bw-slider" />
+      </div>
+
+      <!-- Rotation / Drift Speed -->
+      <div>
+        <div class="flex items-center justify-between text-[11px] mb-2">
+          <label for="driftSlider" class="bw-thin text-white">
+            <span>Drift Speed</span>
+          </label>
+          <span id="driftValue" class="bw-extralight text-neutral-300 tabular-nums">1.0x</span>
+        </div>
+        <input id="driftSlider" type="range" min="0" max="300" value="100" class="bw-slider" />
+      </div>
+
+      <!-- H-II Nebula Glow -->
+      <div>
+        <div class="flex items-center justify-between text-[11px] mb-2">
+          <label for="nebulaSlider" class="bw-thin text-white">
+            <span>H-II Emission</span>
+          </label>
+          <span id="nebulaValue" class="bw-extralight text-neutral-300 tabular-nums">85%</span>
+        </div>
+        <input id="nebulaSlider" type="range" min="0" max="150" value="85" class="bw-slider" />
+      </div>
+    </div>
+
+    <!-- Toggles -->
+    <div class="mt-4 pt-3.5 border-t border-neutral-800 flex items-center justify-between gap-2">
+      <button
+        id="foregroundToggle"
+        type="button"
+        class="flex-1 px-3 py-2 border border-white bg-black hover:bg-neutral-900 text-[11px] bw-thin text-white flex items-center justify-between transition-colors"
+      >
+        <span>Foreground</span>
+        <span id="foregroundStatus" class="bw-extralight text-neutral-300">ON</span>
+      </button>
+
+      <button
+        id="pulseToggle"
+        type="button"
+        class="px-3 py-2 border border-white bg-black hover:bg-white hover:text-black text-[11px] bw-thin text-white transition-colors"
+        title="Trigger a localized H-II starburst knot"
+      >
+        <span>Knot</span>
+      </button>
+    </div>
+
+    <!-- Status Line -->
+    <div id="statusBanner" class="mt-3.5 pt-3 border-t border-neutral-800 text-[11px] bw-thin text-neutral-300 leading-relaxed">
+      <span id="statusText">Reference look: irregular bar, blue clumps, and H-II knots.</span>
+    </div>
+  </aside>
+
+  <script>
+    /**
+     * Dwarf Irregular Galaxy Simulation
+     * Inspired by deep-field astrophotography of star-forming dwarf irregular galaxies:
+     * - Elongated, tilted central bar/core of warm cream/gold/white older stars
+     * - Clumpy, irregular distribution with asymmetric outer halo of reddish/amber stars
+     * - Young hot blue star clusters (OB associations) scattered along irregular arms/knots
+     * - Pink/salmon H-II emission nebulae pulsing and glowing around active star-forming knots
+     * - Deep cosmic background with subtle dust/glow and foreground Milky Way stars with diffraction/color tint
+     */
+
+    (function () {
+      "use strict";
+
+      // DOM References
+      const canvas = document.getElementById("galaxyCanvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+
+      const hudPanel = document.getElementById("hudPanel");
+      const toggleHudBtn = document.getElementById("toggleHudBtn");
+      const hudBtnText = document.getElementById("hudBtnText");
+      const hudDot = document.getElementById("hudDot");
+      const resetViewBtn = document.getElementById("resetViewBtn");
+
+      const sfrSlider = document.getElementById("sfrSlider");
+      const driftSlider = document.getElementById("driftSlider");
+      const nebulaSlider = document.getElementById("nebulaSlider");
+
+      const sfrValue = document.getElementById("sfrValue");
+      const driftValue = document.getElementById("driftValue");
+      const nebulaValue = document.getElementById("nebulaValue");
+      const zoomReadout = document.getElementById("zoomReadout");
+      const statusBanner = document.getElementById("statusBanner");
+
+      const presetReferenceBtn = document.getElementById("presetReference");
+      const presetStarburstBtn = document.getElementById("presetStarburst");
+      const presetCalmBtn = document.getElementById("presetCalm");
+      const foregroundToggleBtn = document.getElementById("foregroundToggle");
+      const foregroundStatus = document.getElementById("foregroundStatus");
+      const pulseToggleBtn = document.getElementById("pulseToggle");
+      const statusText = document.getElementById("statusText");
+
+      // Simulation State
+      const state = {
+        width: 0,
+        height: 0,
+        dpr: 1,
+        time: 0,
+        lastTimestamp: 0,
+        hudVisible: true,
+        showForeground: true,
+        starFormationRate: 0.65, // 0.0 to 1.0
+        driftSpeed: 1.0,         // 0.0 to 3.0
+        nebulaGlow: 0.85,        // 0.0 to 1.5
+        activePreset: "reference",
+        camera: {
+          x: 0,
+          y: 0,
+          zoom: 1.0,
+          targetX: 0,
+          targetY: 0,
+          targetZoom: 1.0,
+          minZoom: 0.45,
+          maxZoom: 3.6
+        },
+        pointer: {
+          isDragging: false,
+          lastX: 0,
+          lastY: 0,
+          pinchStartDist: 0,
+          pinchStartZoom: 1
+        }
+      };
+
+      // Galaxy Entities
+      let coreGlowParticles = [];
+      let galaxyStars = [];
+      let h2Knots = [];
+      let foregroundStars = [];
+      let backgroundDust = [];
+
+      // Deterministic-friendly helper random functions
+      function rand(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function randGaussian(mean = 0, stdDev = 1) {
+        let u = 0;
+        let v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        return mean + z * stdDev;
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function setStatusMessage(msg) {
+        if (statusText) {
+          statusText.textContent = msg;
+        }
+      }
+
+      /**
+       * Creates a soft radial gradient sprite on an offscreen canvas for fast, smooth 60fps rendering.
+       */
+      function createGlowSprite(size, innerColor, midColor, outerColor) {
+        const off = document.createElement("canvas");
+        off.width = size;
+        off.height = size;
+        const octx = off.getContext("2d");
+        const half = size / 2;
+
+        const grad = octx.createRadialGradient(half, half, 0, half, half, half);
+        grad.addColorStop(0, innerColor);
+        grad.addColorStop(0.38, midColor);
+        grad.addColorStop(1, outerColor);
+
+        octx.fillStyle = grad;
+        octx.fillRect(0, 0, size, size);
+        return off;
+      }
+
+      // Pre-rendered sprites for performance & rich astrophotographic glow
+      const sprites = {
+        coreWarm: createGlowSprite(
+          256,
+          "rgba(255, 246, 232, 0.34)",
+          "rgba(245, 214, 185, 0.12)",
+          "rgba(245, 214, 185, 0)"
+        ),
+        h2Salmon: createGlowSprite(
+          256,
+          "rgba(255, 165, 152, 0.55)",
+          "rgba(232, 108, 108, 0.22)",
+          "rgba(210, 75, 95, 0)"
+        ),
+        blueCluster: createGlowSprite(
+          192,
+          "rgba(165, 212, 255, 0.38)",
+          "rgba(96, 165, 250, 0.13)",
+          "rgba(59, 130, 246, 0)"
+        ),
+        haloWarm: createGlowSprite(
+          192,
+          "rgba(220, 165, 130, 0.14)",
+          "rgba(175, 115, 95, 0.05)",
+          "rgba(140, 85, 75, 0)"
+        )
+      };
+
+      /**
+       * Builds the irregular dwarf galaxy structure inspired by the reference image:
+       * - Tilted bar/core (~ -14 deg)
+       * - Prominent salmon/pink H-II knot cluster on the left/upper-left side + scattered knots
+       * - Blue young star clumps above and around the irregular main body
+       * - Sparse reddish/amber outer halo & deep foreground stars
+       */
+      function buildGalaxy() {
+        try {
+          coreGlowParticles = [];
+          galaxyStars = [];
+          h2Knots = [];
+          foregroundStars = [];
+          backgroundDust = [];
+
+          // Base scale relative to viewport so galaxy fits cleanly on mobile and desktop
+          const baseScale = Math.min(state.width, state.height) * 0.42;
+          const tilt = -0.24; // ~ -13.7 degrees tilt matching the reference image's bar
+
+          // 1. Define H-II star-forming nebular knots (inspired by the bright salmon region left of center & pockets)
+          const initialKnots = [
+            { ox: -0.28, oy: 0.04, r: 0.095, intensity: 1.25, phase: 0.3, youngCount: 28 }, // Main bright H-II knot
+            { ox: -0.21, oy: -0.02, r: 0.062, intensity: 0.92, phase: 1.7, youngCount: 18 },
+            { ox: -0.32, oy: 0.11, r: 0.055, intensity: 0.80, phase: 2.9, youngCount: 15 },
+            { ox: -0.14, oy: -0.17, r: 0.052, intensity: 0.72, phase: 4.1, youngCount: 20 }, // Upper-left blue/pink knot
+            { ox: 0.12, oy: -0.06, r: 0.048, intensity: 0.68, phase: 0.9, youngCount: 16 },
+            { ox: 0.24, oy: 0.08, r: 0.045, intensity: 0.58, phase: 5.2, youngCount: 14 },
+            { ox: -0.04, oy: 0.18, r: 0.046, intensity: 0.62, phase: 2.2, youngCount: 15 },
+            { ox: 0.35, oy: -0.24, r: 0.042, intensity: 0.55, phase: 3.6, youngCount: 12 }  // Faint upper-right H-II pocket
+          ];
+
+          initialKnots.forEach((k, idx) => {
+            h2Knots.push({
+              id: idx,
+              bx: k.ox * baseScale * 1.45,
+              by: k.oy * baseScale * 1.15,
+              radius: k.r * baseScale,
+              baseIntensity: k.intensity,
+              currentActivity: k.intensity,
+              pulseSpeed: rand(0.9, 1.8),
+              pulsePhase: k.phase,
+              burstBoost: 0,
+              driftAngle: rand(0, Math.PI * 2),
+              driftRadius: rand(2, 7)
+            });
+          });
+
+          // 2. Soft core & irregular body glow clouds
+          const cloudCount = 34;
+          for (let i = 0; i < cloudCount; i++) {
+            // Concentrated toward elongated bar
+            const alongBar = randGaussian(0, 0.24);
+            const acrossBar = randGaussian(0, 0.085);
+
+            const cosT = Math.cos(tilt);
+            const sinT = Math.sin(tilt);
+            const rx = alongBar * baseScale * 1.65;
+            const ry = acrossBar * baseScale * 1.15;
+
+            const x = rx * cosT - ry * sinT;
+            const y = rx * sinT + ry * cosT;
+            const distFromCenter = Math.hypot(alongBar, acrossBar);
+
+            let sprite = sprites.coreWarm;
+            let size = rand(0.25, 0.55) * baseScale * clamp(1.15 - distFromCenter * 1.4, 0.35, 1.1);
+            let alpha = rand(0.25, 0.65) * clamp(1.1 - distFromCenter * 1.5, 0.12, 0.9);
+
+            if (distFromCenter > 0.28 && Math.random() < 0.45) {
+              sprite = sprites.blueCluster;
+              size *= 0.85;
+              alpha *= 0.65;
+            } else if (distFromCenter > 0.35) {
+              sprite = sprites.haloWarm;
+              alpha *= 0.5;
+            }
+
+            coreGlowParticles.push({
+              x,
+              y,
+              size,
+              alpha,
+              sprite,
+              orbitSpeed: (rand(0.015, 0.045) / (0.35 + distFromCenter * 1.8)) * (Math.random() < 0.5 ? 1 : -1),
+              wobblePhase: rand(0, Math.PI * 2),
+              wobbleAmp: rand(1.5, 5.5)
+            });
+          }
+
+          // 3. Galaxy stars: Core/bar warm stars, irregular blue OB stars, and reddish/amber outer halo stars
+          const totalGalaxyStars = 1550;
+          for (let i = 0; i < totalGalaxyStars; i++) {
+            const roll = Math.random();
+            let population = "core";
+            let x = 0;
+            let y = 0;
+
+            if (roll < 0.48) {
+              // Elongated bar / central core population
+              population = "core";
+              const u = randGaussian(0, 0.21);
+              const v = randGaussian(0, 0.068);
+              // Add slight irregular clumpiness
+              const clumpX = Math.sin(u * 14) * 0.015;
+              const clumpY = Math.cos(v * 18) * 0.012;
+              const lx = (u + clumpX) * baseScale * 1.65;
+              const ly = (v + clumpY) * baseScale * 1.1;
+
+              x = lx * Math.cos(tilt) - ly * Math.sin(tilt);
+              y = lx * Math.sin(tilt) + ly * Math.cos(tilt);
+            } else if (roll < 0.77) {
+              // Young blue star clusters & irregular knots
+              population = "youngBlue";
+              const knot = h2Knots[Math.floor(Math.random() * h2Knots.length)];
+              const scatter = Math.random() < 0.65 ? 0.55 : 1.55;
+              x = knot.bx + randGaussian(0, knot.radius * scatter);
+              y = knot.by + randGaussian(0, knot.radius * scatter);
+            } else {
+              // Extended irregular outer halo (older reddish/amber & faint stars)
+              population = "halo";
+              const angle = rand(0, Math.PI * 2);
+              const radial = Math.pow(Math.random(), 0.72) * baseScale * 1.15;
+              // Irregularly stretched along the galaxy axis
+              x = Math.cos(angle) * radial * 1.35 + randGaussian(0, baseScale * 0.06);
+              y = Math.sin(angle) * radial * 0.88 + randGaussian(0, baseScale * 0.06);
+            }
+
+            // Determine star color & brightness by population
+            let color = "#fff6e8";
+            let radius = rand(0.6, 1.5);
+            let baseAlpha = rand(0.35, 0.92);
+
+            if (population === "core") {
+              const cRoll = Math.random();
+              if (cRoll < 0.45) color = "#fff5e4";        // Warm cream-white
+              else if (cRoll < 0.8) color = "#ffd9b3";   // Soft peach-gold
+              else color = "#ffffff";                    // Bright white
+              radius = rand(0.55, 1.55);
+              baseAlpha = rand(0.4, 0.95);
+            } else if (population === "youngBlue") {
+              const bRoll = Math.random();
+              if (bRoll < 0.55) color = "#93c5fd";       // Hot blue
+              else if (bRoll < 0.85) color = "#dbeafe";  // Blue-white
+              else color = "#fda4af";                    // Pinkish star-forming neighbor
+              radius = rand(0.7, 1.85);
+              baseAlpha = rand(0.45, 1.0);
+            } else {
+              // Halo older stars
+              const hRoll = Math.random();
+              if (hRoll < 0.5) color = "#fDBA74";        // Warm amber/orange
+              else if (hRoll < 0.8) color = "#fca5a5";   // Soft reddish tint
+              else color = "#e2e8f0";                    // Faint cool star
+              radius = rand(0.5, 1.25);
+              baseAlpha = rand(0.18, 0.65);
+            }
+
+            // Compute orbital/irregular drift parameters
+            const rDist = Math.hypot(x, y);
+            const theta = Math.atan2(y, x);
+            // Differential rotation slows down smoothly with radius + irregular chaotic jitter
+            const angularVel = (0.032 / (0.28 + rDist / (baseScale * 0.85))) * (Math.random() < 0.88 ? 1 : -0.35);
+
+            galaxyStars.push({
+              x,
+              y,
+              rDist,
+              theta,
+              angularVel,
+              population,
+              color,
+              radius,
+              baseAlpha,
+              twinkleSpeed: rand(1.2, 4.5),
+              twinklePhase: rand(0, Math.PI * 2),
+              irregularPhase: rand(0, Math.PI * 2),
+              irregularAmp: rand(0.4, 2.2)
+            });
+          }
+
+          // 4. Foreground stars across the deep cosmic field (with subtle diffraction/warm & cool colors)
+          const fgCount = Math.floor(clamp((state.width * state.height) / 3600, 140, 420));
+          for (let i = 0; i < fgCount; i++) {
+            const cRoll = Math.random();
+            let color = "#f8fafc";
+            if (cRoll < 0.28) color = "#fed7aa";       // Warm foreground star
+            else if (cRoll < 0.45) color = "#bae6fd";  // Cool foreground star
+            else if (cRoll < 0.55) color = "#fde68a";  // Golden star
+
+            const isBright = Math.random() < 0.12;
+            foregroundStars.push({
+              nx: rand(-0.65, 0.65), // Normalized relative to max screen span
+              ny: rand(-0.65, 0.65),
+              radius: isBright ? rand(1.5, 2.6) : rand(0.55, 1.35),
+              color,
+              baseAlpha: isBright ? rand(0.75, 1.0) : rand(0.25, 0.72),
+              twinkleSpeed: rand(0.7, 2.6),
+              twinklePhase: rand(0, Math.PI * 2),
+              parallax: rand(1.05, 1.32),
+              hasSpikes: isBright && Math.random() < 0.45
+            });
+          }
+
+          // 5. Subtle background cosmic micro-specks
+          const bgCount = Math.floor(clamp((state.width * state.height) / 5500, 90, 260));
+          for (let i = 0; i < bgCount; i++) {
+            backgroundDust.push({
+              x: rand(0, 1),
+              y: rand(0, 1),
+              radius: rand(0.4, 0.9),
+              alpha: rand(0.08, 0.28),
+              color: Math.random() < 0.5 ? "#94a3b8" : "#cbd5e1"
+            });
+          }
+        } catch (err) {
+          console.error("Error building galaxy:", err);
+          setStatusMessage("Encountered an issue generating starfield; retrying.");
+        }
+      }
+
+      /**
+       * Handles responsive canvas sizing with high-DPI support.
+       */
+      function resizeCanvas() {
+        try {
+          state.width = window.innerWidth;
+          state.height = window.innerHeight;
+          state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+          canvas.width = Math.floor(state.width * state.dpr);
+          canvas.height = Math.floor(state.height * state.dpr);
+          canvas.style.width = `${state.width}px`;
+          canvas.style.height = `${state.height}px`;
+
+          buildGalaxy();
+        } catch (err) {
+          console.error("Canvas resize failed:", err);
+        }
+      }
+
+      /**
+       * Updates physics, differential/chaotic irregular motion, and pulsing H-II star-forming knots.
+       */
+      function updateSimulation(dt) {
+        const speedMult = state.driftSpeed;
+        state.time += dt * speedMult;
+
+        // Smooth camera interpolation for pan & zoom
+        const camLerp = 1 - Math.exp(-10 * dt);
+        state.camera.x += (state.camera.targetX - state.camera.x) * camLerp;
+        state.camera.y += (state.camera.targetY - state.camera.y) * camLerp;
+        state.camera.zoom += (state.camera.targetZoom - state.camera.zoom) * camLerp;
+
+        zoomReadout.textContent = `${state.camera.zoom.toFixed(2)}x`;
+
+        // Update H-II star-forming knots pulsing & starburst decay
+        const sfrFactor = 0.35 + state.starFormationRate * 1.15;
+        for (let i = 0; i < h2Knots.length; i++) {
+          const knot = h2Knots[i];
+          knot.burstBoost = Math.max(0, knot.burstBoost - dt * 0.45);
+          const wave = 0.72 + 0.28 * Math.sin(state.time * knot.pulseSpeed + knot.pulsePhase);
+          knot.currentActivity = (knot.baseIntensity * sfrFactor + knot.burstBoost) * wave;
+        }
+
+        // Update galaxy stars (differential/chaotic irregular motion + twinkling)
+        for (let i = 0; i < galaxyStars.length; i++) {
+          const star = galaxyStars[i];
+
+          // Gentle differential rotation + irregular non-circular drift
+          star.theta += star.angularVel * dt * speedMult;
+          const irregOffset =
+            Math.sin(state.time * 0.65 + star.irregularPhase) * star.irregularAmp;
+
+          // Slightly elongated irregular orbit radius
+          const radialPulse = 1 + 0.035 * Math.sin(state.time * 0.4 + star.theta * 2 + star.irregularPhase);
+          const effectiveR = star.rDist * radialPulse + irregOffset;
+
+          star.x = Math.cos(star.theta) * effectiveR;
+          star.y = Math.sin(star.theta) * effectiveR * 0.82; // Flattened/irregular projection
+        }
+      }
+
+      /**
+       * Renders the entire scene onto the HTML5 canvas.
+       */
+      function render() {
+        try {
+          ctx.save();
+          ctx.scale(state.dpr, state.dpr);
+
+          // 1. Deep cosmic sky background gradient
+          const bgGrad = ctx.createRadialGradient(
+            state.width * 0.5,
+            state.height * 0.48,
+            Math.min(state.width, state.height) * 0.05,
+            state.width * 0.5,
+            state.height * 0.5,
+            Math.max(state.width, state.height) * 0.78
+          );
+          bgGrad.addColorStop(0, "#0b101b");
+          bgGrad.addColorStop(0.55, "#070a12");
+          bgGrad.addColorStop(1, "#030508");
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, state.width, state.height);
+
+          // Faint distant background specks
+          for (let i = 0; i < backgroundDust.length; i++) {
+            const d = backgroundDust[i];
+            ctx.globalAlpha = d.alpha;
+            ctx.fillStyle = d.color;
+            ctx.beginPath();
+            ctx.arc(d.x * state.width, d.y * state.height, d.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 2. Apply Camera Pan & Zoom centered on screen
+          const centerX = state.width * 0.5 + state.camera.x;
+          const centerY = state.height * 0.5 + state.camera.y;
+
+          ctx.save();
+          ctx.translate(centerX, centerY);
+          ctx.scale(state.camera.zoom, state.camera.zoom);
+
+          // Use additive blending for luminous nebulae and star clusters
+          ctx.globalCompositeOperation = "lighter";
+
+          // 3. Render core & irregular body glow clouds
+          for (let i = 0; i < coreGlowParticles.length; i++) {
+            const c = coreGlowParticles[i];
+            const driftX = Math.cos(state.time * c.orbitSpeed + c.wobblePhase) * c.wobbleAmp;
+            const driftY = Math.sin(state.time * c.orbitSpeed + c.wobblePhase) * c.wobbleAmp;
+            const half = c.size * 0.5;
+
+            ctx.globalAlpha = clamp(c.alpha * (0.85 + 0.15 * state.starFormationRate), 0, 1);
+            ctx.drawImage(c.sprite, c.x + driftX - half, c.y + driftY - half, c.size, c.size);
+          }
+
+          // 4. Render H-II star-forming nebular knots (salmon / pink emission regions)
+          const nebulaStrength = state.nebulaGlow * (0.4 + state.starFormationRate * 0.85);
+          for (let i = 0; i < h2Knots.length; i++) {
+            const knot = h2Knots[i];
+            const kx = knot.bx + Math.cos(state.time * 0.35 + knot.pulsePhase) * knot.driftRadius;
+            const ky = knot.by + Math.sin(state.time * 0.35 + knot.pulsePhase) * knot.driftRadius;
+
+            const pulseScale = 0.85 + 0.25 * Math.sin(state.time * knot.pulseSpeed + knot.pulsePhase);
+            const drawSize = knot.radius * 4.4 * pulseScale;
+            const half = drawSize * 0.5;
+
+            const alpha = clamp(knot.currentActivity * nebulaStrength * 0.65, 0, 0.95);
+            if (alpha > 0.01) {
+              ctx.globalAlpha = alpha;
+              ctx.drawImage(sprites.h2Salmon, kx - half, ky - half, drawSize, drawSize);
+            }
+          }
+
+          // 5. Render Galaxy Stars (Core, Young Blue OB clusters, and Outer Halo)
+          for (let i = 0; i < galaxyStars.length; i++) {
+            const star = galaxyStars[i];
+            const twinkle =
+              0.72 +
+              0.28 * Math.sin(state.time * star.twinkleSpeed + star.twinklePhase);
+
+            // Young blue stars & H-II knots respond more strongly to Star Formation Rate
+            let popBoost = 1.0;
+            if (star.population === "youngBlue") {
+              popBoost = 0.35 + state.starFormationRate * 1.15;
+            } else if (star.population === "core") {
+              popBoost = 0.85 + state.starFormationRate * 0.25;
+            }
+
+            const alpha = clamp(star.baseAlpha * twinkle * popBoost, 0, 1);
+            if (alpha <= 0.02) continue;
+
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = star.color;
+            ctx.beginPath();
+            ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore(); // Exit galaxy camera transform
+
+          // 6. Render Foreground Stars (subtle parallax & optional toggle)
+          if (state.showForeground) {
+            ctx.globalCompositeOperation = "lighter";
+            const maxSpan = Math.max(state.width, state.height);
+
+            for (let i = 0; i < foregroundStars.length; i++) {
+              const fg = foregroundStars[i];
+              const twinkle =
+                0.76 + 0.24 * Math.sin(state.time * 0.6 * fg.twinkleSpeed + fg.twinklePhase);
+
+              // Subtle parallax shift with camera pan & zoom
+              const px =
+                state.width * 0.5 +
+                fg.nx * maxSpan +
+                state.camera.x * 0.22 * fg.parallax;
+              const py =
+                state.height * 0.5 +
+                fg.ny * maxSpan +
+                state.camera.y * 0.22 * fg.parallax;
+
+              const r = fg.radius * clamp(0.85 + state.camera.zoom * 0.15, 0.75, 1.45);
+              ctx.globalAlpha = clamp(fg.baseAlpha * twinkle, 0, 1);
+              ctx.fillStyle = fg.color;
+              ctx.beginPath();
+              ctx.arc(px, py, r, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Delicate 4-point star glow on brightest foreground stars
+              if (fg.hasSpikes && r > 1.6) {
+                ctx.globalAlpha = clamp(fg.baseAlpha * twinkle * 0.35, 0, 0.45);
+                ctx.strokeStyle = fg.color;
+                ctx.lineWidth = 0.7;
+                const spikeLen = r * 3.6;
+                ctx.beginPath();
+                ctx.moveTo(px - spikeLen, py);
+                ctx.lineTo(px + spikeLen, py);
+                ctx.moveTo(px, py - spikeLen);
+                ctx.lineTo(px, py + spikeLen);
+                ctx.stroke();
+              }
+            }
+          }
+
+          ctx.restore();
+        } catch (err) {
+          console.error("Render error:", err);
+        }
+      }
+
+      /**
+       * Main 60fps animation loop.
+       */
+      function animate(timestamp) {
+        if (!state.lastTimestamp) {
+          state.lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - state.lastTimestamp) / 1000;
+        state.lastTimestamp = timestamp;
+
+        // Clamp delta time to prevent jumps when switching tabs
+        const dt = Math.min(rawDt, 0.05);
+
+        updateSimulation(dt);
+        render();
+
+        requestAnimationFrame(animate);
+      }
+
+      /**
+       * Syncs UI slider labels and applies a named preset configuration.
+       */
+      function applyPreset(presetName) {
+        state.activePreset = presetName;
+
+        const activeClasses =
+          "preset-btn py-2 px-1.5 text-[11px] bw-thin tracking-wide bg-white text-black transition-colors";
+        const inactiveClasses =
+          "preset-btn py-2 px-1.5 text-[11px] bw-thin tracking-wide bg-black text-white hover:bg-neutral-900 transition-colors";
+
+        presetReferenceBtn.className = inactiveClasses;
+        presetStarburstBtn.className = inactiveClasses;
+        presetCalmBtn.className = inactiveClasses;
+
+        if (presetName === "reference") {
+          sfrSlider.value = 65;
+          driftSlider.value = 100;
+          nebulaSlider.value = 85;
+          state.showForeground = true;
+          presetReferenceBtn.className = activeClasses;
+          setStatusMessage("Reference look: irregular bar, blue clumps, and H-II knots.");
+        } else if (presetName === "starburst") {
+          sfrSlider.value = 98;
+          driftSlider.value = 145;
+          nebulaSlider.value = 135;
+          state.showForeground = true;
+          presetStarburstBtn.className = activeClasses;
+          setStatusMessage("Burst mode: heightened H-II emission and young blue clusters.");
+        } else if (presetName === "calm") {
+          sfrSlider.value = 30;
+          driftSlider.value = 35;
+          nebulaSlider.value = 55;
+          presetCalmBtn.className = activeClasses;
+          setStatusMessage("Calm mode: slow differential drift and softer nebulae.");
+        }
+
+        syncControlsFromInputs();
+      }
+
+      function syncControlsFromInputs() {
+        const sfrRaw = Number(sfrSlider.value);
+        const driftRaw = Number(driftSlider.value);
+        const nebulaRaw = Number(nebulaSlider.value);
+
+        state.starFormationRate = sfrRaw / 100;
+        state.driftSpeed = driftRaw / 100;
+        state.nebulaGlow = nebulaRaw / 100;
+
+        sfrValue.textContent = `${sfrRaw}%`;
+        driftValue.textContent = `${state.driftSpeed.toFixed(1)}x`;
+        nebulaValue.textContent = `${nebulaRaw}%`;
+
+        foregroundStatus.textContent = state.showForeground ? "ON" : "OFF";
+      }
+
+      function resetCameraView() {
+        state.camera.targetX = 0;
+        state.camera.targetY = 0;
+        state.camera.targetZoom = 1.0;
+        setStatusMessage("View centered on the galaxy.");
+      }
+
+      // Event Listeners: Controls
+      sfrSlider.addEventListener("input", () => {
+        state.activePreset = "custom";
+        syncControlsFromInputs();
+      });
+
+      driftSlider.addEventListener("input", () => {
+        state.activePreset = "custom";
+        syncControlsFromInputs();
+      });
+
+      nebulaSlider.addEventListener("input", () => {
+        state.activePreset = "custom";
+        syncControlsFromInputs();
+      });
+
+      presetReferenceBtn.addEventListener("click", () => applyPreset("reference"));
+      presetStarburstBtn.addEventListener("click", () => applyPreset("starburst"));
+      presetCalmBtn.addEventListener("click", () => applyPreset("calm"));
+
+      foregroundToggleBtn.addEventListener("click", () => {
+        state.showForeground = !state.showForeground;
+        syncControlsFromInputs();
+        setStatusMessage(
+          state.showForeground
+            ? "Foreground field stars enabled."
+            : "Foreground field stars hidden for an isolated galaxy view."
+        );
+      });
+
+      pulseToggleBtn.addEventListener("click", () => {
+        // Trigger a localized starburst pulse across H-II knots
+        for (let i = 0; i < h2Knots.length; i++) {
+          h2Knots[i].burstBoost += rand(0.45, 0.95);
+        }
+        setStatusMessage("Triggered a localized H-II starburst pulse!");
+      });
+
+      resetViewBtn.addEventListener("click", resetCameraView);
+
+      toggleHudBtn.addEventListener("click", () => {
+        state.hudVisible = !state.hudVisible;
+        if (state.hudVisible) {
+          hudPanel.classList.remove("opacity-0", "pointer-events-none");
+          hudBtnText.textContent = "Hide";
+          hudDot.classList.remove("matte-pink-orb--inactive");
+        } else {
+          hudPanel.classList.add("opacity-0", "pointer-events-none");
+          hudBtnText.textContent = "Show";
+          hudDot.classList.add("matte-pink-orb--inactive");
+        }
+      });
+
+      // Event Listeners: Mouse Pan & Wheel Zoom
+      canvas.addEventListener("mousedown", (e) => {
+        state.pointer.isDragging = true;
+        state.pointer.lastX = e.clientX;
+        state.pointer.lastY = e.clientY;
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!state.pointer.isDragging) return;
+        const dx = e.clientX - state.pointer.lastX;
+        const dy = e.clientY - state.pointer.lastY;
+        state.pointer.lastX = e.clientX;
+        state.pointer.lastY = e.clientY;
+
+        state.camera.targetX += dx;
+        state.camera.targetY += dy;
+        state.camera.x += dx;
+        state.camera.y += dy;
+      });
+
+      window.addEventListener("mouseup", () => {
+        state.pointer.isDragging = false;
+      });
+
+      canvas.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+          state.camera.targetZoom = clamp(
+            state.camera.targetZoom * zoomFactor,
+            state.camera.minZoom,
+            state.camera.maxZoom
+          );
+        },
+        { passive: false }
+      );
+
+      // Event Listeners: Touch Pan & Pinch-to-Zoom
+      function getTouchDistance(t1, t2) {
+        return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      }
+
+      canvas.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length === 1) {
+            state.pointer.isDragging = true;
+            state.pointer.lastX = e.touches[0].clientX;
+            state.pointer.lastY = e.touches[0].clientY;
+          } else if (e.touches.length === 2) {
+            state.pointer.isDragging = false;
+            state.pointer.pinchStartDist = getTouchDistance(e.touches[0], e.touches[1]);
+            state.pointer.pinchStartZoom = state.camera.targetZoom;
+          }
+        },
+        { passive: false }
+      );
+
+      canvas.addEventListener(
+        "touchmove",
+        (e) => {
+          e.preventDefault();
+          if (e.touches.length === 1 && state.pointer.isDragging) {
+            const dx = e.touches[0].clientX - state.pointer.lastX;
+            const dy = e.touches[0].clientY - state.pointer.lastY;
+            state.pointer.lastX = e.touches[0].clientX;
+            state.pointer.lastY = e.touches[0].clientY;
+
+            state.camera.targetX += dx;
+            state.camera.targetY += dy;
+            state.camera.x += dx;
+            state.camera.y += dy;
+          } else if (e.touches.length === 2 && state.pointer.pinchStartDist > 0) {
+            const currentDist = getTouchDistance(e.touches[0], e.touches[1]);
+            const scale = currentDist / state.pointer.pinchStartDist;
+            state.camera.targetZoom = clamp(
+              state.pointer.pinchStartZoom * scale,
+              state.camera.minZoom,
+              state.camera.maxZoom
+            );
+          }
+        },
+        { passive: false }
+      );
+
+      canvas.addEventListener("touchend", (e) => {
+        if (e.touches.length === 0) {
+          state.pointer.isDragging = false;
+          state.pointer.pinchStartDist = 0;
+        } else if (e.touches.length === 1) {
+          state.pointer.lastX = e.touches[0].clientX;
+          state.pointer.lastY = e.touches[0].clientY;
+          state.pointer.isDragging = true;
+        }
+      });
+
+      // Double-click to reset camera
+      canvas.addEventListener("dblclick", resetCameraView);
+
+      // Resize handler
+      window.addEventListener("resize", resizeCanvas);
+
+      // Initialize simulation on load
+      window.addEventListener("load", () => {
+        syncControlsFromInputs();
+        resizeCanvas();
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
