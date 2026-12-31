@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Callisto — Interactive 3D Planetary Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@100;300;400&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      border-radius: 0px !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      font-family: 'Inter', sans-serif;
+      color: #ffffff;
+    }
+    h1, h2, h3, .heading-font {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Custom hand-drawn triangle slider track & control */
+    .triangle-slider {
+      position: relative;
+      width: 100%;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .triangle-slider-track {
+      position: relative;
+      width: 100%;
+      height: 1px;
+      background: #ffffff;
+      pointer-events: none;
+    }
+    .triangle-thumb {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      transition: transform 0.08s ease;
+    }
+    .triangle-slider:hover .triangle-thumb,
+    .triangle-slider.dragging .triangle-thumb {
+      transform: translate(-50%, -50%) scale(1.12);
+    }
+
+    /* Sharp rectangular black-and-white panels */
+    .bw-panel {
+      background: #000000;
+      border: 1px solid #ffffff;
+      color: #ffffff;
+    }
+
+    /* Simple surface feature markers */
+    .marker-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      pointer-events: auto;
+    }
+    .marker-dot {
+      width: 8px;
+      height: 8px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      flex-shrink: 0;
+    }
+    .marker-label {
+      margin-left: 6px;
+      padding: 2px 6px;
+      background: #000000;
+      border: 1px solid #ffffff;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 400;
+      white-space: nowrap;
+    }
+    .marker-pin:hover .marker-label,
+    .marker-pin.active .marker-label {
+      background: #ffffff;
+      color: #000000;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #000000;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black transition-opacity duration-500">
+    <p class="text-xs uppercase tracking-wider text-white">Loading Callisto...</p>
+  </div>
+
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Container for projected 3D surface callouts -->
+  <div id="markers-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Top Bar -->
+  <header class="fixed top-4 left-4 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none">
+    <div class="pointer-events-auto">
+      <h1 class="heading-font text-4xl sm:text-5xl tracking-wide text-white leading-none">Callisto</h1>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="toggle-info-btn" class="bw-panel hover:bg-white hover:text-black text-white text-xs px-3 py-2 transition cursor-pointer">
+        Data
+      </button>
+      <button id="toggle-controls-btn" class="bw-panel hover:bg-white hover:text-black text-white text-xs px-3 py-2 transition cursor-pointer">
+        Controls
+      </button>
+    </div>
+  </header>
+
+  <!-- Simple Data & Feature Panel -->
+  <aside id="info-panel" class="fixed top-16 right-3 z-20 w-[calc(100vw-1.5rem)] sm:w-72 bw-panel p-3 max-h-[65vh] overflow-y-auto">
+    <div class="border-b border-white pb-1.5 mb-2.5">
+      <h2 class="heading-font text-sm uppercase tracking-widest text-white">Callisto</h2>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 text-xs mb-3">
+      <div class="border border-white p-2">
+        <div class="text-[11px] text-neutral-300">Diameter</div>
+        <div class="text-white font-medium mt-0.5">4,821 km</div>
+      </div>
+      <div class="border border-white p-2">
+        <div class="text-[11px] text-neutral-300">Orbit</div>
+        <div class="text-white font-medium mt-0.5">16.7 days</div>
+      </div>
+      <div class="border border-white p-2">
+        <div class="text-[11px] text-neutral-300">Temp</div>
+        <div class="text-white font-medium mt-0.5">134 K</div>
+      </div>
+      <div class="border border-white p-2">
+        <div class="text-[11px] text-neutral-300">Ocean</div>
+        <div class="text-white font-medium mt-0.5">~100–150 km</div>
+      </div>
+    </div>
+
+    <!-- Selected Landmark -->
+    <div id="feature-detail-card" class="border border-white p-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span id="feature-title" class="text-xs font-semibold text-white">Burr Crater</span>
+        <span id="feature-type" class="text-[10px] text-neutral-300">Crater</span>
+      </div>
+      <p id="feature-desc" class="text-xs text-neutral-200 mt-1.5 leading-snug">
+        Bright crater with radiating icy ejecta.
+      </p>
+      <div id="feature-coords" class="text-[11px] text-neutral-300 mt-1.5 font-mono">42.0° S, 12.0° E</div>
+    </div>
+  </aside>
+
+  <!-- Bottom Controls Bar -->
+  <section id="controls-panel" class="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-20 bw-panel p-3 w-auto sm:w-[620px] max-w-[calc(100vw-1.5rem)]">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+      <!-- Solar Angle Triangle Slider -->
+      <div>
+        <div class="flex justify-between text-xs mb-0.5">
+          <span class="text-white">Sun Angle</span>
+          <span id="sun-angle-val" class="text-white font-mono">18°</span>
+        </div>
+        <div id="sun-angle-slider" class="triangle-slider" role="slider" tabindex="0" aria-label="Sun Angle" aria-valuemin="-150" aria-valuemax="150" aria-valuenow="18">
+          <div class="triangle-slider-track"></div>
+          <svg class="triangle-thumb" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <!-- Hand-drawn slightly irregular triangle outline & fill -->
+            <path d="M12.3 3.4 L21.1 19.6 L2.7 19.2 Z" fill="#000000" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M11.8 4.8 L19.6 18.7 L4.2 18.4" stroke="#ffffff" stroke-width="0.65" opacity="0.65" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Rotation Speed Triangle Slider -->
+      <div>
+        <div class="flex justify-between text-xs mb-0.5">
+          <span class="text-white">Rotation</span>
+          <span id="rot-speed-val" class="text-white font-mono">0.35x</span>
+        </div>
+        <div id="rot-speed-slider" class="triangle-slider" role="slider" tabindex="0" aria-label="Rotation" aria-valuemin="0" aria-valuemax="2.5" aria-valuenow="0.35">
+          <div class="triangle-slider-track"></div>
+          <svg class="triangle-thumb" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M11.7 3.2 L20.8 19.3 L3.1 19.5 Z" fill="#000000" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M12.2 4.9 L19.2 18.5 L4.6 18.6" stroke="#ffffff" stroke-width="0.65" opacity="0.65" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Toggle Buttons -->
+      <div class="flex items-center justify-between sm:justify-end gap-2">
+        <button id="toggle-markers-btn" class="flex-1 sm:flex-initial px-2.5 py-1.5 text-xs border border-white bg-white text-black hover:bg-black hover:text-white transition cursor-pointer">
+          Pins: ON
+        </button>
+        <button id="toggle-jupiter-btn" class="flex-1 sm:flex-initial px-2.5 py-1.5 text-xs border border-white bg-white text-black hover:bg-black hover:text-white transition cursor-pointer">
+          Jupiter: ON
+        </button>
+        <button id="reset-view-btn" class="px-2.5 py-1.5 text-xs border border-white bg-black text-white hover:bg-white hover:text-black transition cursor-pointer">
+          Reset
+        </button>
+      </div>
+    </div>
+    <div class="text-[11px] text-neutral-300 mt-2 pt-1.5 border-t border-white flex items-center justify-between">
+      <span>Drag to rotate &bull; Scroll to zoom</span>
+      <span id="zoom-readout" class="font-mono text-white">1.0x</span>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * Callisto 3D Simulation
+     * Synthesizes procedural high-resolution albedo, bump, and roughness textures
+     * matching Callisto's dark reddish-brown, olive-gray, and charcoal-slate crust
+     * densely covered with bright white/icy impact craters, ejecta rays, and multi-ring basins.
+     */
+
+    // Deterministic Pseudo-Random Number Generator (Mulberry32) so craters & landmarks align reliably
+    function createPRNG(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // 3D Value Noise on the unit sphere so equirectangular maps have zero seam at +/-180 deg longitude
+    class SphericalNoise {
+      constructor(seed = 1337) {
+        const rand = createPRNG(seed);
+        this.perm = new Uint8Array(512);
+        const p = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) p[i] = i;
+        for (let i = 255; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          const tmp = p[i];
+          p[i] = p[j];
+          p[j] = tmp;
+        }
+        for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
+      }
+
+      fade(t) {
+        return t * t * t * (t * (t * 6 - 15) + 10);
+      }
+
+      lerp(a, b, t) {
+        return a + t * (b - a);
+      }
+
+      hash(x, y, z) {
+        const X = x & 255;
+        const Y = y & 255;
+        const Z = z & 255;
+        return this.perm[this.perm[this.perm[X] + Y] + Z] / 255;
+      }
+
+      noise3D(x, y, z) {
+        const xi = Math.floor(x);
+        const yi = Math.floor(y);
+        const zi = Math.floor(z);
+        const xf = x - xi;
+        const yf = y - yi;
+        const zf = z - zi;
+        const u = this.fade(xf);
+        const v = this.fade(yf);
+        const w = this.fade(zf);
+
+        const c000 = this.hash(xi, yi, zi);
+        const c100 = this.hash(xi + 1, yi, zi);
+        const c010 = this.hash(xi, yi + 1, zi);
+        const c110 = this.hash(xi + 1, yi + 1, zi);
+        const c001 = this.hash(xi, yi, zi + 1);
+        const c101 = this.hash(xi + 1, yi, zi + 1);
+        const c011 = this.hash(xi, yi + 1, zi + 1);
+        const c111 = this.hash(xi + 1, yi + 1, zi + 1);
+
+        const x00 = this.lerp(c000, c100, u);
+        const x10 = this.lerp(c010, c110, u);
+        const x01 = this.lerp(c001, c101, u);
+        const x11 = this.lerp(c011, c111, u);
+
+        const y0 = this.lerp(x00, x10, v);
+        const y1 = this.lerp(x01, x11, v);
+
+        return this.lerp(y0, y1, w);
+      }
+
+      fbm(x, y, z, octaves = 5) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * this.noise3D(x * freq, y * freq, z * freq);
+          freq *= 2.05;
+          amp *= 0.5;
+        }
+        return value;
+      }
+    }
+
+    // Major geological features on Callisto (lat/lon in degrees)
+    const CALLISTO_FEATURES = [
+      {
+        id: 'valhalla',
+        name: 'Valhalla',
+        type: 'Basin',
+        lat: 15.0,
+        lon: -56.0,
+        desc: 'Large multi-ring impact basin with concentric rings.'
+      },
+      {
+        id: 'asgard',
+        name: 'Asgard',
+        type: 'Basin',
+        lat: 32.0,
+        lon: -140.0,
+        desc: 'Multi-ring basin with a bright central crater.'
+      },
+      {
+        id: 'burr',
+        name: 'Burr Crater',
+        type: 'Crater',
+        lat: -42.0,
+        lon: 12.0,
+        desc: 'Bright crater with radiating icy ejecta.'
+      },
+      {
+        id: 'lofn',
+        name: 'Lofn Crater',
+        type: 'Crater',
+        lat: -56.5,
+        lon: -22.0,
+        desc: 'Shallow impact crater with a bright icy floor.'
+      },
+      {
+        id: 'gipul',
+        name: 'Gipul Catena',
+        type: 'Crater Chain',
+        lat: 68.0,
+        lon: -54.0,
+        desc: 'Linear chain of impact craters.'
+      }
+    ];
+
+    /**
+     * Generates procedural high-resolution equirectangular textures for Callisto:
+     * - Albedo map (color)
+     * - Bump map (surface relief)
+     * - Roughness map (icy crater interiors are smoother than dusty regolith)
+     */
+    function generateCallistoTextures(width = 2048, height = 1024) {
+      const albedoCanvas = document.createElement('canvas');
+      albedoCanvas.width = width;
+      albedoCanvas.height = height;
+      const aCtx = albedoCanvas.getContext('2d');
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = width;
+      bumpCanvas.height = height;
+      const bCtx = bumpCanvas.getContext('2d');
+
+      const roughCanvas = document.createElement('canvas');
+      roughCanvas.width = width;
+      roughCanvas.height = height;
+      const rCtx = roughCanvas.getContext('2d');
+
+      const aImg = aCtx.createImageData(width, height);
+      const bImg = bCtx.createImageData(width, height);
+      const rImg = rCtx.createImageData(width, height);
+
+      const aData = aImg.data;
+      const bData = bImg.data;
+      const rData = rImg.data;
+
+      const noise1 = new SphericalNoise(4021);
+      const noise2 = new SphericalNoise(8819);
+      const noise3 = new SphericalNoise(1923);
+
+      // Step 1: Base mottled dark terrain (reddish-brown, olive-gray, charcoal-slate)
+      for (let y = 0; y < height; y++) {
+        const v = y / height;
+        const theta = v * Math.PI; // 0 (north pole) to PI (south pole)
+        const sinT = Math.sin(theta);
+        const cosT = Math.cos(theta);
+
+        for (let x = 0; x < width; x++) {
+          const u = x / width;
+          const phi = u * Math.PI * 2; // 0 to 2PI
+
+          // Unit sphere coordinates
+          const sx = sinT * Math.cos(phi);
+          const sy = cosT;
+          const sz = sinT * Math.sin(phi);
+
+          // Multi-scale spherical fBm for regional color mottling
+          const nMacro = noise1.fbm(sx * 2.4, sy * 2.4, sz * 2.4, 5);
+          const nMeso = noise2.fbm(sx * 6.5 + 3.1, sy * 6.5 - 1.4, sz * 6.5 + 2.2, 4);
+          const nMicro = noise3.fbm(sx * 24.0, sy * 24.0, sz * 24.0, 3);
+
+          // Blend between warm dusty reddish-brown (left side of reference),
+          // muted olive-taupe (upper right), and dark charcoal-slate (lower right)
+          const warmMask = Math.max(0, Math.min(1, (nMacro - 0.32) * 2.4 + (0.25 - sx * 0.25)));
+          const oliveMask = Math.max(0, Math.min(1, (nMeso - 0.38) * 2.2 + (sy * 0.22)));
+          const darkSlateMask = Math.max(0, Math.min(1, (0.55 - nMacro) * 1.9 + (-sy * 0.25)));
+
+          // Base dark silicate-ice regolith RGB
+          let r = 64 + nMicro * 26;
+          let g = 58 + nMicro * 24;
+          let b = 55 + nMicro * 22;
+
+          // Reddish-brown dusty regions
+          r += warmMask * 44;
+          g += warmMask * 21;
+          b += warmMask * 14;
+
+          // Muted olive-gray highlands
+          r += oliveMask * 28;
+          g += oliveMask * 32;
+          b += oliveMask * 18;
+
+          // Deep charcoal / cool slate regions (prominent in lower right of reference)
+          r -= darkSlateMask * 24;
+          g -= darkSlateMask * 18;
+          b -= darkSlateMask * 10;
+
+          // Fine granular dust speckling
+          const grain = (noise3.noise3D(sx * 68, sy * 68, sz * 68) - 0.5) * 18;
+          r = Math.max(16, Math.min(245, r + grain));
+          g = Math.max(16, Math.min(245, g + grain));
+          b = Math.max(18, Math.min(245, b + grain));
+
+          const idx = (y * width + x) * 4;
+          aData[idx] = r;
+          aData[idx + 1] = g;
+          aData[idx + 2] = b;
+          aData[idx + 3] = 255;
+
+          const bumpVal = Math.max(0, Math.min(255, Math.floor(115 + (nMeso - 0.5) * 45 + grain * 0.8)));
+          bData[idx] = bumpVal;
+          bData[idx + 1] = bumpVal;
+          bData[idx + 2] = bumpVal;
+          bData[idx + 3] = 255;
+
+          // Dark regolith is rough (~230)
+          rData[idx] = 232;
+          rData[idx + 1] = 232;
+          rData[idx + 2] = 232;
+          rData[idx + 3] = 255;
+        }
+      }
+
+      aCtx.putImageData(aImg, 0, 0);
+      bCtx.putImageData(bImg, 0, 0);
+      rCtx.putImageData(rImg, 0, 0);
+
+      // Helper to convert lat/lon (degrees) to canvas (x, y)
+      // Note: Three.js SphereGeometry maps u=0 to -X, u=0.5 to +X, etc.
+      function latLonToXY(lat, lon) {
+        const u = ((lon + 180) % 360) / 360;
+        const v = (90 - lat) / 180;
+        return { x: u * width, y: v * height };
+      }
+
+      // Draw wrapped across horizontal seam (x - width, x, x + width)
+      function drawWrapped(ctx, drawFn, x, y, radius) {
+        drawFn(ctx, x, y);
+        if (x - radius < 0) drawFn(ctx, x + width, y);
+        if (x + radius > width) drawFn(ctx, x - width, y);
+      }
+
+      // Step 2: Paint Multi-Ring Basins (Valhalla & Asgard)
+      function paintMultiRingBasin(lat, lon, maxRadiusPx, ringCount, brightness) {
+        const { x, y } = latLonToXY(lat, lon);
+        const latScale = 1 / Math.max(0.28, Math.cos((lat * Math.PI) / 180));
+
+        const renderAlbedo = (ctx, cx, cy) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(latScale, 1);
+
+          // Bright central palimpsest glow
+          const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, maxRadiusPx * 0.26);
+          coreGrad.addColorStop(0, `rgba(245, 243, 238, ${brightness})`);
+          coreGrad.addColorStop(0.55, `rgba(215, 208, 198, ${brightness * 0.55})`);
+          coreGrad.addColorStop(1, 'rgba(180, 172, 162, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, maxRadiusPx * 0.26, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Concentric fracture rings
+          for (let i = 1; i <= ringCount; i++) {
+            const r = maxRadiusPx * (0.24 + (i / ringCount) * 0.76);
+            const alpha = (1 - i / (ringCount + 2)) * 0.22 * brightness;
+            ctx.strokeStyle = `rgba(225, 220, 212, ${alpha})`;
+            ctx.lineWidth = Math.max(1.2, (1 - i / ringCount) * 3.0);
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(28, 26, 24, ${alpha * 0.9})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, r + 2.2, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+
+        const renderBump = (ctx, cx, cy) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(latScale, 1);
+          for (let i = 1; i <= ringCount; i++) {
+            const r = maxRadiusPx * (0.24 + (i / ringCount) * 0.76);
+            const alpha = (1 - i / (ringCount + 1)) * 0.35;
+            ctx.strokeStyle = `rgba(210, 210, 210, ${alpha})`;
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+
+        drawWrapped(aCtx, renderAlbedo, x, y, maxRadiusPx * latScale);
+        drawWrapped(bCtx, renderBump, x, y, maxRadiusPx * latScale);
+      }
+
+      // Valhalla Multi-Ring Basin & Asgard Basin
+      paintMultiRingBasin(15.0, -56.0, 235, 16, 0.78);
+      paintMultiRingBasin(32.0, -140.0, 145, 11, 0.72);
+      // Secondary ancient palimpsests
+      paintMultiRingBasin(-18.0, 95.0, 125, 9, 0.65);
+      paintMultiRingBasin(42.0, 48.0, 110, 8, 0.62);
+
+      // Step 3: Dense impact craters (Thousands of bright white/icy craters of varying age & size)
+      const rand = createPRNG(202604);
+
+      function paintCrater(x, y, lat, radius, isFreshRayCrater = false, rayStrength = 1.0) {
+        const latScale = 1 / Math.max(0.25, Math.cos((lat * Math.PI) / 180));
+        const maxBound = (isFreshRayCrater ? radius * 7.5 : radius * 2.2) * latScale;
+
+        const renderAlbedo = (ctx, cx, cy) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(latScale, 1);
+
+          // Radiating bright icy ejecta rays for fresh impacts
+          if (isFreshRayCrater) {
+            const rayCount = Math.floor(14 + rand() * 18);
+            const maxRayLen = radius * (4.2 + rand() * 4.5) * rayStrength;
+            for (let rIdx = 0; rIdx < rayCount; rIdx++) {
+              const angle = (rIdx / rayCount) * Math.PI * 2 + (rand() - 0.5) * 0.28;
+              const len = maxRayLen * (0.45 + rand() * 0.65);
+              const spread = (0.04 + rand() * 0.08) * (radius / 8 + 0.6);
+
+              ctx.save();
+              ctx.rotate(angle);
+              const rayGrad = ctx.createLinearGradient(radius * 0.7, 0, len, 0);
+              rayGrad.addColorStop(0, `rgba(255, 255, 255, ${0.85 * rayStrength})`);
+              rayGrad.addColorStop(0.35, `rgba(240, 244, 250, ${0.42 * rayStrength})`);
+              rayGrad.addColorStop(1, 'rgba(220, 230, 240, 0)');
+
+              ctx.fillStyle = rayGrad;
+              ctx.beginPath();
+              ctx.moveTo(radius * 0.6, -radius * 0.15);
+              ctx.lineTo(len, -len * spread);
+              ctx.lineTo(len * 0.92, 0);
+              ctx.lineTo(len, len * spread);
+              ctx.lineTo(radius * 0.6, radius * 0.15);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+
+            // Continuous bright ejecta blanket around crater
+            const blanketGrad = ctx.createRadialGradient(0, 0, radius * 0.7, 0, 0, radius * 2.6);
+            blanketGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+            blanketGrad.addColorStop(0.45, 'rgba(242, 245, 248, 0.55)');
+            blanketGrad.addColorStop(1, 'rgba(225, 232, 240, 0)');
+            ctx.fillStyle = blanketGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius * 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Subtle dusty/icy halo around regular craters
+            const haloGrad = ctx.createRadialGradient(0, 0, radius * 0.75, 0, 0, radius * 1.65);
+            haloGrad.addColorStop(0, 'rgba(215, 212, 206, 0.35)');
+            haloGrad.addColorStop(1, 'rgba(180, 175, 168, 0)');
+            ctx.fillStyle = haloGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius * 1.65, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Bright white/icy crater floor & rim (characteristic of Callisto's excavated ice)
+          const brightness = isFreshRayCrater ? 1.0 : 0.45 + rand() * 0.52;
+          const tintR = Math.floor(230 + brightness * 25);
+          const tintG = Math.floor(228 + brightness * 25);
+          const tintB = Math.floor(225 + brightness * 28);
+
+          const bowlGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+          bowlGrad.addColorStop(0, `rgba(${tintR}, ${tintG}, ${tintB}, ${0.82 * brightness})`);
+          bowlGrad.addColorStop(0.72, `rgba(${tintR - 15}, ${tintG - 15}, ${tintB - 12}, ${0.9 * brightness})`);
+          bowlGrad.addColorStop(0.92, `rgba(255, 255, 255, ${0.95 * brightness})`);
+          bowlGrad.addColorStop(1, 'rgba(40, 38, 36, 0.35)');
+
+          ctx.fillStyle = bowlGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        };
+
+        const renderBump = (ctx, cx, cy) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(latScale, 1);
+
+          // Bowl depression (darker) + raised rim (brighter)
+          const bGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.25);
+          bGrad.addColorStop(0, 'rgba(45, 45, 45, 0.65)');
+          bGrad.addColorStop(0.68, 'rgba(85, 85, 85, 0.45)');
+          bGrad.addColorStop(0.88, 'rgba(235, 235, 235, 0.75)');
+          bGrad.addColorStop(1, 'rgba(128, 128, 128, 0)');
+
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius * 1.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+
+        const renderRough = (ctx, cx, cy) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(latScale, 1);
+          // Exposed ice inside craters is noticeably smoother (lower roughness value)
+          const rGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.1);
+          rGrad.addColorStop(0, 'rgba(120, 120, 120, 0.7)');
+          rGrad.addColorStop(1, 'rgba(230, 230, 230, 0)');
+          ctx.fillStyle = rGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+
+        drawWrapped(aCtx, renderAlbedo, x, y, maxBound);
+        drawWrapped(bCtx, renderBump, x, y, maxBound);
+        drawWrapped(rCtx, renderRough, x, y, maxBound);
+      }
+
+      // Layer A: 3,600 small-to-medium bright icy craters saturating the crust
+      for (let i = 0; i < 3600; i++) {
+        // Uniform spherical distribution
+        const u = rand();
+        const v = rand();
+        const lon = u * 360 - 180;
+        const lat = (Math.acos(2 * v - 1) * 180) / Math.PI - 90;
+        const { x, y } = latLonToXY(lat, lon);
+
+        // Power-law radius distribution (many small craters, fewer medium ones)
+        const r = 1.1 + Math.pow(rand(), 3.6) * 11.5;
+        paintCrater(x, y, lat, r, false, 0);
+      }
+
+      // Layer B: 140 larger prominent craters & crisp icy spots
+      for (let i = 0; i < 140; i++) {
+        const u = rand();
+        const v = rand();
+        const lon = u * 360 - 180;
+        const lat = (Math.acos(2 * v - 1) * 180) / Math.PI - 90;
+        const { x, y } = latLonToXY(lat, lon);
+
+        const r = 6.0 + Math.pow(rand(), 2.2) * 14.0;
+        const isRay = rand() > 0.72;
+        paintCrater(x, y, lat, r, isRay, 0.55 + rand() * 0.45);
+      }
+
+      // Layer C: Named landmark craters (Burr bright ray crater near bottom center, Lofn, Gipul Catena)
+      // Burr Crater (prominent bright ejecta ray crater seen in lower center of reference image)
+      const burrPos = latLonToXY(-42.0, 12.0);
+      paintCrater(burrPos.x, burrPos.y, -42.0, 15.5, true, 1.45);
+
+      // Lofn Crater
+      const lofnPos = latLonToXY(-56.5, -22.0);
+      paintCrater(lofnPos.x, lofnPos.y, -56.5, 22.0, true, 0.95);
+
+      // Secondary prominent ray craters matching reference distribution
+      const extraRays = [
+        { lat: 24.0, lon: 68.0, r: 13.0, s: 1.15 },
+        { lat: -12.0, lon: -95.0, r: 11.5, s: 1.0 },
+        { lat: 46.0, lon: -18.0, r: 10.5, s: 0.95 },
+        { lat: -28.0, lon: 135.0, r: 12.5, s: 1.1 }
+      ];
+      extraRays.forEach((cr) => {
+        const p = latLonToXY(cr.lat, cr.lon);
+        paintCrater(p.x, p.y, cr.lat, cr.r, true, cr.s);
+      });
+
+      // Gipul Catena (linear chain of ~14 overlapping bright craters)
+      for (let c = 0; c < 14; c++) {
+        const t = c / 13;
+        const cLat = 64.0 + t * 7.5;
+        const cLon = -62.0 + t * 18.0;
+        const p = latLonToXY(cLat, cLon);
+        paintCrater(p.x, p.y, cLat, 4.2 + Math.sin(t * Math.PI) * 2.4, false, 0);
+      }
+
+      const albedoTex = new THREE.CanvasTexture(albedoCanvas);
+      albedoTex.anisotropy = 8;
+
+      const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+      bumpTex.anisotropy = 8;
+
+      const roughTex = new THREE.CanvasTexture(roughCanvas);
+      roughTex.anisotropy = 8;
+
+      return { albedoTex, bumpTex, roughTex };
+    }
+
+    // Global Three.js scene variables
+    let scene, camera, renderer;
+    let callistoGroup, callistoMesh, atmosphereMesh;
+    let jupiterGroup, starField;
+    let sunLight, rimLight, ambientLight;
+
+    // Interactive camera orbit state
+    let targetYaw = -0.25;
+    let targetPitch = 0.08;
+    let currentYaw = -0.25;
+    let currentPitch = 0.08;
+    let targetDistance = 6.2;
+    let currentDistance = 6.2;
+
+    let isDragging = false;
+    let prevPointerX = 0;
+    let prevPointerY = 0;
+    let initialPinchDist = null;
+
+    // Simulation parameters
+    let autoRotationSpeed = 0.35;
+    let showMarkers = true;
+    let showJupiter = true;
+    let activeFeatureId = 'burr';
+
+    const markerElements = [];
+
+    function initSimulation() {
+      const container = document.getElementById('canvas-container');
+
+      // 1. Scene & Camera
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x020307);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 0, currentDistance);
+
+      // 2. WebGL Renderer
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      // 3. Lighting (Solar directional light + subtle Jupiter-shine rim light)
+      ambientLight = new THREE.AmbientLight(0x1b2234, 0.22);
+      scene.add(ambientLight);
+
+      sunLight = new THREE.DirectionalLight(0xfff8ee, 2.35);
+      updateSunDirection(18);
+      scene.add(sunLight);
+
+      // Subtle warm reflected light from Jupiter on the night/limb side
+      rimLight = new THREE.DirectionalLight(0xc89d74, 0.28);
+      rimLight.position.set(-8, 3, -6);
+      scene.add(rimLight);
+
+      // 4. Deep Space Starfield
+      createStarfield();
+
+      // 5. Distant Jupiter & Orbital Context
+      createDistantJupiter();
+
+      // 6. Callisto Globe with Procedural Textures
+      callistoGroup = new THREE.Group();
+      scene.add(callistoGroup);
+
+      const textures = generateCallistoTextures(2048, 1024);
+
+      const sphereGeo = new THREE.SphereGeometry(2.0, 128, 96);
+      const callistoMat = new THREE.MeshStandardMaterial({
+        map: textures.albedoTex,
+        bumpMap: textures.bumpTex,
+        bumpScale: 0.028,
+        roughnessMap: textures.roughTex,
+        roughness: 0.88,
+        metalness: 0.04
+      });
+
+      callistoMesh = new THREE.Mesh(sphereGeo, callistoMat);
+      // Slight axial tilt
+      callistoGroup.rotation.z = THREE.MathUtils.degToRad(3.2);
+      callistoGroup.add(callistoMesh);
+
+      // Ultra-subtle limb scattering halo (matching the soft optical edge in the reference image)
+      const limbGeo = new THREE.SphereGeometry(2.035, 64, 48);
+      const limbMat = new THREE.ShaderMaterial({
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          sunDir: { value: sunLight.position.clone().normalize() }
+        },
+        vertexShader: `
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          void main() {
+            vNormal = normalize(normalMatrix * normal);
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vNormal;
+          varying vec3 vWorldPos;
+          uniform vec3 sunDir;
+          void main() {
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            float rim = pow(0.65 - dot(vNormal, viewDir), 3.2);
+            float sunFacing = smoothstep(-0.35, 0.75, dot(normalize(vWorldPos), sunDir));
+            gl_FragColor = vec4(0.75, 0.82, 0.92, rim * 0.28 * sunFacing);
+          }
+        `
+      });
+      atmosphereMesh = new THREE.Mesh(limbGeo, limbMat);
+      callistoGroup.add(atmosphereMesh);
+
+      // 7. Create Surface Feature Callout Markers
+      createSurfaceMarkers();
+      selectFeature('burr');
+
+      // 8. Bind Events & UI Controls
+      setupInteractions();
+
+      // Fade out loading overlay smoothly
+      setTimeout(() => {
+        const loader = document.getElementById('loading-overlay');
+        loader.style.opacity = '0';
+        setTimeout(() => loader.remove(), 700);
+      }, 150);
+
+      // Start render loop
+      animate();
+    }
+
+    function createStarfield() {
+      const starCount = 2800;
+      const positions = new Float32Array(starCount * 3);
+      const colors = new Float32Array(starCount * 3);
+      const rand = createPRNG(99123);
+
+      for (let i = 0; i < starCount; i++) {
+        const u = rand();
+        const v = rand();
+        const theta = u * 2.0 * Math.PI;
+        const phi = Math.acos(2.0 * v - 1.0);
+        const radius = 140 + rand() * 180;
+
+        positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = radius * Math.cos(phi);
+        positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+        const brightness = 0.45 + rand() * 0.55;
+        const tint = rand();
+        if (tint > 0.82) {
+          // Warm star
+          colors[i * 3] = brightness;
+          colors[i * 3 + 1] = brightness * 0.88;
+          colors[i * 3 + 2] = brightness * 0.72;
+        } else if (tint < 0.2) {
+          // Blue-white star
+          colors[i * 3] = brightness * 0.82;
+          colors[i * 3 + 1] = brightness * 0.9;
+          colors[i * 3 + 2] = brightness;
+        } else {
+          colors[i * 3] = brightness;
+          colors[i * 3 + 1] = brightness;
+          colors[i * 3 + 2] = brightness;
+        }
+      }
+
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const starMat = new THREE.PointsMaterial({
+        size: 0.55,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        sizeAttenuation: true
+      });
+
+      starField = new THREE.Points(starGeo, starMat);
+      scene.add(starField);
+    }
+
+    function createDistantJupiter() {
+      jupiterGroup = new THREE.Group();
+      jupiterGroup.position.set(-48, 16, -95);
+      scene.add(jupiterGroup);
+
+      // Procedural banded Jupiter canvas texture
+      const jCanvas = document.createElement('canvas');
+      jCanvas.width = 512;
+      jCanvas.height = 256;
+      const ctx = jCanvas.getContext('2d');
+
+      const bandColors = [
+        '#6e5d4f', '#9c836a', '#c9b396', '#8c583a', '#d8c7b0',
+        '#a87654', '#e0d2be', '#7d5239', '#bfa78a', '#594b3f'
+      ];
+      for (let y = 0; y < 256; y++) {
+        const idx = Math.floor((y / 256) * bandColors.length);
+        ctx.fillStyle = bandColors[idx % bandColors.length];
+        ctx.fillRect(0, y, 512, 1);
+      }
+      // Subtle Great Red Spot hint
+      ctx.fillStyle = 'rgba(176, 78, 48, 0.75)';
+      ctx.beginPath();
+      ctx.ellipse(310, 162, 22, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const jTex = new THREE.CanvasTexture(jCanvas);
+      const jGeo = new THREE.SphereGeometry(7.2, 48, 36);
+      const jMat = new THREE.MeshStandardMaterial({
+        map: jTex,
+        roughness: 0.85,
+        metalness: 0.0
+      });
+      const jMesh = new THREE.Mesh(jGeo, jMat);
+      jMesh.scale.set(1, 0.935, 1); // Oblate spheroid
+      jupiterGroup.add(jMesh);
+
+      // Warm atmospheric glow around distant Jupiter
+      const glowCanvas = document.createElement('canvas');
+      glowCanvas.width = 128;
+      glowCanvas.height = 128;
+      const gCtx = glowCanvas.getContext('2d');
+      const grad = gCtx.createRadialGradient(64, 64, 12, 64, 64, 64);
+      grad.addColorStop(0, 'rgba(235, 195, 145, 0.42)');
+      grad.addColorStop(0.5, 'rgba(210, 160, 110, 0.14)');
+      grad.addColorStop(1, 'rgba(210, 160, 110, 0)');
+      gCtx.fillStyle = grad;
+      gCtx.fillRect(0, 0, 128, 128);
+
+      const spriteMat = new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(glowCanvas),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false
+      });
+      const glowSprite = new THREE.Sprite(spriteMat);
+      glowSprite.scale.set(34, 34, 1);
+      jupiterGroup.add(glowSprite);
+    }
+
+    function updateSunDirection(angleDeg) {
+      const rad = THREE.MathUtils.degToRad(angleDeg);
+      const x = Math.sin(rad) * 14;
+      const z = Math.cos(rad) * 14;
+      const y = 3.2;
+      sunLight.position.set(x, y, z);
+      if (atmosphereMesh && atmosphereMesh.material.uniforms) {
+        atmosphereMesh.material.uniforms.sunDir.value.copy(sunLight.position).normalize();
+      }
+    }
+
+    // Convert lat/lon (degrees) to local 3D Cartesian coordinates on Callisto's sphere (radius = 2.0)
+    function latLonToVector3(lat, lon, radius = 2.0) {
+      const phi = THREE.MathUtils.degToRad(90 - lat);
+      const theta = THREE.MathUtils.degToRad(lon + 180);
+      const x = -radius * Math.sin(phi) * Math.cos(theta);
+      const y = radius * Math.cos(phi);
+      const z = radius * Math.sin(phi) * Math.sin(theta);
+      return new THREE.Vector3(x, y, z);
+    }
+
+    function createSurfaceMarkers() {
+      const layer = document.getElementById('markers-layer');
+      layer.innerHTML = '';
+      markerElements.length = 0;
+
+      CALLISTO_FEATURES.forEach((feat) => {
+        const el = document.createElement('div');
+        el.className = 'marker-pin flex items-center cursor-pointer';
+        el.dataset.id = feat.id;
+        el.innerHTML = `
+          <div class="marker-dot"></div>
+          <div class="marker-label">${feat.name}</div>
+        `;
+
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectFeature(feat.id);
+        });
+
+        layer.appendChild(el);
+        markerElements.push({
+          feature: feat,
+          el,
+          localPos: latLonToVector3(feat.lat, feat.lon, 2.01)
+        });
+      });
+    }
+
+    function selectFeature(id) {
+      activeFeatureId = id;
+      const feat = CALLISTO_FEATURES.find((f) => f.id === id);
+      if (!feat) return;
+
+      document.getElementById('feature-title').textContent = feat.name;
+      document.getElementById('feature-type').textContent = feat.type;
+      document.getElementById('feature-desc').textContent = feat.desc;
+      const latDir = feat.lat >= 0 ? 'N' : 'S';
+      const lonDir = feat.lon >= 0 ? 'E' : 'W';
+      document.getElementById('feature-coords').textContent =
+        `${Math.abs(feat.lat).toFixed(1)}° ${latDir}, ${Math.abs(feat.lon).toFixed(1)}° ${lonDir}`;
+
+      markerElements.forEach((m) => {
+        if (m.feature.id === id) {
+          m.el.classList.add('active');
+        } else {
+          m.el.classList.remove('active');
+        }
+      });
+
+      // Ensure info panel is visible when a marker is clicked
+      const infoPanel = document.getElementById('info-panel');
+      infoPanel.classList.remove('hidden');
+    }
+
+    function updateProjectedMarkers() {
+      if (!showMarkers) {
+        markerElements.forEach((m) => (m.el.style.display = 'none'));
+        return;
+      }
+
+      const worldPos = new THREE.Vector3();
+      const normalWorld = new THREE.Vector3();
+      const cameraToPoint = new THREE.Vector3();
+
+      markerElements.forEach((m) => {
+        worldPos.copy(m.localPos);
+        callistoMesh.localToWorld(worldPos);
+
+        // Surface normal in world space
+        normalWorld.copy(worldPos).normalize();
+        cameraToPoint.subVectors(camera.position, worldPos).normalize();
+
+        // Hide marker if it's on the far hemisphere away from camera
+        const facingDot = normalWorld.dot(cameraToPoint);
+        if (facingDot < 0.12) {
+          m.el.style.display = 'none';
+          return;
+        }
+
+        const projected = worldPos.clone().project(camera);
+        const screenX = (projected.x * 0.5 + 0.5) * window.innerWidth;
+        const screenY = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+
+        m.el.style.display = 'flex';
+        m.el.style.left = `${screenX}px`;
+        m.el.style.top = `${screenY}px`;
+        m.el.style.opacity = Math.min(1, (facingDot - 0.12) * 3.5).toFixed(2);
+      });
+    }
+
+    function setupInteractions() {
+      const canvasContainer = document.getElementById('canvas-container');
+
+      // Mouse drag orbit
+      canvasContainer.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointerX;
+        const dy = e.clientY - prevPointerY;
+        prevPointerX = e.clientX;
+        prevPointerY = e.clientY;
+
+        targetYaw -= dx * 0.0065;
+        targetPitch = Math.max(-1.42, Math.min(1.42, targetPitch + dy * 0.0065));
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDragging = false;
+      });
+
+      // Mouse wheel zoom
+      canvasContainer.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          targetDistance = Math.max(2.85, Math.min(13.5, targetDistance + e.deltaY * 0.0045));
+          updateZoomReadout();
+        },
+        { passive: false }
+      );
+
+      // Touch orbit & pinch-to-zoom
+      canvasContainer.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length === 1) {
+            isDragging = true;
+            prevPointerX = e.touches[0].clientX;
+            prevPointerY = e.touches[0].clientY;
+          } else if (e.touches.length === 2) {
+            isDragging = false;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            initialPinchDist = Math.hypot(dx, dy);
+          }
+        },
+        { passive: true }
+      );
+
+      canvasContainer.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches.length === 1 && isDragging) {
+            const dx = e.touches[0].clientX - prevPointerX;
+            const dy = e.touches[0].clientY - prevPointerY;
+            prevPointerX = e.touches[0].clientX;
+            prevPointerY = e.touches[0].clientY;
+
+            targetYaw -= dx * 0.0075;
+            targetPitch = Math.max(-1.42, Math.min(1.42, targetPitch + dy * 0.0075));
+          } else if (e.touches.length === 2 && initialPinchDist !== null) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const newDist = Math.hypot(dx, dy);
+            const delta = initialPinchDist - newDist;
+            initialPinchDist = newDist;
+
+            targetDistance = Math.max(2.85, Math.min(13.5, targetDistance + delta * 0.015));
+            updateZoomReadout();
+          }
+        },
+        { passive: false }
+      );
+
+      canvasContainer.addEventListener('touchend', () => {
+        isDragging = false;
+        initialPinchDist = null;
+      });
+
+      // Helper for interactive hand-drawn triangle sliders
+      function bindTriangleSlider({ el, min, max, step, initialValue, formatValue, onChange }) {
+        const thumb = el.querySelector('.triangle-thumb');
+        let currentVal = initialValue;
+
+        const clampAndStep = (rawVal) => {
+          const clamped = Math.max(min, Math.min(max, rawVal));
+          const stepped = Math.round((clamped - min) / step) * step + min;
+          const decimals = (step.toString().split('.')[1] || '').length;
+          return Number(Math.max(min, Math.min(max, stepped)).toFixed(decimals));
+        };
+
+        const renderPosition = (val) => {
+          const ratio = (val - min) / (max - min);
+          // Keep triangle center cleanly inside track bounds with 11px padding
+          thumb.style.left = `calc(11px + ${ratio} * (100% - 22px))`;
+          el.setAttribute('aria-valuenow', String(val));
+          if (formatValue) formatValue(val);
+        };
+
+        const updateFromClientX = (clientX) => {
+          const rect = el.getBoundingClientRect();
+          const pad = 11;
+          const usableWidth = Math.max(1, rect.width - pad * 2);
+          const ratio = (clientX - rect.left - pad) / usableWidth;
+          const nextVal = clampAndStep(min + ratio * (max - min));
+          if (nextVal !== currentVal) {
+            currentVal = nextVal;
+            renderPosition(currentVal);
+            onChange(currentVal);
+          }
+        };
+
+        const onPointerDown = (e) => {
+          e.preventDefault();
+          el.focus();
+          el.classList.add('dragging');
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          updateFromClientX(clientX);
+
+          const moveHandler = (moveEvt) => {
+            const moveX = moveEvt.touches ? moveEvt.touches[0].clientX : moveEvt.clientX;
+            updateFromClientX(moveX);
+          };
+
+          const upHandler = () => {
+            el.classList.remove('dragging');
+            window.removeEventListener('mousemove', moveHandler);
+            window.removeEventListener('mouseup', upHandler);
+            window.removeEventListener('touchmove', moveHandler);
+            window.removeEventListener('touchend', upHandler);
+          };
+
+          window.addEventListener('mousemove', moveHandler);
+          window.addEventListener('mouseup', upHandler);
+          window.addEventListener('touchmove', moveHandler, { passive: false });
+          window.addEventListener('touchend', upHandler);
+        };
+
+        el.addEventListener('mousedown', onPointerDown);
+        el.addEventListener('touchstart', onPointerDown, { passive: false });
+
+        el.addEventListener('keydown', (e) => {
+          let delta = 0;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = step;
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -step;
+          if (delta !== 0) {
+            e.preventDefault();
+            currentVal = clampAndStep(currentVal + delta);
+            renderPosition(currentVal);
+            onChange(currentVal);
+          }
+        });
+
+        renderPosition(currentVal);
+      }
+
+      // Solar Phase Angle Triangle Slider
+      const sunSlider = document.getElementById('sun-angle-slider');
+      const sunVal = document.getElementById('sun-angle-val');
+      bindTriangleSlider({
+        el: sunSlider,
+        min: -150,
+        max: 150,
+        step: 1,
+        initialValue: 18,
+        formatValue: (val) => {
+          sunVal.textContent = `${val}°`;
+        },
+        onChange: (val) => {
+          updateSunDirection(val);
+        }
+      });
+
+      // Rotation Speed Triangle Slider
+      const rotSlider = document.getElementById('rot-speed-slider');
+      const rotVal = document.getElementById('rot-speed-val');
+      bindTriangleSlider({
+        el: rotSlider,
+        min: 0,
+        max: 2.5,
+        step: 0.05,
+        initialValue: 0.35,
+        formatValue: (val) => {
+          rotVal.textContent = `${val.toFixed(2)}x`;
+        },
+        onChange: (val) => {
+          autoRotationSpeed = val;
+        }
+      });
+
+      // Toggle Markers Button
+      const markersBtn = document.getElementById('toggle-markers-btn');
+      markersBtn.addEventListener('click', () => {
+        showMarkers = !showMarkers;
+        markersBtn.textContent = `Pins: ${showMarkers ? 'ON' : 'OFF'}`;
+        markersBtn.className = showMarkers
+          ? 'flex-1 sm:flex-initial px-2.5 py-1.5 text-xs border border-white bg-white text-black hover:bg-black hover:text-white transition cursor-pointer'
+          : 'flex-1 sm:flex-initial px-2.5 py-1.5 text-xs border border-white bg-black text-white hover:bg-white hover:text-black transition cursor-pointer';
+      });
+
+      // Toggle Jupiter Context Button
+      const jupiterBtn = document.getElementById('toggle-jupiter-btn');
+      jupiterBtn.addEventListener('click', () => {
+        showJupiter = !showJupiter;
+        jupiterGroup.visible = showJupiter;
+        jupiterBtn.textContent = `Jupiter: ${showJupiter ? 'ON' : 'OFF'}`;
+        jupiterBtn.className = showJupiter
+          ? 'flex-1 sm:flex-initial px-2.5 py-1.5 text-xs border border-white bg-white text-black hover:bg-black hover:text-white transition cursor-pointer'
+          : 'flex-1 sm:flex-initial px-2.5 py-1.5 text-xs border border-white bg-black text-white hover:bg-white hover:text-black transition cursor-pointer';
+      });
+
+      // Reset Camera View Button
+      document.getElementById('reset-view-btn').addEventListener('click', () => {
+        targetYaw = -0.25;
+        targetPitch = 0.08;
+        targetDistance = 6.2;
+        updateZoomReadout();
+      });
+
+      // Panel Collapse Toggles
+      const infoPanel = document.getElementById('info-panel');
+      document.getElementById('toggle-info-btn').addEventListener('click', () => {
+        infoPanel.classList.toggle('hidden');
+      });
+
+      const controlsPanel = document.getElementById('controls-panel');
+      document.getElementById('toggle-controls-btn').addEventListener('click', () => {
+        controlsPanel.classList.toggle('hidden');
+      });
+
+      // Responsive window resize
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function updateZoomReadout() {
+      const zoomFactor = (6.2 / targetDistance).toFixed(1);
+      document.getElementById('zoom-readout').textContent = `${zoomFactor}x`;
+    }
+
+    let lastTime = performance.now();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Smooth camera orbit damping
+      currentYaw += (targetYaw - currentYaw) * 0.1;
+      currentPitch += (targetPitch - currentPitch) * 0.1;
+      currentDistance += (targetDistance - currentDistance) * 0.1;
+
+      camera.position.x = currentDistance * Math.cos(currentPitch) * Math.sin(currentYaw);
+      camera.position.y = currentDistance * Math.sin(currentPitch);
+      camera.position.z = currentDistance * Math.cos(currentPitch) * Math.cos(currentYaw);
+      camera.lookAt(0, 0, 0);
+
+      // Slow planetary spin
+      if (!isDragging && autoRotationSpeed > 0) {
+        callistoMesh.rotation.y += dt * 0.12 * autoRotationSpeed;
+      }
+
+      // Subtle slow rotation of distant Jupiter
+      if (jupiterGroup && jupiterGroup.visible) {
+        jupiterGroup.children[0].rotation.y += dt * 0.04;
+      }
+
+      // Update 2D screen projections for surface callout pins
+      updateProjectedMarkers();
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initSimulation();
+    };
+  </script>
+</body>
+</html>
