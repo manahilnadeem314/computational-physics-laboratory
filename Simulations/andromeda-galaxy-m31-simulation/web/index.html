@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Andromeda Galaxy (M31) — Interactive Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@100;200;300;400&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Montserrat', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #galaxy-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #galaxy-canvas:active {
+      cursor: grabbing;
+    }
+
+    .font-montserrat-thin {
+      font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
+      font-weight: 100;
+    }
+
+    .hero-title-shadow {
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.95);
+    }
+
+    /* Minimalist monochrome instrument slider */
+    input[type="range"].astro-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 1px;
+      border-radius: 0;
+      background: rgba(255, 255, 255, 0.28);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].astro-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 1px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+
+    input[type="range"].astro-slider::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 1px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      cursor: pointer;
+    }
+
+    .mono-panel {
+      background: rgba(10, 10, 10, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 2px;
+    }
+
+    .mono-trigger {
+      background: rgba(0, 0, 0, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body class="bg-black text-white antialiased">
+  <!-- Full-bleed interactive canvas -->
+  <canvas id="galaxy-canvas"></canvas>
+
+  <!-- Unenclosed floating display title in top-left corner -->
+  <header class="fixed top-4 left-4 sm:top-7 sm:left-7 z-20 pointer-events-none max-w-[calc(100vw-8.5rem)]">
+    <h1 class="font-montserrat-thin hero-title-shadow text-2xl sm:text-4xl md:text-[2.65rem] leading-[1.05] tracking-[0.14em] uppercase text-white">
+      Andromeda Galaxy
+    </h1>
+  </header>
+
+  <!-- Top-right toggle button -->
+  <div class="fixed top-4 right-4 sm:top-6 sm:right-6 z-30 flex items-center">
+    <button
+      id="toggle-panel-btn"
+      type="button"
+      aria-expanded="true"
+      class="mono-trigger hover:bg-white hover:text-black active:opacity-80 transition-colors px-3.5 py-2 text-[11px] uppercase tracking-[0.18em] text-white flex items-center gap-2.5 cursor-pointer"
+    >
+      <span id="toggle-panel-label" class="font-montserrat-thin text-xs tracking-[0.2em]">Controls</span>
+      <span id="panel-icon" class="text-xs leading-none">&minus;</span>
+    </button>
+  </div>
+
+  <!-- Collapsible Black & White Editorial Instrument Panel -->
+  <aside
+    id="control-panel"
+    class="fixed top-16 right-4 sm:top-20 sm:right-6 z-20 w-[calc(100vw-2rem)] max-w-[316px] max-h-[calc(100vh-6rem)] overflow-y-auto mono-panel p-4 sm:p-5 transition-opacity duration-150"
+  >
+    <!-- Camera Presets -->
+    <div class="mb-4">
+      <div class="flex items-center justify-between pb-1.5 mb-2.5 border-b border-white/15">
+        <h2 class="font-montserrat-thin text-xs uppercase tracking-[0.22em] text-white">
+          Camera Presets
+        </h2>
+        <button
+          id="reset-view-btn"
+          type="button"
+          class="text-[10px] uppercase tracking-[0.16em] text-neutral-400 hover:text-white cursor-pointer transition-colors"
+        >
+          Reset
+        </button>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button
+          data-preset="reference"
+          type="button"
+          class="preset-btn py-1.5 px-2 text-[10px] uppercase tracking-[0.12em] bg-white text-black border border-white rounded-[2px] cursor-pointer transition-colors"
+        >
+          Reference
+        </button>
+        <button
+          data-preset="faceon"
+          type="button"
+          class="preset-btn py-1.5 px-2 text-[10px] uppercase tracking-[0.12em] bg-black text-neutral-300 hover:text-white hover:border-white/50 border border-white/20 rounded-[2px] cursor-pointer transition-colors"
+        >
+          Face-On
+        </button>
+        <button
+          data-preset="edge"
+          type="button"
+          class="preset-btn py-1.5 px-2 text-[10px] uppercase tracking-[0.12em] bg-black text-neutral-300 hover:text-white hover:border-white/50 border border-white/20 rounded-[2px] cursor-pointer transition-colors"
+        >
+          Edge-Tilted
+        </button>
+      </div>
+    </div>
+
+    <!-- Rotation Speed & Transport -->
+    <div class="mb-4">
+      <div class="flex items-center justify-between pb-1.5 mb-2.5 border-b border-white/15">
+        <label for="speed-slider" class="font-montserrat-thin text-xs uppercase tracking-[0.22em] text-white">
+          Rotation Rate
+        </label>
+        <span id="speed-value" class="text-[11px] font-mono text-neutral-300">1.00&times;</span>
+      </div>
+      <input id="speed-slider" type="range" min="-3" max="3" step="0.05" value="1" class="astro-slider mb-3" />
+      <div class="grid grid-cols-3 gap-1.5">
+        <button
+          id="play-pause-btn"
+          type="button"
+          class="py-1.5 px-2 text-[10px] uppercase tracking-[0.14em] bg-black hover:bg-white hover:text-black text-white border border-white/20 rounded-[2px] cursor-pointer transition-colors flex items-center justify-center gap-1"
+        >
+          <span id="play-pause-icon">❚❚</span>
+          <span id="play-pause-text">Pause</span>
+        </button>
+        <button
+          id="reverse-btn"
+          type="button"
+          class="py-1.5 px-2 text-[10px] uppercase tracking-[0.14em] bg-black hover:bg-white hover:text-black text-white border border-white/20 rounded-[2px] cursor-pointer transition-colors"
+        >
+          Reverse
+        </button>
+        <button
+          id="speed-reset-btn"
+          type="button"
+          class="py-1.5 px-2 text-[10px] uppercase tracking-[0.14em] bg-black hover:bg-white hover:text-black text-white border border-white/20 rounded-[2px] cursor-pointer transition-colors"
+        >
+          1.0&times;
+        </button>
+      </div>
+    </div>
+
+    <!-- Optics & Structure -->
+    <div class="mb-4">
+      <div class="pb-1.5 mb-2.5 border-b border-white/15">
+        <h2 class="font-montserrat-thin text-xs uppercase tracking-[0.22em] text-white">
+          Geometry and Luminance
+        </h2>
+      </div>
+
+      <div class="mb-3">
+        <div class="flex items-center justify-between mb-1">
+          <label for="tilt-slider" class="text-[11px] uppercase tracking-[0.12em] text-neutral-300">Inclination</label>
+          <span id="tilt-value" class="text-[11px] font-mono text-white">74&deg;</span>
+        </div>
+        <input id="tilt-slider" type="range" min="15" max="86" step="1" value="74" class="astro-slider" />
+      </div>
+
+      <div class="mb-3">
+        <div class="flex items-center justify-between mb-1">
+          <label for="zoom-slider" class="text-[11px] uppercase tracking-[0.12em] text-neutral-300">Scale</label>
+          <span id="zoom-value" class="text-[11px] font-mono text-white">1.00&times;</span>
+        </div>
+        <input id="zoom-slider" type="range" min="0.55" max="2.1" step="0.02" value="1" class="astro-slider" />
+      </div>
+
+      <div class="mb-3">
+        <div class="flex items-center justify-between mb-1">
+          <label for="density-slider" class="text-[11px] uppercase tracking-[0.12em] text-neutral-300">Particle Density</label>
+          <span id="density-value" class="text-[11px] font-mono text-white">100%</span>
+        </div>
+        <input id="density-slider" type="range" min="35" max="135" step="5" value="100" class="astro-slider" />
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label for="glow-slider" class="text-[11px] uppercase tracking-[0.12em] text-neutral-300">Core Luminance</label>
+          <span id="glow-value" class="text-[11px] font-mono text-white">100%</span>
+        </div>
+        <input id="glow-slider" type="range" min="30" max="160" step="5" value="100" class="astro-slider" />
+      </div>
+    </div>
+
+    <!-- Layer Toggles -->
+    <div>
+      <div class="pb-1.5 mb-2.5 border-b border-white/15">
+        <h2 class="font-montserrat-thin text-xs uppercase tracking-[0.22em] text-white">
+          Structure Layers
+        </h2>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <label class="flex items-center gap-2 rounded-[2px] bg-black hover:border-white/45 border border-white/20 px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors">
+          <input id="layer-dust" type="checkbox" checked class="accent-white cursor-pointer" />
+          <span class="text-neutral-200">Dust Lanes</span>
+        </label>
+        <label class="flex items-center gap-2 rounded-[2px] bg-black hover:border-white/45 border border-white/20 px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors">
+          <input id="layer-clusters" type="checkbox" checked class="accent-white cursor-pointer" />
+          <span class="text-neutral-200">Star Clusters</span>
+        </label>
+        <label class="flex items-center gap-2 rounded-[2px] bg-black hover:border-white/45 border border-white/20 px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors">
+          <input id="layer-satellites" type="checkbox" checked class="accent-white cursor-pointer" />
+          <span class="text-neutral-200">Satellites</span>
+        </label>
+        <label class="flex items-center gap-2 rounded-[2px] bg-black hover:border-white/45 border border-white/20 px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors">
+          <input id="layer-labels" type="checkbox" class="accent-white cursor-pointer" />
+          <span class="text-neutral-200">Guides and Labels</span>
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Inspection / Feature Tooltip Card (shown on hover/click of key regions) -->
+  <div
+    id="inspector-card"
+    class="hidden fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-20 max-w-sm mono-panel p-4 transition-all"
+  >
+    <div class="flex items-start justify-between gap-3 pb-2 border-b border-white/15">
+      <div>
+        <h2 id="inspector-title" class="font-montserrat-thin text-sm uppercase tracking-[0.18em] text-white">Galactic Core</h2>
+        <p id="inspector-subtitle" class="text-[11px] text-neutral-400 mt-0.5">Supermassive black hole and dense old stellar bulge</p>
+      </div>
+      <button
+        id="close-inspector-btn"
+        type="button"
+        class="text-neutral-400 hover:text-white text-xs px-1.5 py-0.5 border border-white/15 rounded-[2px] cursor-pointer"
+        aria-label="Close inspector"
+      >
+        &times;
+      </button>
+    </div>
+    <p id="inspector-desc" class="text-xs text-neutral-300 leading-relaxed mt-2.5">
+      Millions of tightly packed older Population II stars create a warm golden-white glow at the heart of M31.
+    </p>
+  </div>
+
+  <!-- Minimalist bottom-right telemetry readout -->
+  <div class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-10 pointer-events-none hidden md:flex items-center gap-2 mono-trigger px-3 py-1 text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+    <span id="fps-readout" class="font-mono text-white">60 FPS</span>
+    <span>/</span>
+    <span>M31 &middot; 2.54M LY</span>
+  </div>
+
+  <script>
+    /**
+     * Interactive Andromeda Galaxy (Messier 31) Simulation
+     * Matches the diagonal tilted orientation, warm golden-cream bulge,
+     * dark reddish-brown dust lanes, blue star-forming arms, H-II pink knots,
+     * companion elliptical galaxies, and differential rotation.
+     */
+    (function () {
+      'use strict';
+
+      const canvas = document.getElementById('galaxy-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // UI Elements
+      const togglePanelBtn = document.getElementById('toggle-panel-btn');
+      const controlPanel = document.getElementById('control-panel');
+      const togglePanelLabel = document.getElementById('toggle-panel-label');
+      const panelIcon = document.getElementById('panel-icon');
+
+      const speedSlider = document.getElementById('speed-slider');
+      const speedValue = document.getElementById('speed-value');
+      const playPauseBtn = document.getElementById('play-pause-btn');
+      const playPauseIcon = document.getElementById('play-pause-icon');
+      const playPauseText = document.getElementById('play-pause-text');
+      const reverseBtn = document.getElementById('reverse-btn');
+      const speedResetBtn = document.getElementById('speed-reset-btn');
+
+      const tiltSlider = document.getElementById('tilt-slider');
+      const tiltValue = document.getElementById('tilt-value');
+      const zoomSlider = document.getElementById('zoom-slider');
+      const zoomValue = document.getElementById('zoom-value');
+      const densitySlider = document.getElementById('density-slider');
+      const densityValue = document.getElementById('density-value');
+      const glowSlider = document.getElementById('glow-slider');
+      const glowValue = document.getElementById('glow-value');
+
+      const layerDust = document.getElementById('layer-dust');
+      const layerClusters = document.getElementById('layer-clusters');
+      const layerSatellites = document.getElementById('layer-satellites');
+      const layerLabels = document.getElementById('layer-labels');
+
+      const presetBtns = document.querySelectorAll('.preset-btn');
+      const resetViewBtn = document.getElementById('reset-view-btn');
+
+      const inspectorCard = document.getElementById('inspector-card');
+      const inspectorDot = document.getElementById('inspector-dot');
+      const inspectorTitle = document.getElementById('inspector-title');
+      const inspectorSubtitle = document.getElementById('inspector-subtitle');
+      const inspectorDesc = document.getElementById('inspector-desc');
+      const closeInspectorBtn = document.getElementById('close-inspector-btn');
+      const fpsReadout = document.getElementById('fps-readout');
+
+      // Simulation State
+      const state = {
+        width: 0,
+        height: 0,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        simTime: 0,
+        lastFrameTime: performance.now(),
+        fpsAccumulator: 0,
+        fpsFrames: 0,
+        isPaused: false,
+        rotationSpeed: 1.0,
+        // Tilt angle in degrees (74 deg matches the shallow inclined reference photo)
+        tiltDeg: 74,
+        // Diagonal orientation in screen plane (~ -34 deg so bottom-left to top-right stretches cleanly)
+        diagAngleDeg: -34,
+        // Subtle 3D yaw / roll offset from user drag
+        yawOffset: 0,
+        panX: 0,
+        panY: 0,
+        zoom: 1.0,
+        densityFactor: 1.0,
+        glowFactor: 1.0,
+        showDust: true,
+        showClusters: true,
+        showSatellites: true,
+        showLabels: false,
+        activePreset: 'reference',
+        selectedLandmark: null,
+        hoveredLandmark: null,
+        pointer: {
+          isDown: false,
+          moved: false,
+          lastX: 0,
+          lastY: 0,
+          x: 0,
+          y: 0,
+        },
+        pinch: {
+          active: false,
+          startDist: 0,
+          startZoom: 1,
+        },
+      };
+
+      // Deterministic PRNG for repeatable astronomical structure
+      function createRng(seed) {
+        let s = seed >>> 0;
+        return function () {
+          s = (s * 1664525 + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      const rng = createRng(3101931);
+
+      // Gaussian random helper (Box-Muller)
+      function randGaussian(mean = 0, stdDev = 1) {
+        const u1 = Math.max(1e-7, rng());
+        const u2 = rng();
+        const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+        return mean + z0 * stdDev;
+      }
+
+      // Data containers
+      const bgStars = [];
+      const bulgeStars = [];
+      const discStars = [];
+      const dustMotes = [];
+      const starClusters = [];
+      const hiiKnots = [];
+
+      // Landmark definitions for interactive inspection & optional labels
+      // Normalized galaxy disc coordinates (x, y in [-1, 1], z height)
+      const landmarks = [
+        {
+          id: 'core',
+          name: 'Galactic Nucleus and Bulge',
+          subtitle: 'Dense warm golden-cream inner spheroid',
+          desc: 'Dominated by older yellow-gold and cream stars with tightly wound inner dust filaments wrapping around the luminous nucleus.',
+          dotColor: '#fde68a',
+          gx: 0,
+          gy: 0,
+          gz: 0,
+        },
+        {
+          id: 'dust-ring',
+          name: 'Dark Spiral Dust Lanes',
+          subtitle: 'Cold molecular gas and reddish-brown dust',
+          desc: 'Dense lanes of interstellar dust absorb shorter optical wavelengths along the leading edges of the spiral arms, creating rich reddish-brown contrast.',
+          dotColor: '#d97706',
+          gx: -0.34,
+          gy: 0.16,
+          gz: 0.01,
+        },
+        {
+          id: 'star-forming-arm',
+          name: 'Blue Star-Forming Spiral Arm',
+          subtitle: 'Young OB associations and H-II regions',
+          desc: 'Where density waves compress gas in the outer disc, hot blue-white young stars and glowing pink/magenta H-II nebulae light up the spiral structure.',
+          dotColor: '#7dd3fc',
+          gx: 0.56,
+          gy: -0.22,
+          gz: 0.01,
+        },
+        {
+          id: 'sat-upper',
+          name: 'Compact Companion (M32 / M110 aesthetic)',
+          subtitle: 'Dwarf elliptical satellite galaxy',
+          desc: 'Positioned near the upper-left/inner halo side of the inclined disc in the reference view, gravitationally bound to Andromeda.',
+          dotColor: '#fef3c7',
+          isSatellite: 'upper',
+        },
+        {
+          id: 'sat-lower',
+          name: 'Elongated Companion Galaxy',
+          subtitle: 'Diffuse elliptical satellite system',
+          desc: 'Appears in the lower-right background field as a soft, elongated golden-white elliptical island of stars.',
+          dotColor: '#fde68a',
+          isSatellite: 'lower',
+        },
+      ];
+
+      /**
+       * Generate background deep-space starfield
+       */
+      function initBackgroundStars() {
+        bgStars.length = 0;
+        const count = 950;
+        const palette = [
+          [255, 252, 245], // crisp warm-white
+          [214, 232, 255], // faint blue-white
+          [255, 224, 178], // warm amber
+          [255, 200, 140], // soft orange
+          [240, 245, 255], // cool white
+        ];
+
+        for (let i = 0; i < count; i++) {
+          const col = palette[Math.floor(rng() * palette.length)];
+          const layer = rng(); // 0..1 depth
+          bgStars.push({
+            nx: rng(), // normalized 0..1 screen space
+            ny: rng(),
+            radius: layer < 0.78 ? 0.55 + rng() * 0.95 : 1.2 + rng() * 1.3,
+            alpha: layer < 0.78 ? 0.25 + rng() * 0.5 : 0.55 + rng() * 0.42,
+            color: col,
+            twinkleSpeed: 0.6 + rng() * 2.2,
+            twinklePhase: rng() * Math.PI * 2,
+            parallax: 0.08 + layer * 0.22,
+          });
+        }
+      }
+
+      /**
+       * Generate spiral arm angle offset for a given normalized radius r in [0, 1]
+       */
+      function spiralArmAngle(r, armIndex, numArms = 4, tightness = 5.4) {
+        const baseAngle = (armIndex * Math.PI * 2) / numArms;
+        // Logarithmic-style twist that winds tightly inward and opens slightly outward
+        return baseAngle + tightness * Math.pow(Math.max(0.02, r), 0.72);
+      }
+
+      /**
+       * Initialize Andromeda bulge stars, spiral disc stars, dust motes, and star clusters
+       */
+      function initGalaxyParticles() {
+        bulgeStars.length = 0;
+        discStars.length = 0;
+        dustMotes.length = 0;
+        starClusters.length = 0;
+        hiiKnots.length = 0;
+
+        // 1. Central Bulge & Warm Golden-Cream Inner Spheroid
+        const bulgeCount = 1500;
+        for (let i = 0; i < bulgeCount; i++) {
+          // Concentrated near center, extending into elongated inner halo
+          const r = Math.min(0.68, Math.abs(randGaussian(0, 0.21)));
+          const theta = rng() * Math.PI * 2;
+          // Slight triaxial/elongated bulge shape
+          const bulgeStretchX = 1.18;
+          const bulgeStretchY = 0.88;
+          const x = Math.cos(theta) * r * bulgeStretchX;
+          const y = Math.sin(theta) * r * bulgeStretchY;
+          const z = randGaussian(0, 0.085 * (1 - r * 0.7));
+
+          // Warm golden-white core -> cream -> soft amber
+          const coreProximity = Math.max(0, 1 - r / 0.55);
+          const color =
+            coreProximity > 0.65
+              ? [255, 248, 226]
+              : coreProximity > 0.3
+              ? [252, 224, 172]
+              : [236, 188, 128];
+
+          // Realistic differential rotation: faster angular velocity near center
+          const angularSpeed = 0.42 / (0.22 + r * 1.15);
+
+          bulgeStars.push({
+            r: Math.hypot(x, y),
+            theta: Math.atan2(y, x),
+            z,
+            angularSpeed,
+            size: (0.7 + rng() * 1.65) * (0.75 + coreProximity * 0.65),
+            alpha: (0.28 + rng() * 0.52) * (0.65 + coreProximity * 0.35),
+            color,
+          });
+        }
+
+        // 2. Spiral Disc Stars along multi-arm logarithmic structure
+        const discCount = 4600;
+        const numArms = 4;
+        for (let i = 0; i < discCount; i++) {
+          // Bias toward r in [0.14, 0.98]
+          const r = 0.12 + Math.pow(rng(), 0.78) * 0.88;
+          const armIndex = i % numArms;
+
+          // Arm scatter widens slightly with radius
+          const armSpread = (0.22 + r * 0.24) * randGaussian(0, 0.65);
+          const angle = spiralArmAngle(r, armIndex, numArms, 5.2) + armSpread;
+
+          const x = Math.cos(angle) * r;
+          const y = Math.sin(angle) * r;
+          const z = randGaussian(0, 0.022 * (1 - r * 0.35));
+
+          // Color gradient: inner disc is cream/amber, outer arms mix in crisp blue-white stars
+          const outerFactor = Math.max(0, Math.min(1, (r - 0.32) / 0.62));
+          const isBlueStar = outerFactor > 0.25 && rng() < outerFactor * 0.58;
+
+          let color;
+          if (isBlueStar) {
+            color = rng() < 0.6 ? [168, 214, 255] : [214, 236, 255];
+          } else if (r < 0.48) {
+            color = rng() < 0.5 ? [250, 221, 174] : [235, 190, 134];
+          } else {
+            color = rng() < 0.5 ? [246, 232, 205] : [192, 218, 252];
+          }
+
+          // Flat-ish rotation curve in outer disc (v ~ const => omega ~ 1/r)
+          const angularSpeed = 0.34 / (0.24 + r * 0.95);
+
+          discStars.push({
+            r,
+            theta: angle,
+            z,
+            angularSpeed,
+            size: 0.55 + rng() * 1.45,
+            alpha: 0.25 + rng() * 0.58,
+            color,
+          });
+        }
+
+        // 3. Dark Reddish-Brown / Charcoal Dust Lanes wrapping along spiral arms
+        const dustCount = 920;
+        for (let i = 0; i < dustCount; i++) {
+          const r = 0.18 + rng() * 0.78;
+          const armIndex = i % numArms;
+          // Dust lanes sit slightly offset / tightly threaded along the inner/leading side of arms
+          const dustAngle =
+            spiralArmAngle(r, armIndex, numArms, 5.2) - 0.16 + randGaussian(0, 0.14);
+
+          const x = Math.cos(dustAngle) * r;
+          const y = Math.sin(dustAngle) * r;
+          const z = randGaussian(0, 0.012);
+
+          // Rich dark reddish-brown to warm charcoal
+          const warmDark = rng() < 0.72;
+          const color = warmDark ? [44, 21, 13] : [24, 17, 16];
+
+          const angularSpeed = 0.34 / (0.24 + r * 0.95);
+
+          dustMotes.push({
+            r,
+            theta: dustAngle,
+            z,
+            angularSpeed,
+            radius: 0.045 + rng() * 0.075, // in normalized galaxy radius units
+            alpha: 0.16 + rng() * 0.26,
+            color,
+          });
+        }
+
+        // 4. Bright Blue-White Young Star Clusters along outer spiral arms
+        const clusterCount = 155;
+        for (let i = 0; i < clusterCount; i++) {
+          const r = 0.34 + rng() * 0.64;
+          const armIndex = i % numArms;
+          const angle = spiralArmAngle(r, armIndex, numArms, 5.2) + randGaussian(0, 0.16);
+
+          const x = Math.cos(angle) * r;
+          const y = Math.sin(angle) * r;
+          const z = randGaussian(0, 0.015);
+
+          const angularSpeed = 0.34 / (0.24 + r * 0.95);
+
+          starClusters.push({
+            r,
+            theta: angle,
+            z,
+            angularSpeed,
+            size: 0.02 + rng() * 0.032,
+            alpha: 0.32 + rng() * 0.42,
+            color: rng() < 0.75 ? [145, 206, 255] : [215, 238, 255],
+          });
+        }
+
+        // 5. Subtle Pink / Magenta H-II Star-Forming Knots along spiral arms
+        const hiiCount = 68;
+        for (let i = 0; i < hiiCount; i++) {
+          const r = 0.28 + rng() * 0.68;
+          const armIndex = i % numArms;
+          const angle = spiralArmAngle(r, armIndex, numArms, 5.2) + randGaussian(0, 0.12);
+
+          const x = Math.cos(angle) * r;
+          const y = Math.sin(angle) * r;
+          const z = randGaussian(0, 0.012);
+
+          const angularSpeed = 0.34 / (0.24 + r * 0.95);
+
+          hiiKnots.push({
+            r,
+            theta: angle,
+            z,
+            angularSpeed,
+            size: 0.014 + rng() * 0.022,
+            alpha: 0.22 + rng() * 0.28,
+            color: rng() < 0.6 ? [244, 114, 182] : [251, 146, 185],
+          });
+        }
+      }
+
+      /**
+       * Compute base galaxy radius in pixels responsive to viewport
+       */
+      function getBaseGalaxyRadius() {
+        const minDim = Math.min(state.width, state.height);
+        const maxDim = Math.max(state.width, state.height);
+        // Stretches generously across the viewport like the reference photo
+        return Math.max(minDim * 0.46, maxDim * 0.34) * state.zoom;
+      }
+
+      /**
+       * Project a 3D point in galaxy local space (x, y in disc plane, z perpendicular)
+       * into screen coordinates (sx, sy, depthScale).
+       * Includes 3D inclination tilt, subtle yaw offset, and diagonal orientation.
+       */
+      function projectGalaxyPoint(gx, gy, gz, centerX, centerY, baseRadius) {
+        // Apply yaw rotation in disc plane if user dragged horizontally
+        const cosYaw = Math.cos(state.yawOffset);
+        const sinYaw = Math.sin(state.yawOffset);
+        const rx = gx * cosYaw - gy * sinYaw;
+        const ry = gx * sinYaw + gy * cosYaw;
+
+        // Inclination tilt around X axis (tiltDeg: 0 = face-on, 90 = edge-on)
+        const tiltRad = (state.tiltDeg * Math.PI) / 180;
+        const cosTilt = Math.cos(tiltRad);
+        const sinTilt = Math.sin(tiltRad);
+
+        // Compress Y by cos(tilt) for inclined disc perspective, offset by Z height
+        const tiltedY = ry * cosTilt - gz * sinTilt;
+        const depthZ = ry * sinTilt + gz * cosTilt;
+
+        // Subtle perspective depth factor (near side slightly larger/brighter)
+        const persp = 1 / (1 - depthZ * 0.16);
+        const px = rx * baseRadius * persp;
+        const py = tiltedY * baseRadius * persp;
+
+        // Rotate in screen space by diagonal angle (~ -34 deg: bottom-left to top-right)
+        const diagRad = (state.diagAngleDeg * Math.PI) / 180;
+        const cosDiag = Math.cos(diagRad);
+        const sinDiag = Math.sin(diagRad);
+
+        const sx = centerX + state.panX + (px * cosDiag - py * sinDiag);
+        const sy = centerY + state.panY + (px * sinDiag + py * cosDiag);
+
+        return { sx, sy, depthZ, persp };
+      }
+
+      /**
+       * Compute positions of the two satellite galaxies matching the reference photo:
+       * 1) Upper-left compact elliptical companion (M32 / M110 aesthetic)
+       * 2) Lower-right softer elongated elliptical companion
+       */
+      function getSatellitePositions(centerX, centerY, baseRadius) {
+        const diagRad = (state.diagAngleDeg * Math.PI) / 180;
+        const cosDiag = Math.cos(diagRad);
+        const sinDiag = Math.sin(diagRad);
+
+        // Local offset relative to galaxy center before diagonal rotation
+        // Upper-left in reference photo corresponds to negative X and slight negative/positive Y in tilted frame
+        const uLocalX = -0.36 * baseRadius;
+        const uLocalY = -0.44 * baseRadius;
+        const upperX = centerX + state.panX + (uLocalX * cosDiag - uLocalY * sinDiag);
+        const upperY = centerY + state.panY + (uLocalX * sinDiag + uLocalY * cosDiag);
+
+        // Lower-right elongated elliptical companion
+        const lLocalX = 0.56 * baseRadius;
+        const lLocalY = 0.58 * baseRadius;
+        const lowerX = centerX + state.panX + (lLocalX * cosDiag - lLocalY * sinDiag);
+        const lowerY = centerY + state.panY + (lLocalX * sinDiag + lLocalY * cosDiag);
+
+        return {
+          upper: {
+            x: upperX,
+            y: upperY,
+            rx: baseRadius * 0.068,
+            ry: baseRadius * 0.052,
+            angle: diagRad + 0.25,
+          },
+          lower: {
+            x: lowerX,
+            y: lowerY,
+            rx: baseRadius * 0.135,
+            ry: baseRadius * 0.054,
+            angle: diagRad + 0.18,
+          },
+        };
+      }
+
+      /**
+       * Render deep-space background and stars
+       */
+      function renderBackground(timeSec) {
+        // Deep space gradient
+        const bgGrad = ctx.createRadialGradient(
+          state.width * 0.5 + state.panX * 0.15,
+          state.height * 0.5 + state.panY * 0.15,
+          20,
+          state.width * 0.5,
+          state.height * 0.5,
+          Math.max(state.width, state.height) * 0.85
+        );
+        bgGrad.addColorStop(0, '#0b0e17');
+        bgGrad.addColorStop(0.55, '#070910');
+        bgGrad.addColorStop(1, '#030407');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        // Subtle faint cosmic dust / deep-field haze
+        const hazeGrad = ctx.createRadialGradient(
+          state.width * 0.5 + state.panX * 0.3,
+          state.height * 0.5 + state.panY * 0.3,
+          10,
+          state.width * 0.5 + state.panX * 0.3,
+          state.height * 0.5 + state.panY * 0.3,
+          Math.max(state.width, state.height) * 0.52
+        );
+        hazeGrad.addColorStop(0, `rgba(255, 214, 150, ${0.035 * state.glowFactor})`);
+        hazeGrad.addColorStop(0.5, `rgba(80, 115, 175, ${0.02 * state.glowFactor})`);
+        hazeGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = hazeGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        // Background stars with subtle parallax and twinkling
+        const starScale = Math.sqrt(state.densityFactor);
+        for (let i = 0; i < bgStars.length; i++) {
+          const s = bgStars[i];
+          const twinkle = 0.78 + 0.22 * Math.sin(timeSec * s.twinkleSpeed + s.twinklePhase);
+          const px =
+            ((s.nx * state.width - state.panX * s.parallax) % state.width + state.width) %
+            state.width;
+          const py =
+            ((s.ny * state.height - state.panY * s.parallax) % state.height + state.height) %
+            state.height;
+
+          const alpha = Math.min(1, s.alpha * twinkle * starScale);
+          if (alpha <= 0.02) continue;
+
+          ctx.fillStyle = `rgba(${s.color[0]}, ${s.color[1]}, ${s.color[2]}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, s.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      /**
+       * Render the glowing golden-cream galactic bulge & diffuse disc envelope
+       */
+      function renderGalacticEnvelope(centerX, centerY, baseRadius) {
+        const diagRad = (state.diagAngleDeg * Math.PI) / 180;
+        const tiltRad = (state.tiltDeg * Math.PI) / 180;
+        const cosTilt = Math.max(0.14, Math.cos(tiltRad));
+        const glow = state.glowFactor;
+
+        ctx.save();
+        ctx.translate(centerX + state.panX, centerY + state.panY);
+        ctx.rotate(diagRad);
+
+        // Outer soft blue-gold disc aura
+        ctx.save();
+        ctx.scale(1, cosTilt * 0.96);
+        const outerDiscGrad = ctx.createRadialGradient(0, 0, baseRadius * 0.04, 0, 0, baseRadius * 1.05);
+        outerDiscGrad.addColorStop(0, `rgba(255, 224, 165, ${0.14 * glow})`);
+        outerDiscGrad.addColorStop(0.35, `rgba(232, 185, 125, ${0.085 * glow})`);
+        outerDiscGrad.addColorStop(0.72, `rgba(115, 155, 215, ${0.055 * glow})`);
+        outerDiscGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = outerDiscGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, baseRadius * 1.05, baseRadius * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Warm golden-cream elongated bulge
+        ctx.save();
+        ctx.scale(1.12, Math.max(0.24, cosTilt * 0.78));
+        const bulgeGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, baseRadius * 0.52);
+        bulgeGrad.addColorStop(0, `rgba(255, 252, 238, ${0.78 * glow})`);
+        bulgeGrad.addColorStop(0.22, `rgba(255, 234, 185, ${0.46 * glow})`);
+        bulgeGrad.addColorStop(0.55, `rgba(235, 184, 118, ${0.2 * glow})`);
+        bulgeGrad.addColorStop(1, 'rgba(180, 120, 65, 0)');
+        ctx.fillStyle = bulgeGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, baseRadius * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Intense radiant nucleus heart
+        ctx.save();
+        ctx.scale(1.05, Math.max(0.35, cosTilt * 0.85));
+        const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, baseRadius * 0.14);
+        coreGrad.addColorStop(0, `rgba(255, 255, 250, ${0.98 * Math.min(1.25, glow)})`);
+        coreGrad.addColorStop(0.35, `rgba(255, 240, 200, ${0.65 * glow})`);
+        coreGrad.addColorStop(1, 'rgba(255, 210, 140, 0)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, baseRadius * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      /**
+       * Render dust lanes along the spiral arms
+       */
+      function renderDustLanes(centerX, centerY, baseRadius) {
+        if (!state.showDust) return;
+        const count = Math.floor(dustMotes.length * state.densityFactor);
+
+        for (let i = 0; i < count; i++) {
+          const m = dustMotes[i];
+          const angle = m.theta + state.simTime * m.angularSpeed;
+          const gx = Math.cos(angle) * m.r;
+          const gy = Math.sin(angle) * m.r;
+          const proj = projectGalaxyPoint(gx, gy, m.z, centerX, centerY, baseRadius);
+
+          const rPx = Math.max(2, m.radius * baseRadius * proj.persp);
+          const alpha = Math.min(0.65, m.alpha * (0.75 + 0.25 * state.densityFactor));
+
+          const grad = ctx.createRadialGradient(proj.sx, proj.sy, 0, proj.sx, proj.sy, rPx);
+          grad.addColorStop(0, `rgba(${m.color[0]}, ${m.color[1]}, ${m.color[2]}, ${alpha.toFixed(3)})`);
+          grad.addColorStop(0.6, `rgba(${m.color[0]}, ${m.color[1]}, ${m.color[2]}, ${(alpha * 0.45).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${m.color[0]}, ${m.color[1]}, ${m.color[2]}, 0)`);
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, rPx, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      /**
+       * Render blue-white star clusters and pink H-II star-forming knots
+       */
+      function renderClustersAndHII(centerX, centerY, baseRadius) {
+        if (!state.showClusters) return;
+        const glow = state.glowFactor;
+        const clusterCount = Math.floor(starClusters.length * state.densityFactor);
+
+        // Blue-white OB star clusters
+        for (let i = 0; i < clusterCount; i++) {
+          const c = starClusters[i];
+          const angle = c.theta + state.simTime * c.angularSpeed;
+          const gx = Math.cos(angle) * c.r;
+          const gy = Math.sin(angle) * c.r;
+          const proj = projectGalaxyPoint(gx, gy, c.z, centerX, centerY, baseRadius);
+
+          const rPx = Math.max(2.5, c.size * baseRadius * proj.persp);
+          const alpha = Math.min(0.9, c.alpha * glow);
+
+          const grad = ctx.createRadialGradient(proj.sx, proj.sy, 0, proj.sx, proj.sy, rPx);
+          grad.addColorStop(0, `rgba(235, 248, 255, ${(alpha * 0.9).toFixed(3)})`);
+          grad.addColorStop(0.4, `rgba(${c.color[0]}, ${c.color[1]}, ${c.color[2]}, ${(alpha * 0.55).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${c.color[0]}, ${c.color[1]}, ${c.color[2]}, 0)`);
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, rPx, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Subtle pink/magenta H-II star-forming regions
+        const hiiCount = Math.floor(hiiKnots.length * state.densityFactor);
+        for (let i = 0; i < hiiCount; i++) {
+          const h = hiiKnots[i];
+          const angle = h.theta + state.simTime * h.angularSpeed;
+          const gx = Math.cos(angle) * h.r;
+          const gy = Math.sin(angle) * h.r;
+          const proj = projectGalaxyPoint(gx, gy, h.z, centerX, centerY, baseRadius);
+
+          const rPx = Math.max(2, h.size * baseRadius * proj.persp);
+          const alpha = Math.min(0.75, h.alpha * glow);
+
+          const grad = ctx.createRadialGradient(proj.sx, proj.sy, 0, proj.sx, proj.sy, rPx);
+          grad.addColorStop(0, `rgba(${h.color[0]}, ${h.color[1]}, ${h.color[2]}, ${alpha.toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${h.color[0]}, ${h.color[1]}, ${h.color[2]}, 0)`);
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, rPx, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      /**
+       * Render bulge and disc stars with differential orbital motion
+       */
+      function renderStars(centerX, centerY, baseRadius) {
+        const glow = state.glowFactor;
+        const bulgeCount = Math.floor(bulgeStars.length * state.densityFactor);
+        const discCount = Math.floor(discStars.length * state.densityFactor);
+
+        // Bulge stars
+        for (let i = 0; i < bulgeCount; i++) {
+          const s = bulgeStars[i];
+          const theta = s.theta + state.simTime * s.angularSpeed;
+          const gx = Math.cos(theta) * s.r;
+          const gy = Math.sin(theta) * s.r;
+          const proj = projectGalaxyPoint(gx, gy, s.z, centerX, centerY, baseRadius);
+
+          const nearBoost = 0.85 + 0.25 * proj.depthZ;
+          const alpha = Math.min(1, s.alpha * glow * nearBoost);
+          if (alpha <= 0.02) continue;
+
+          ctx.fillStyle = `rgba(${s.color[0]}, ${s.color[1]}, ${s.color[2]}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, Math.max(0.5, s.size * proj.persp * 0.75), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Spiral disc stars
+        for (let i = 0; i < discCount; i++) {
+          const s = discStars[i];
+          const theta = s.theta + state.simTime * s.angularSpeed;
+          const gx = Math.cos(theta) * s.r;
+          const gy = Math.sin(theta) * s.r;
+          const proj = projectGalaxyPoint(gx, gy, s.z, centerX, centerY, baseRadius);
+
+          const nearBoost = 0.82 + 0.28 * proj.depthZ;
+          const alpha = Math.min(1, s.alpha * glow * nearBoost);
+          if (alpha <= 0.02) continue;
+
+          ctx.fillStyle = `rgba(${s.color[0]}, ${s.color[1]}, ${s.color[2]}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, Math.max(0.45, s.size * proj.persp * 0.7), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      /**
+       * Render the two companion/satellite elliptical galaxies
+       */
+      function renderSatellites(centerX, centerY, baseRadius) {
+        if (!state.showSatellites) return;
+        const sats = getSatellitePositions(centerX, centerY, baseRadius);
+        const glow = state.glowFactor;
+
+        // 1. Upper-left compact bright elliptical companion (M32/M110 aesthetic)
+        ctx.save();
+        ctx.translate(sats.upper.x, sats.upper.y);
+        ctx.rotate(sats.upper.angle);
+        ctx.scale(1, sats.upper.ry / sats.upper.rx);
+        const uGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, sats.upper.rx);
+        uGrad.addColorStop(0, `rgba(255, 252, 238, ${0.95 * Math.min(1.2, glow)})`);
+        uGrad.addColorStop(0.28, `rgba(255, 232, 182, ${0.55 * glow})`);
+        uGrad.addColorStop(0.68, `rgba(220, 185, 138, ${0.16 * glow})`);
+        uGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = uGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, sats.upper.rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 2. Lower-right softer elongated elliptical companion
+        ctx.save();
+        ctx.translate(sats.lower.x, sats.lower.y);
+        ctx.rotate(sats.lower.angle);
+        ctx.scale(1, sats.lower.ry / sats.lower.rx);
+        const lGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, sats.lower.rx);
+        lGrad.addColorStop(0, `rgba(252, 244, 222, ${0.68 * glow})`);
+        lGrad.addColorStop(0.35, `rgba(232, 204, 162, ${0.28 * glow})`);
+        lGrad.addColorStop(0.75, `rgba(195, 172, 140, ${0.08 * glow})`);
+        lGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = lGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, sats.lower.rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      /**
+       * Compute screen positions of all interactive landmarks
+       */
+      function getComputedLandmarks(centerX, centerY, baseRadius) {
+        const sats = getSatellitePositions(centerX, centerY, baseRadius);
+        return landmarks.map((lm) => {
+          if (lm.isSatellite === 'upper') {
+            return { ...lm, sx: sats.upper.x, sy: sats.upper.y };
+          }
+          if (lm.isSatellite === 'lower') {
+            return { ...lm, sx: sats.lower.x, sy: sats.lower.y };
+          }
+          // Rotate landmark slightly with inner/outer disc motion for lively tracking
+          const r = Math.hypot(lm.gx, lm.gy);
+          const baseTheta = Math.atan2(lm.gy, lm.gx);
+          const speed = r < 0.05 ? 0 : 0.34 / (0.24 + r * 0.95);
+          const theta = baseTheta + state.simTime * speed * 0.35;
+          const rx = Math.cos(theta) * r;
+          const ry = Math.sin(theta) * r;
+          const proj = projectGalaxyPoint(rx, ry, lm.gz, centerX, centerY, baseRadius);
+          return { ...lm, sx: proj.sx, sy: proj.sy };
+        });
+      }
+
+      /**
+       * Render optional orbital guide rings & feature labels/markers
+       */
+      function renderOverlays(centerX, centerY, baseRadius, computedLandmarks) {
+        if (!state.showLabels && !state.hoveredLandmark && !state.selectedLandmark) return;
+
+        const diagRad = (state.diagAngleDeg * Math.PI) / 180;
+        const tiltRad = (state.tiltDeg * Math.PI) / 180;
+        const cosTilt = Math.max(0.14, Math.cos(tiltRad));
+
+        // Optional differential orbit rings
+        if (state.showLabels) {
+          ctx.save();
+          ctx.translate(centerX + state.panX, centerY + state.panY);
+          ctx.rotate(diagRad);
+          ctx.scale(1, cosTilt);
+
+          const radii = [0.28, 0.56, 0.85];
+          ctx.strokeStyle = 'rgba(253, 230, 138, 0.16)';
+          ctx.lineWidth = 1 / Math.max(0.4, cosTilt);
+          ctx.setLineDash([4, 6]);
+
+          for (const rNorm of radii) {
+            ctx.beginPath();
+            ctx.arc(0, 0, baseRadius * rNorm, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Markers & labels
+        for (const lm of computedLandmarks) {
+          const isHovered = state.hoveredLandmark && state.hoveredLandmark.id === lm.id;
+          const isSelected = state.selectedLandmark && state.selectedLandmark.id === lm.id;
+
+          if (!state.showLabels && !isHovered && !isSelected) continue;
+
+          const active = isHovered || isSelected;
+          ctx.save();
+
+          // Subtle ring around landmark
+          ctx.strokeStyle = active ? 'rgba(253, 224, 71, 0.95)' : 'rgba(255, 255, 255, 0.38)';
+          ctx.lineWidth = active ? 1.8 : 1.1;
+          ctx.beginPath();
+          ctx.arc(lm.sx, lm.sy, active ? 9 : 6, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = lm.dotColor;
+          ctx.beginPath();
+          ctx.arc(lm.sx, lm.sy, active ? 3.5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (state.showLabels || active) {
+            ctx.font = active ? '600 12px Inter, sans-serif' : '500 11px Inter, sans-serif';
+            const textWidth = ctx.measureText(lm.name).width;
+            const lx = lm.sx + 12;
+            const ly = lm.sy - 6;
+
+            ctx.fillStyle = 'rgba(8, 11, 19, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(lx - 6, ly - 12, textWidth + 12, 20, 6);
+            ctx.fill();
+
+            ctx.strokeStyle = active ? 'rgba(253, 224, 71, 0.5)' : 'rgba(255, 255, 255, 0.14)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.fillStyle = active ? '#fef08a' : '#e2e8f0';
+            ctx.fillText(lm.name, lx, ly + 2);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      /**
+       * Open inspector card with landmark details
+       */
+      function showInspector(landmark) {
+        state.selectedLandmark = landmark;
+        inspectorTitle.textContent = landmark.name;
+        inspectorSubtitle.textContent = landmark.subtitle;
+        inspectorDesc.textContent = landmark.desc;
+        inspectorCard.classList.remove('hidden');
+      }
+
+      function hideInspector() {
+        state.selectedLandmark = null;
+        inspectorCard.classList.add('hidden');
+      }
+
+      /**
+       * Main animation loop
+       */
+      function animate(now) {
+        const dtSec = Math.min(0.05, Math.max(0, (now - state.lastFrameTime) / 1000));
+        state.lastFrameTime = now;
+
+        if (!state.isPaused) {
+          state.simTime += dtSec * state.rotationSpeed;
+        }
+
+        // FPS readout update
+        state.fpsAccumulator += dtSec;
+        state.fpsFrames += 1;
+        if (state.fpsAccumulator >= 0.5) {
+          const fps = Math.round(state.fpsFrames / state.fpsAccumulator);
+          fpsReadout.textContent = `${fps} FPS`;
+          state.fpsAccumulator = 0;
+          state.fpsFrames = 0;
+        }
+
+        const timeSec = now / 1000;
+        const centerX = state.width * 0.5;
+        const centerY = state.height * 0.5;
+        const baseRadius = getBaseGalaxyRadius();
+
+        // Render pipeline
+        renderBackground(timeSec);
+        renderSatellites(centerX, centerY, baseRadius);
+        renderGalacticEnvelope(centerX, centerY, baseRadius);
+        renderDustLanes(centerX, centerY, baseRadius);
+        renderStars(centerX, centerY, baseRadius);
+        renderClustersAndHII(centerX, centerY, baseRadius);
+
+        const computedLandmarks = getComputedLandmarks(centerX, centerY, baseRadius);
+        renderOverlays(centerX, centerY, baseRadius, computedLandmarks);
+
+        // Update hover detection if not dragging
+        if (!state.pointer.isDown) {
+          let found = null;
+          for (const lm of computedLandmarks) {
+            const dist = Math.hypot(state.pointer.x - lm.sx, state.pointer.y - lm.sy);
+            if (dist < 22) {
+              found = lm;
+              break;
+            }
+          }
+          state.hoveredLandmark = found;
+          canvas.style.cursor = found ? 'pointer' : 'grab';
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      /**
+       * Handle responsive canvas resizing
+       */
+      function handleResize() {
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        canvas.style.width = `${state.width}px`;
+        canvas.style.height = `${state.height}px`;
+
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      /**
+       * Sync UI controls with state
+       */
+      function syncUI() {
+        speedSlider.value = state.rotationSpeed;
+        speedValue.textContent = `${state.rotationSpeed >= 0 ? '' : ''}${state.rotationSpeed.toFixed(2)}×`;
+
+        tiltSlider.value = state.tiltDeg;
+        tiltValue.textContent = `${Math.round(state.tiltDeg)}°`;
+
+        zoomSlider.value = state.zoom;
+        zoomValue.textContent = `${state.zoom.toFixed(2)}×`;
+
+        const densityPct = Math.round(state.densityFactor * 100);
+        densitySlider.value = densityPct;
+        densityValue.textContent = `${densityPct}%`;
+
+        const glowPct = Math.round(state.glowFactor * 100);
+        glowSlider.value = glowPct;
+        glowValue.textContent = `${glowPct}%`;
+
+        layerDust.checked = state.showDust;
+        layerClusters.checked = state.showClusters;
+        layerSatellites.checked = state.showSatellites;
+        layerLabels.checked = state.showLabels;
+
+        if (state.isPaused) {
+          playPauseIcon.textContent = '▶';
+          playPauseText.textContent = 'Play';
+        } else {
+          playPauseIcon.textContent = '❚❚';
+          playPauseText.textContent = 'Pause';
+        }
+
+        presetBtns.forEach((btn) => {
+          const isActive = btn.dataset.preset === state.activePreset;
+          btn.className = isActive
+            ? 'preset-btn py-1.5 px-2 text-[10px] uppercase tracking-[0.12em] bg-white text-black border border-white rounded-[2px] cursor-pointer transition-colors'
+            : 'preset-btn py-1.5 px-2 text-[10px] uppercase tracking-[0.12em] bg-black text-neutral-300 hover:text-white hover:border-white/50 border border-white/20 rounded-[2px] cursor-pointer transition-colors';
+        });
+      }
+
+      /**
+       * Apply camera preset
+       */
+      function applyPreset(presetName) {
+        state.activePreset = presetName;
+        state.panX = 0;
+        state.panY = 0;
+        state.yawOffset = 0;
+
+        if (presetName === 'reference') {
+          state.tiltDeg = 74;
+          state.diagAngleDeg = -34;
+          state.zoom = 1.0;
+        } else if (presetName === 'faceon') {
+          state.tiltDeg = 28;
+          state.diagAngleDeg = -28;
+          state.zoom = 0.88;
+        } else if (presetName === 'edge') {
+          state.tiltDeg = 85;
+          state.diagAngleDeg = -34;
+          state.zoom = 1.05;
+        }
+        syncUI();
+      }
+
+      /**
+       * Reset all controls & view to default
+       */
+      function resetAll() {
+        state.isPaused = false;
+        state.rotationSpeed = 1.0;
+        state.densityFactor = 1.0;
+        state.glowFactor = 1.0;
+        state.showDust = true;
+        state.showClusters = true;
+        state.showSatellites = true;
+        state.showLabels = false;
+        hideInspector();
+        applyPreset('reference');
+      }
+
+      // Event Listeners: Control Panel Toggle
+      let panelOpen = true;
+      togglePanelBtn.addEventListener('click', () => {
+        panelOpen = !panelOpen;
+        togglePanelBtn.setAttribute('aria-expanded', String(panelOpen));
+        if (panelOpen) {
+          controlPanel.classList.remove('opacity-0', 'pointer-events-none');
+          togglePanelLabel.textContent = 'Controls';
+          panelIcon.textContent = '−';
+        } else {
+          controlPanel.classList.add('opacity-0', 'pointer-events-none');
+          togglePanelLabel.textContent = 'Controls';
+          panelIcon.textContent = '+';
+        }
+      });
+
+      // Presets & Reset
+      presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyPreset(btn.dataset.preset);
+        });
+      });
+
+      resetViewBtn.addEventListener('click', resetAll);
+
+      // Speed & Transport Controls
+      speedSlider.addEventListener('input', (e) => {
+        state.rotationSpeed = parseFloat(e.target.value);
+        if (state.rotationSpeed !== 0) state.isPaused = false;
+        syncUI();
+      });
+
+      playPauseBtn.addEventListener('click', () => {
+        state.isPaused = !state.isPaused;
+        syncUI();
+      });
+
+      reverseBtn.addEventListener('click', () => {
+        state.rotationSpeed = state.rotationSpeed === 0 ? -1.0 : -state.rotationSpeed;
+        state.isPaused = false;
+        syncUI();
+      });
+
+      speedResetBtn.addEventListener('click', () => {
+        state.rotationSpeed = 1.0;
+        state.isPaused = false;
+        syncUI();
+      });
+
+      // Tilt, Zoom, Density, Glow Sliders
+      tiltSlider.addEventListener('input', (e) => {
+        state.tiltDeg = parseFloat(e.target.value);
+        state.activePreset = 'custom';
+        syncUI();
+      });
+
+      zoomSlider.addEventListener('input', (e) => {
+        state.zoom = parseFloat(e.target.value);
+        state.activePreset = 'custom';
+        syncUI();
+      });
+
+      densitySlider.addEventListener('input', (e) => {
+        state.densityFactor = parseFloat(e.target.value) / 100;
+        syncUI();
+      });
+
+      glowSlider.addEventListener('input', (e) => {
+        state.glowFactor = parseFloat(e.target.value) / 100;
+        syncUI();
+      });
+
+      // Layer Toggles
+      layerDust.addEventListener('change', (e) => {
+        state.showDust = e.target.checked;
+      });
+
+      layerClusters.addEventListener('change', (e) => {
+        state.showClusters = e.target.checked;
+      });
+
+      layerSatellites.addEventListener('change', (e) => {
+        state.showSatellites = e.target.checked;
+      });
+
+      layerLabels.addEventListener('change', (e) => {
+        state.showLabels = e.target.checked;
+      });
+
+      closeInspectorBtn.addEventListener('click', hideInspector);
+
+      // Pointer & Touch Interactions on Canvas
+      canvas.addEventListener('pointerdown', (e) => {
+        state.pointer.isDown = true;
+        state.pointer.moved = false;
+        state.pointer.lastX = e.clientX;
+        state.pointer.lastY = e.clientY;
+        state.pointer.x = e.clientX;
+        state.pointer.y = e.clientY;
+        canvas.style.cursor = 'grabbing';
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        state.pointer.x = e.clientX;
+        state.pointer.y = e.clientY;
+
+        if (!state.pointer.isDown) return;
+        const dx = e.clientX - state.pointer.lastX;
+        const dy = e.clientY - state.pointer.lastY;
+
+        if (Math.hypot(dx, dy) > 4) {
+          state.pointer.moved = true;
+        }
+
+        // Shift key or right mouse button pans; normal drag pans and slightly tilts/yaws
+        if (e.shiftKey || e.buttons === 2) {
+          state.panX += dx;
+          state.panY += dy;
+        } else {
+          state.panX += dx * 0.75;
+          state.panY += dy * 0.75;
+          // Subtle inclination & yaw adjustment from vertical/horizontal drag
+          state.tiltDeg = Math.max(15, Math.min(86, state.tiltDeg - dy * 0.08));
+          state.yawOffset += dx * 0.0025;
+          state.activePreset = 'custom';
+          tiltSlider.value = state.tiltDeg;
+          tiltValue.textContent = `${Math.round(state.tiltDeg)}°`;
+          presetBtns.forEach((btn) => {
+            btn.className =
+              'preset-btn py-1.5 px-2 text-[10px] uppercase tracking-[0.12em] bg-black text-neutral-300 hover:text-white hover:border-white/50 border border-white/20 rounded-[2px] cursor-pointer transition-colors';
+          });
+        }
+
+        state.pointer.lastX = e.clientX;
+        state.pointer.lastY = e.clientY;
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (!state.pointer.isDown) return;
+        state.pointer.isDown = false;
+        canvas.style.cursor = 'grab';
+
+        // If it was a clean click/tap (not a drag), check landmark inspection
+        if (!state.pointer.moved) {
+          const centerX = state.width * 0.5;
+          const centerY = state.height * 0.5;
+          const baseRadius = getBaseGalaxyRadius();
+          const computedLandmarks = getComputedLandmarks(centerX, centerY, baseRadius);
+
+          let clickedLandmark = null;
+          for (const lm of computedLandmarks) {
+            if (Math.hypot(e.clientX - lm.sx, e.clientY - lm.sy) < 28) {
+              clickedLandmark = lm;
+              break;
+            }
+          }
+
+          if (clickedLandmark) {
+            showInspector(clickedLandmark);
+          } else if (state.selectedLandmark) {
+            hideInspector();
+          }
+        }
+      });
+
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Mouse wheel zoom
+      canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.08 : 0.92;
+          state.zoom = Math.max(0.55, Math.min(2.1, state.zoom * factor));
+          state.activePreset = 'custom';
+          syncUI();
+        },
+        { passive: false }
+      );
+
+      // Pinch-to-zoom support on touch devices
+      canvas.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            state.pinch.active = true;
+            state.pinch.startDist = Math.hypot(dx, dy);
+            state.pinch.startZoom = state.zoom;
+          }
+        },
+        { passive: true }
+      );
+
+      canvas.addEventListener(
+        'touchmove',
+        (e) => {
+          if (state.pinch.active && e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            if (state.pinch.startDist > 10) {
+              const nextZoom = state.pinch.startZoom * (dist / state.pinch.startDist);
+              state.zoom = Math.max(0.55, Math.min(2.1, nextZoom));
+              state.activePreset = 'custom';
+              syncUI();
+            }
+          }
+        },
+        { passive: true }
+      );
+
+      canvas.addEventListener('touchend', () => {
+        state.pinch.active = false;
+      });
+
+      // Keyboard shortcuts (Space = play/pause, R = reset, 1/2/3 = presets)
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          state.isPaused = !state.isPaused;
+          syncUI();
+        } else if (e.key === 'r' || e.key === 'R') {
+          resetAll();
+        } else if (e.key === '1') {
+          applyPreset('reference');
+        } else if (e.key === '2') {
+          applyPreset('faceon');
+        } else if (e.key === '3') {
+          applyPreset('edge');
+        }
+      });
+
+      window.addEventListener('resize', handleResize);
+
+      // Boot simulation
+      handleResize();
+      initBackgroundStars();
+      initGalaxyParticles();
+      syncUI();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
