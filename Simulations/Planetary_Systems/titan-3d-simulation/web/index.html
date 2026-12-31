@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Titan — Interactive 3D Planetary Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Montserrat:wght@100&display=swap" rel="stylesheet">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        .bw-panel {
+            background: #000000;
+            border: 1px solid #ffffff;
+            border-radius: 0px;
+        }
+        .thin-heading {
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 100;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #262626;
+            height: 2px;
+            border-radius: 0;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 0;
+            background: #ffffff;
+            border: 1px solid #000000;
+            cursor: pointer;
+        }
+        .marker-pin {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            pointer-events: auto;
+            cursor: pointer;
+            z-index: 15;
+        }
+        .place-circle-btn {
+            width: 3.75rem;
+            height: 3.75rem;
+            border-radius: 9999px;
+            border: 1px solid #ffffff;
+            background-color: #000000;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 0.35rem;
+            font-size: 10px;
+            line-height: 1.1;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .place-circle-btn:hover,
+        .place-circle-btn.is-active {
+            background-color: #ffffff;
+            color: #000000;
+        }
+        .handdrawn-play-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.375rem;
+            cursor: pointer;
+            background: transparent;
+            border: none;
+            padding: 0.125rem;
+            color: #ffffff;
+        }
+        .handdrawn-triangle-svg {
+            width: 14px;
+            height: 14px;
+            overflow: visible;
+        }
+        .handdrawn-triangle-path {
+            fill: none;
+            stroke: #ffffff;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: fill 0.15s ease, transform 0.15s ease;
+            transform-origin: center;
+        }
+        .handdrawn-play-btn[aria-pressed="true"] .handdrawn-triangle-path {
+            fill: #ffffff;
+        }
+        .handdrawn-play-btn[aria-pressed="false"] .handdrawn-triangle-path {
+            fill: transparent;
+            transform: rotate(90deg);
+        }
+        /* Custom scrollbar for small screens */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #000000;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #525252;
+            border-radius: 0;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- WebGL Canvas Container -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full"></div>
+
+    <!-- 3D Projected Landmark Markers Layer -->
+    <div id="markers-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+    <!-- Top-Left Title -->
+    <header class="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 pointer-events-none">
+        <h1 class="thin-heading text-3xl sm:text-5xl tracking-tight text-white">Titan</h1>
+    </header>
+
+    <!-- Top-Right Toggle for Controls on Mobile -->
+    <button id="toggle-hud-btn" aria-label="Toggle controls" class="sm:hidden fixed top-4 right-4 z-30 bw-panel px-3 py-1.5 text-xs text-white">
+        Controls
+    </button>
+
+    <!-- Control Panel HUD (Right Side) -->
+    <aside id="controls-panel" class="fixed sm:absolute top-16 sm:top-6 right-4 sm:right-6 z-20 w-[calc(100vw-2rem)] sm:w-72 bw-panel p-4 transition-all duration-150 max-h-[82vh] overflow-y-auto">
+        <!-- View Mode Switcher -->
+        <div class="mb-4">
+            <div class="text-xs text-neutral-300 mb-2">View</div>
+            <div class="grid grid-cols-2 border border-white">
+                <button id="btn-mode-ir" class="py-1.5 px-2 text-xs bg-white text-black font-medium">
+                    Infrared
+                </button>
+                <button id="btn-mode-haze" class="py-1.5 px-2 text-xs bg-black text-white border-l border-white">
+                    Haze
+                </button>
+            </div>
+        </div>
+
+        <!-- Sliders -->
+        <div class="space-y-3.5 border-t border-neutral-800 pt-3.5">
+            <!-- Atmospheric Haze Intensity -->
+            <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                    <span class="text-neutral-300">Limb glow</span>
+                    <span id="val-haze" class="font-mono text-white">100%</span>
+                </div>
+                <input id="slider-haze" type="range" min="0" max="200" value="100" class="w-full">
+            </div>
+
+            <!-- Solar Phase / Sun Angle -->
+            <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                    <span class="text-neutral-300">Sun angle</span>
+                    <span id="val-sun" class="font-mono text-white">18°</span>
+                </div>
+                <input id="slider-sun" type="range" min="-180" max="180" value="18" class="w-full">
+            </div>
+
+            <!-- Rotation Speed -->
+            <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                    <span class="text-neutral-300">Spin speed</span>
+                    <span id="val-rot" class="font-mono text-white">1.0x</span>
+                </div>
+                <input id="slider-rot" type="range" min="0" max="50" value="10" class="w-full">
+            </div>
+        </div>
+
+        <!-- Landmarks & Camera Presets -->
+        <div class="mt-4 pt-3.5 border-t border-neutral-800">
+            <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs text-neutral-300">Places</span>
+                <button id="toggle-markers" type="button" aria-pressed="true" class="handdrawn-play-btn text-xs text-neutral-300">
+                    <svg class="handdrawn-triangle-svg" viewBox="0 0 18 18" aria-hidden="true">
+                        <!-- Hand-drawn play triangle with subtle organic wobble -->
+                        <path class="handdrawn-triangle-path" d="M 4.3 3.2 C 7.9 5.0, 11.8 7.1, 14.4 8.9 C 14.6 9.1, 11.4 11.3, 4.6 14.9 C 4.1 15.1, 4.1 10.6, 4.2 3.5" />
+                    </svg>
+                    <span>Pins</span>
+                </button>
+            </div>
+            <div id="landmark-buttons" class="flex flex-wrap gap-2">
+                <!-- Populated dynamically by JS -->
+            </div>
+        </div>
+
+        <!-- Reset View Button -->
+        <div class="mt-4 pt-3 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-400">
+            <span>Drag or scroll</span>
+            <button id="btn-reset" class="text-white underline underline-offset-2">
+                Reset
+            </button>
+        </div>
+    </aside>
+
+    <!-- Landmark Info Card (Bottom-Left) -->
+    <section id="info-card" class="hidden fixed bottom-4 left-4 right-4 sm:right-auto sm:bottom-6 sm:left-6 z-20 sm:w-80 bw-panel p-4">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2 text-xs text-neutral-400">
+                    <span id="card-type">Region</span>
+                    <span>•</span>
+                    <span id="card-coords" class="font-mono">0°N, 0°W</span>
+                </div>
+                <h2 id="card-title" class="thin-heading text-xl text-white mt-1">Shangri-La</h2>
+            </div>
+            <button id="close-card-btn" class="text-neutral-300 hover:text-white px-1.5 py-0.5 border border-neutral-700 text-xs" aria-label="Close">
+                X
+            </button>
+        </div>
+        <p id="card-desc" class="text-xs text-neutral-200 mt-2.5 leading-relaxed">
+            Description goes here.
+        </p>
+        <div class="mt-3 pt-2.5 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-400">
+            <span id="card-composition">Composition</span>
+            <span id="card-elevation" class="font-mono">Elev: -0.4 km</span>
+        </div>
+    </section>
+
+    <script>
+        /**
+         * TITAN 3D PLANETARY SIMULATION
+         * Uses custom procedural 3D Simplex/FBM noise shaders to recreate Cassini's
+         * near-infrared and composite views of Titan:
+         *  - Bright golden-tan water-ice highland continents (Xanadu, Adiri, Dilmun)
+         *  - Sharp, jagged organic dark hydrocarbon sand seas (Shangri-La, Belet, Senkyo)
+         *  - North polar hydrocarbon lakes (Kraken Mare, Ligeia Mare)
+         *  - Multi-layered Rayleigh/Mie golden-orange atmospheric limb scattering
+         */
+
+        // Landmark Catalog (Real-world Cassini-Huygens coordinates & data)
+        const LANDMARKS = [
+            {
+                id: 'shangri-la',
+                name: 'Shangri-La',
+                type: 'Dark Dune Sea',
+                lat: -10,
+                lon: 165,
+                coordsText: '10°S, 165°W',
+                composition: 'Organic Hydrocarbon Sand',
+                elevation: '-0.3 km',
+                description: 'An immense, dark equatorial region filled with linear dunes of dark organic "tholin" particles that have settled out of Titan’s upper atmosphere and been sculpted by equatorial winds.'
+            },
+            {
+                id: 'xanadu',
+                name: 'Xanadu Regio',
+                type: 'Bright Highland',
+                lat: -15,
+                lon: 100,
+                coordsText: '15°S, 100°W',
+                composition: 'Water-Ice Bedrock',
+                elevation: '+1.2 km',
+                description: 'A continent-sized, rugged bright highland terrain roughly the size of Australia. Radar reveals river-like dendritic channels carved by liquid methane rain.'
+            },
+            {
+                id: 'huygens',
+                name: 'Huygens Landing Site',
+                type: 'Probe Touchdown',
+                lat: -10.2,
+                lon: 192.4,
+                coordsText: '10.2°S, 192.4°W',
+                composition: 'Methane-Dampened Ice Pebbles',
+                elevation: '-0.1 km',
+                description: 'On January 14, 2005, ESA’s Huygens probe touched down near the edge of bright Adiri and dark Shangri-La—the most distant landing ever accomplished in the Solar System.'
+            },
+            {
+                id: 'kraken',
+                name: 'Kraken Mare',
+                type: 'Liquid Methane Sea',
+                lat: 68,
+                lon: 310,
+                coordsText: '68°N, 310°W',
+                composition: 'Liquid Methane & Ethane',
+                elevation: '-0.8 km',
+                description: 'Titan’s largest known body of liquid hydrocarbons, covering ~400,000 km² near the north pole—larger than the Caspian Sea on Earth.'
+            },
+            {
+                id: 'adiri',
+                name: 'Adiri',
+                type: 'Albedo Highland',
+                lat: -10,
+                lon: 210,
+                coordsText: '10°S, 210°W',
+                composition: 'Fractured Water Ice',
+                elevation: '+0.8 km',
+                description: 'A prominent bright, jagged highland island rising above the dark organic sand seas of Shangri-La, exhibiting sharp tectonic and fluvial shorelines.'
+            },
+            {
+                id: 'belet',
+                name: 'Belet Sand Sea',
+                type: 'Equatorial Dunes',
+                lat: -5,
+                lon: 255,
+                coordsText: '5°S, 255°W',
+                composition: 'Dark Tholin Dunes',
+                elevation: '-0.2 km',
+                description: 'A vast dark equatorial belt composed of east-west longitudinal dunes hundreds of kilometers long and up to 100 meters high.'
+            }
+        ];
+
+        // Global State
+        const state = {
+            viewMode: 'ir', // 'ir' or 'haze'
+            hazeIntensity: 1.0,
+            sunAngleDeg: 18,
+            rotationSpeed: 0.10,
+            showMarkers: true,
+            selectedLandmark: null,
+            // Camera spherical coordinates
+            camTheta: 0.25,     // horizontal orbit angle
+            camPhi: Math.PI / 2 - 0.08, // vertical polar angle
+            camRadius: 3.15,
+            targetTheta: 0.25,
+            targetPhi: Math.PI / 2 - 0.08,
+            targetRadius: 3.15,
+            isDragging: false,
+            prevMouse: { x: 0, y: 0 },
+            planetRotationY: 0.45
+        };
+
+        // Three.js Core Variables
+        let scene, camera, renderer, titanMesh, atmosphereOuterMesh, atmosphereInnerMesh, starField;
+        let titanUniforms, atmoOuterUniforms, atmoInnerUniforms;
+        const markerElements = {};
+
+        // Shared 3D Simplex Noise GLSL chunk for crisp, multi-octave organic terrain
+        const NOISE_GLSL = `
+            vec4 permute(vec4 x){return mod(((x*34.0)+1.0)*x, 289.0);}
+            vec4 taylorInvSqrt(vec4 r){return 1.79284291400159 - 0.85373472095314 * r;}
+
+            float snoise(vec3 v){
+                const vec2  C = vec2(1.0/6.0, 1.0/3.0);
+                const vec4  D = vec4(0.0, 0.5, 1.0, 2.0);
+
+                vec3 i  = floor(v + dot(v, C.yyy));
+                vec3 x0 = v - i + dot(i, C.xxx);
+
+                vec3 g = step(x0.yzx, x0.xyz);
+                vec3 l = 1.0 - g;
+                vec3 i1 = min(g.xyz, l.zxy);
+                vec3 i2 = max(g.xyz, l.zxy);
+
+                vec3 x1 = x0 - i1 + 1.0 * C.xxx;
+                vec3 x2 = x0 - i2 + 2.0 * C.xxx;
+                vec3 x3 = x0 - 1.0 + 3.0 * C.xxx;
+
+                i = mod(i, 289.0);
+                vec4 p = permute(permute(permute(
+                            i.z + vec4(0.0, i1.z, i2.z, 1.0))
+                          + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                          + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+
+                float n_ = 1.0/7.0;
+                vec3  ns = n_ * D.wyz - D.xzx;
+
+                vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+
+                vec4 x_ = floor(j * ns.z);
+                vec4 y_ = floor(j - 7.0 * x_);
+
+                vec4 x = x_ * ns.x + ns.yyyy;
+                vec4 y = y_ * ns.x + ns.yyyy;
+                vec4 h = 1.0 - abs(x) - abs(y);
+
+                vec4 b0 = vec4(x.xy, y.xy);
+                vec4 b1 = vec4(x.zw, y.zw);
+
+                vec4 s0 = floor(b0)*2.0 + 1.0;
+                vec4 s1 = floor(b1)*2.0 + 1.0;
+                vec4 sh = -step(h, vec4(0.0));
+
+                vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+                vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+
+                vec3 p0 = vec3(a0.xy, h.x);
+                vec3 p1 = vec3(a0.zw, h.y);
+                vec3 p2 = vec3(a1.xy, h.z);
+                vec3 p3 = vec3(a1.zw, h.w);
+
+                vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+                p0 *= norm.x;
+                p1 *= norm.y;
+                p2 *= norm.z;
+                p3 *= norm.w;
+
+                vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+                m = m * m;
+                return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+            }
+
+            float fbm(vec3 p) {
+                float v = 0.0;
+                float a = 0.5;
+                vec3 shift = vec3(100.0);
+                for (int i = 0; i < 6; ++i) {
+                    v += a * snoise(p);
+                    p = p * 2.04 + shift;
+                    a *= 0.5;
+                }
+                return v;
+            }
+
+            float ridgedFbm(vec3 p) {
+                float v = 0.0;
+                float a = 0.5;
+                for (int i = 0; i < 5; ++i) {
+                    float n = 1.0 - abs(snoise(p));
+                    v += a * n * n;
+                    p *= 2.15;
+                    a *= 0.48;
+                }
+                return v;
+            }
+        `;
+
+        // Titan Surface + Atmospheric Scattering Shader
+        const TITAN_VERTEX_SHADER = `
+            varying vec3 vNormalWorld;
+            varying vec3 vNormalLocal;
+            varying vec3 vPositionWorld;
+            varying vec3 vPositionLocal;
+
+            void main() {
+                vPositionLocal = position;
+                vNormalLocal = normalize(normal);
+                vec4 worldPos = modelMatrix * vec4(position, 1.0);
+                vPositionWorld = worldPos.xyz;
+                vNormalWorld = normalize(mat3(modelMatrix) * normal);
+                gl_Position = projectionMatrix * viewMatrix * worldPos;
+            }
+        `;
+
+        const TITAN_FRAGMENT_SHADER = `
+            uniform vec3 uSunDir;
+            uniform float uHazeIntensity;
+            uniform float uDenseMode; // 0.0 = Infrared Clear, 1.0 = Dense Orange Smog
+            uniform float uTime;
+
+            varying vec3 vNormalWorld;
+            varying vec3 vNormalLocal;
+            varying vec3 vPositionWorld;
+            varying vec3 vPositionLocal;
+
+            ${NOISE_GLSL}
+
+            void main() {
+                vec3 N = normalize(vNormalWorld);
+                vec3 V = normalize(cameraPosition - vPositionWorld);
+                vec3 L = normalize(uSunDir);
+                vec3 p = normalize(vPositionLocal);
+
+                // Latitude factor (equatorial belt hosts dark hydrocarbon dune seas like Shangri-La & Belet)
+                float lat = p.y;
+                float eqBelt = exp(-pow((lat + 0.08) * 2.4, 2.0));
+
+                // Domain warping for organic, jagged coastlines & island chains matching the Cassini reference image
+                vec3 warp = vec3(
+                    fbm(p * 2.3 + vec3(1.4, 2.1, 0.7)),
+                    fbm(p * 2.3 + vec3(5.2, 1.3, 3.8)),
+                    fbm(p * 2.3 + vec3(2.8, 6.4, 1.9))
+                );
+                vec3 warpedP = p + warp * 0.38;
+
+                // Primary macro continent vs dark sea mask
+                float macro = fbm(warpedP * 1.85 + vec3(0.4, -0.3, 0.8));
+                // Fine jagged edge detail (creates the fractured archipelago look inside dark regions)
+                float detail = fbm(warpedP * 7.5);
+                float micro = ridgedFbm(warpedP * 16.0);
+
+                // Combine macro structure with equatorial preference for dark sand seas
+                float elevation = macro + detail * 0.28 + micro * 0.10 - eqBelt * 0.26;
+
+                // North polar lakes (Kraken Mare / Ligeia Mare)
+                float northPoleMask = smoothstep(0.68, 0.92, lat);
+                float polarLakes = fbm(p * 6.5 + vec3(3.1, 0.0, 2.2));
+                if (northPoleMask > 0.01 && polarLakes < -0.12) {
+                    elevation = mix(elevation, -0.45, northPoleMask * smoothstep(-0.12, -0.28, polarLakes));
+                }
+
+                // Subtle wind-streaked longitudinal dune striations inside dark regions
+                float duneWaves = sin((p.y * 95.0) + fbm(p * 12.0) * 4.5) * 0.5 + 0.5;
+
+                // Color Palette directly sampled from the Cassini reference image (image_fd4e01.jpg):
+                vec3 deepVoidDark   = vec3(0.035, 0.025, 0.015); // Deepest hydrocarbon sand/liquid
+                vec3 darkUmber      = vec3(0.14, 0.10, 0.06);    // Transitional dark dune margins
+                vec3 warmOchre      = vec3(0.56, 0.40, 0.23);    // Mid-tone dusty terrain
+                vec3 goldenAmber    = vec3(0.84, 0.63, 0.38);    // Bright golden highland plains
+                vec3 paleCream      = vec3(0.96, 0.81, 0.58);    // Brightest icy highland ridges (Xanadu/Adiri)
+
+                // Sharp yet organic coastal transition between dark organic seas and bright highlands
+                float coastMask = smoothstep(-0.14, 0.04, elevation);
+                float highlandMask = smoothstep(0.02, 0.38, elevation);
+                float ridgeMask = smoothstep(0.28, 0.62, elevation + micro * 0.18);
+
+                // Dark terrain internal variation (jagged bright islands & dune ripples)
+                vec3 darkColor = mix(deepVoidDark, darkUmber, smoothstep(-0.32, -0.10, elevation) * (0.65 + 0.35 * duneWaves));
+                // Bright highland terrain variation
+                vec3 brightColor = mix(warmOchre, goldenAmber, highlandMask);
+                brightColor = mix(brightColor, paleCream, ridgeMask);
+
+                // Subtle top-left-to-bottom-right relief shading on highlands
+                float bump = (detail * 0.5 + micro * 0.5);
+                brightColor *= (0.88 + 0.24 * bump);
+
+                vec3 surfaceAlbedo = mix(darkColor, brightColor, coastMask);
+
+                // High-altitude stratospheric aerosol haze veil
+                // Thickens near the limb (Fresnel) and covers the surface more strongly in "Dense Haze" mode
+                float NdotV = max(dot(N, V), 0.0);
+                float fresnel = pow(1.0 - NdotV, 2.8);
+
+                // Subtle zonal atmospheric bands in the upper haze
+                float hazeBands = 0.5 + 0.5 * sin(lat * 14.0 + fbm(p * 3.0) * 1.5);
+                vec3 hazeColor = mix(vec3(0.86, 0.56, 0.25), vec3(0.96, 0.72, 0.42), hazeBands);
+
+                // Surface obscuration factor: Infrared mode sees through haze (0.14), Dense Haze obscures terrain (0.76)
+                float baseVeil = mix(0.14, 0.76, uDenseMode);
+                float totalHazeMix = clamp(baseVeil + fresnel * 0.68 * uHazeIntensity, 0.0, 0.96);
+
+                vec3 compositedColor = mix(surfaceAlbedo, hazeColor, totalHazeMix);
+
+                // Solar Illumination with realistic atmospheric forward-scattering wrap at the terminator
+                float NdotL = dot(N, L);
+                // Soft terminator transition mimicking Titan's thick light-scattering atmosphere
+                float diffuse = smoothstep(-0.14, 0.85, NdotL);
+                // Warm twilight scattering band right along the day/night terminator
+                float twilightBand = exp(-pow((NdotL + 0.03) * 5.5, 2.0)) * 0.28 * uHazeIntensity;
+                vec3 twilightTint = vec3(0.85, 0.42, 0.14) * twilightBand;
+
+                // Subtle Saturn-shine / ambient starlight on the night side so dark side isn't flat
+                float nightAmbient = 0.025;
+
+                // Limb brightening / golden-orange atmospheric rim glow on sunlit side
+                float sunlitLimb = pow(1.0 - NdotV, 3.6) * smoothstep(-0.25, 0.45, NdotL);
+                vec3 limbGlow = vec3(1.0, 0.68, 0.32) * sunlitLimb * (0.65 * uHazeIntensity);
+
+                vec3 finalColor = compositedColor * (diffuse + nightAmbient) + twilightTint * (0.3 + 0.7 * fresnel) + limbGlow;
+
+                // Subtle gamma & filmic tone curve for rich contrast like Cassini imagery
+                finalColor = pow(max(finalColor, 0.0), vec3(0.95));
+
+                gl_FragColor = vec4(finalColor, 1.0);
+            }
+        `;
+
+        // Outer Detached Atmospheric Haze Shell Shader (simulates Titan's famous blue/orange detached haze layer)
+        const ATMO_OUTER_VERTEX = `
+            varying vec3 vNormalWorld;
+            varying vec3 vPositionWorld;
+            void main() {
+                vec4 worldPos = modelMatrix * vec4(position, 1.0);
+                vPositionWorld = worldPos.xyz;
+                vNormalWorld = normalize(mat3(modelMatrix) * normal);
+                gl_Position = projectionMatrix * viewMatrix * worldPos;
+            }
+        `;
+
+        const ATMO_OUTER_FRAGMENT = `
+            uniform vec3 uSunDir;
+            uniform float uHazeIntensity;
+            uniform float uDenseMode;
+            varying vec3 vNormalWorld;
+            varying vec3 vPositionWorld;
+
+            void main() {
+                vec3 N = normalize(vNormalWorld);
+                vec3 V = normalize(cameraPosition - vPositionWorld);
+                vec3 L = normalize(uSunDir);
+
+                // Back-side sphere limb glow calculation
+                float viewDot = dot(N, V);
+                float rim = clamp(1.0 + viewDot, 0.0, 1.0);
+                float glow = pow(rim, 4.2) * smoothstep(0.0, 0.45, rim);
+
+                // Sunlit side vs night-side forward scattering ring
+                float sunFactor = smoothstep(-0.35, 0.55, dot(-N, L));
+                // Forward scattering halo even slightly onto the night limb (classic Cassini crescent effect)
+                float forwardScatter = pow(max(dot(-V, L), 0.0), 4.0) * 0.45;
+
+                vec3 innerOrange = vec3(0.95, 0.62, 0.28);
+                vec3 outerGold   = vec3(0.78, 0.44, 0.16);
+                vec3 col = mix(outerGold, innerOrange, rim);
+
+                float alpha = glow * (sunFactor + forwardScatter) * (0.75 + 0.35 * uDenseMode) * uHazeIntensity;
+                gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+            }
+        `;
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene & Camera
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
+            updateCameraPosition();
+
+            // WebGL Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // 1. Deep Space Starfield
+            createStarfield();
+
+            // 2. Titan Procedural Sphere
+            const sphereGeo = new THREE.SphereGeometry(1.0, 128, 128);
+            titanUniforms = {
+                uSunDir: { value: computeSunVector(state.sunAngleDeg) },
+                uHazeIntensity: { value: state.hazeIntensity },
+                uDenseMode: { value: 0.0 },
+                uTime: { value: 0.0 }
+            };
+
+            const titanMat = new THREE.ShaderMaterial({
+                uniforms: titanUniforms,
+                vertexShader: TITAN_VERTEX_SHADER,
+                fragmentShader: TITAN_FRAGMENT_SHADER
+            });
+
+            titanMesh = new THREE.Mesh(sphereGeo, titanMat);
+            // Titan's axial obliquity relative to Saturn's orbital plane is ~27° (tilted slightly like the Cassini portrait)
+            titanMesh.rotation.z = THREE.MathUtils.degToRad(-12);
+            titanMesh.rotation.y = state.planetRotationY;
+            scene.add(titanMesh);
+
+            // 3. Multi-layered Atmospheric Haze Halo (BackSide shell slightly larger than Titan)
+            const atmoGeo = new THREE.SphereGeometry(1.065, 96, 96);
+            atmoOuterUniforms = {
+                uSunDir: { value: computeSunVector(state.sunAngleDeg) },
+                uHazeIntensity: { value: state.hazeIntensity },
+                uDenseMode: { value: 0.0 }
+            };
+
+            const atmoMat = new THREE.ShaderMaterial({
+                uniforms: atmoOuterUniforms,
+                vertexShader: ATMO_OUTER_VERTEX,
+                fragmentShader: ATMO_OUTER_FRAGMENT,
+                side: THREE.BackSide,
+                blending: THREE.AdditiveBlending,
+                transparent: true,
+                depthWrite: false
+            });
+
+            atmosphereOuterMesh = new THREE.Mesh(atmoGeo, atmoMat);
+            scene.add(atmosphereOuterMesh);
+
+            // 4. Build Landmark Pins & UI Controls
+            buildLandmarksUI();
+            setupEventListeners();
+        }
+
+        function createStarfield() {
+            const starCount = 2400;
+            const positions = new Float32Array(starCount * 3);
+            const colors = new Float32Array(starCount * 3);
+
+            for (let i = 0; i < starCount; i++) {
+                const r = 60 + Math.random() * 140;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+
+                positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = r * Math.cos(phi);
+                positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+                const brightness = 0.45 + Math.random() * 0.55;
+                // Subtle warm/cool star color tinting
+                const tint = Math.random();
+                if (tint > 0.8) {
+                    colors[i * 3] = brightness;
+                    colors[i * 3 + 1] = brightness * 0.88;
+                    colors[i * 3 + 2] = brightness * 0.72;
+                } else if (tint < 0.2) {
+                    colors[i * 3] = brightness * 0.8;
+                    colors[i * 3 + 1] = brightness * 0.9;
+                    colors[i * 3 + 2] = brightness;
+                } else {
+                    colors[i * 3] = brightness;
+                    colors[i * 3 + 1] = brightness;
+                    colors[i * 3 + 2] = brightness;
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const mat = new THREE.PointsMaterial({
+                size: 0.28,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.85
+            });
+
+            starField = new THREE.Points(geo, mat);
+            scene.add(starField);
+        }
+
+        function computeSunVector(angleDeg) {
+            // Default angle (~18 deg) illuminates the front-upper-right face like the Cassini reference image
+            const rad = THREE.MathUtils.degToRad(angleDeg);
+            const x = Math.sin(rad) * 1.1;
+            const y = 0.32;
+            const z = Math.cos(rad);
+            return new THREE.Vector3(x, y, z).normalize();
+        }
+
+        function latLonToLocalVector(latDeg, lonDeg, radius = 1.005) {
+            const phi = THREE.MathUtils.degToRad(90 - latDeg);
+            // West longitude mapping
+            const theta = THREE.MathUtils.degToRad(-lonDeg + 90);
+            const x = -radius * Math.sin(phi) * Math.cos(theta);
+            const y = radius * Math.cos(phi);
+            const z = radius * Math.sin(phi) * Math.sin(theta);
+            return new THREE.Vector3(x, y, z);
+        }
+
+        function buildLandmarksUI() {
+            const markersLayer = document.getElementById('markers-layer');
+            const buttonsGrid = document.getElementById('landmark-buttons');
+
+            LANDMARKS.forEach(lm => {
+                // Create 3D projected pin element
+                const pin = document.createElement('div');
+                pin.className = 'marker-pin flex items-center gap-1.5';
+                pin.innerHTML = `
+                    <span class="w-2 h-2 bg-white border border-black inline-block"></span>
+                    <span class="px-1.5 py-0.5 text-[11px] bg-black text-white border border-white whitespace-nowrap">
+                        ${lm.name}
+                    </span>
+                `;
+                pin.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectLandmark(lm, true);
+                });
+                markersLayer.appendChild(pin);
+                markerElements[lm.id] = {
+                    el: pin,
+                    localPos: latLonToLocalVector(lm.lat, lm.lon, 1.008)
+                };
+
+                // Create circular place button in HUD
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.landmarkId = lm.id;
+                btn.className = 'place-circle-btn';
+                const shortLabel = lm.name.split(' ')[0];
+                btn.textContent = shortLabel;
+                btn.title = lm.name;
+                btn.addEventListener('click', () => selectLandmark(lm, true));
+                buttonsGrid.appendChild(btn);
+            });
+        }
+
+        function syncPlaceButtonsState(selectedId) {
+            const allPlaceBtns = document.querySelectorAll('.place-circle-btn');
+            allPlaceBtns.forEach((btn) => {
+                if (selectedId && btn.dataset.landmarkId === selectedId) {
+                    btn.classList.add('is-active');
+                } else {
+                    btn.classList.remove('is-active');
+                }
+            });
+        }
+
+        function selectLandmark(lm, focusCamera = false) {
+            state.selectedLandmark = lm;
+            syncPlaceButtonsState(lm.id);
+            const card = document.getElementById('info-card');
+            document.getElementById('card-type').textContent = lm.type;
+            document.getElementById('card-coords').textContent = lm.coordsText;
+            document.getElementById('card-title').textContent = lm.name;
+            document.getElementById('card-desc').textContent = lm.description;
+            document.getElementById('card-composition').textContent = lm.composition;
+            document.getElementById('card-elevation').textContent = `Elev: ${lm.elevation}`;
+
+            card.classList.remove('hidden');
+
+            if (focusCamera) {
+                // Pause auto-rotation briefly or slow it so user can inspect the landmark
+                state.rotationSpeed = 0;
+                document.getElementById('slider-rot').value = 0;
+                document.getElementById('val-rot').textContent = '0.0x';
+
+                // Compute world position of the landmark and align camera smoothly toward it
+                const worldPos = markerElements[lm.id].localPos.clone().applyMatrix4(titanMesh.matrixWorld).normalize();
+                state.targetPhi = Math.acos(THREE.MathUtils.clamp(worldPos.y, -0.95, 0.95));
+                state.targetTheta = Math.atan2(worldPos.x, worldPos.z);
+                state.targetRadius = 2.45;
+            }
+        }
+
+        function updateMarkersProjection() {
+            const markersLayer = document.getElementById('markers-layer');
+            if (!state.showMarkers) {
+                markersLayer.style.display = 'none';
+                return;
+            }
+            markersLayer.style.display = 'block';
+
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            const camPos = camera.position;
+
+            LANDMARKS.forEach(lm => {
+                const item = markerElements[lm.id];
+                const worldPos = item.localPos.clone().applyMatrix4(titanMesh.matrixWorld);
+                const worldNormal = worldPos.clone().normalize();
+                const toCam = camPos.clone().sub(worldPos).normalize();
+
+                // Check if point is on the camera-facing hemisphere
+                const facing = worldNormal.dot(toCam);
+
+                if (facing > 0.12) {
+                    const projected = worldPos.clone().project(camera);
+                    const x = (projected.x * 0.5 + 0.5) * width;
+                    const y = (-projected.y * 0.5 + 0.5) * height;
+
+                    item.el.style.left = `${x}px`;
+                    item.el.style.top = `${y}px`;
+                    item.el.style.opacity = Math.min(1, (facing - 0.12) * 4.5).toFixed(2);
+                    item.el.style.pointerEvents = facing > 0.2 ? 'auto' : 'none';
+                } else {
+                    item.el.style.opacity = '0';
+                    item.el.style.pointerEvents = 'none';
+                }
+            });
+        }
+
+        function updateCameraPosition() {
+            state.camTheta += (state.targetTheta - state.camTheta) * 0.08;
+            state.camPhi += (state.targetPhi - state.camPhi) * 0.08;
+            state.camRadius += (state.targetRadius - state.camRadius) * 0.08;
+
+            camera.position.x = state.camRadius * Math.sin(state.camPhi) * Math.sin(state.camTheta);
+            camera.position.y = state.camRadius * Math.cos(state.camPhi);
+            camera.position.z = state.camRadius * Math.sin(state.camPhi) * Math.cos(state.camTheta);
+            camera.lookAt(0, 0, 0);
+        }
+
+        function setupEventListeners() {
+            const dom = renderer.domElement;
+
+            // Mouse & Touch Orbit Dragging
+            const onPointerDown = (clientX, clientY) => {
+                state.isDragging = true;
+                state.prevMouse = { x: clientX, y: clientY };
+            };
+
+            const onPointerMove = (clientX, clientY) => {
+                if (!state.isDragging) return;
+                const dx = clientX - state.prevMouse.x;
+                const dy = clientY - state.prevMouse.y;
+                state.prevMouse = { x: clientX, y: clientY };
+
+                state.targetTheta -= dx * 0.0065;
+                state.targetPhi = THREE.MathUtils.clamp(state.targetPhi - dy * 0.0065, 0.12, Math.PI - 0.12);
+            };
+
+            const onPointerUp = () => {
+                state.isDragging = false;
+            };
+
+            dom.addEventListener('mousedown', (e) => onPointerDown(e.clientX, e.clientY));
+            window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', onPointerUp);
+
+            // Touch Support (Single-finger orbit + Pinch zoom)
+            let initialPinchDist = null;
+            dom.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+                } else if (e.touches.length === 2) {
+                    state.isDragging = false;
+                    initialPinchDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                }
+            }, { passive: true });
+
+            dom.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1) {
+                    onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                } else if (e.touches.length === 2 && initialPinchDist) {
+                    const dist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const delta = (initialPinchDist - dist) * 0.008;
+                    state.targetRadius = THREE.MathUtils.clamp(state.targetRadius + delta, 1.55, 6.5);
+                    initialPinchDist = dist;
+                }
+            }, { passive: true });
+
+            dom.addEventListener('touchend', () => {
+                onPointerUp();
+                initialPinchDist = null;
+            });
+
+            // Scroll Wheel Zoom
+            dom.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                state.targetRadius = THREE.MathUtils.clamp(state.targetRadius + e.deltaY * 0.0018, 1.55, 6.5);
+            }, { passive: false });
+
+            // Spectral Mode Buttons
+            const btnIr = document.getElementById('btn-mode-ir');
+            const btnHaze = document.getElementById('btn-mode-haze');
+
+            btnIr.addEventListener('click', () => {
+                state.viewMode = 'ir';
+                btnIr.className = 'py-1.5 px-2 text-xs bg-white text-black font-medium';
+                btnHaze.className = 'py-1.5 px-2 text-xs bg-black text-white border-l border-white';
+            });
+
+            btnHaze.addEventListener('click', () => {
+                state.viewMode = 'haze';
+                btnHaze.className = 'py-1.5 px-2 text-xs bg-white text-black font-medium border-l border-white';
+                btnIr.className = 'py-1.5 px-2 text-xs bg-black text-white';
+            });
+
+            // Sliders
+            const sliderHaze = document.getElementById('slider-haze');
+            sliderHaze.addEventListener('input', (e) => {
+                const val = Number(e.target.value);
+                state.hazeIntensity = val / 100;
+                document.getElementById('val-haze').textContent = `${val}%`;
+                titanUniforms.uHazeIntensity.value = state.hazeIntensity;
+                atmoOuterUniforms.uHazeIntensity.value = state.hazeIntensity;
+            });
+
+            const sliderSun = document.getElementById('slider-sun');
+            sliderSun.addEventListener('input', (e) => {
+                const val = Number(e.target.value);
+                state.sunAngleDeg = val;
+                document.getElementById('val-sun').textContent = `${val}°`;
+                const sunVec = computeSunVector(val);
+                titanUniforms.uSunDir.value.copy(sunVec);
+                atmoOuterUniforms.uSunDir.value.copy(sunVec);
+            });
+
+            const sliderRot = document.getElementById('slider-rot');
+            sliderRot.addEventListener('input', (e) => {
+                const val = Number(e.target.value);
+                state.rotationSpeed = val / 100;
+                document.getElementById('val-rot').textContent = `${(val / 10).toFixed(1)}x`;
+            });
+
+            // Toggle Markers with hand-drawn play triangle
+            const toggleMarkersBtn = document.getElementById('toggle-markers');
+            toggleMarkersBtn.addEventListener('click', () => {
+                state.showMarkers = !state.showMarkers;
+                toggleMarkersBtn.setAttribute('aria-pressed', String(state.showMarkers));
+            });
+
+            // Close Info Card
+            document.getElementById('close-card-btn').addEventListener('click', () => {
+                document.getElementById('info-card').classList.add('hidden');
+                state.selectedLandmark = null;
+                syncPlaceButtonsState(null);
+            });
+
+            // Reset View Button
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                state.targetTheta = 0.25;
+                state.targetPhi = Math.PI / 2 - 0.08;
+                state.targetRadius = 3.15;
+                state.sunAngleDeg = 18;
+                sliderSun.value = 18;
+                document.getElementById('val-sun').textContent = '18°';
+                const sunVec = computeSunVector(18);
+                titanUniforms.uSunDir.value.copy(sunVec);
+                atmoOuterUniforms.uSunDir.value.copy(sunVec);
+
+                state.rotationSpeed = 0.10;
+                sliderRot.value = 10;
+                document.getElementById('val-rot').textContent = '1.0x';
+
+                state.selectedLandmark = null;
+                syncPlaceButtonsState(null);
+                document.getElementById('info-card').classList.add('hidden');
+            });
+
+            // Mobile HUD Toggle
+            const toggleHudBtn = document.getElementById('toggle-hud-btn');
+            const controlsPanel = document.getElementById('controls-panel');
+            toggleHudBtn.addEventListener('click', () => {
+                controlsPanel.classList.toggle('hidden');
+            });
+
+            // Window Resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        // Main Animation Loop
+        let lastTime = 0;
+        function animate(now = 0) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min((now - lastTime) * 0.001, 0.1);
+            lastTime = now;
+
+            // Smooth transition between Infrared Surface View and Dense Haze View
+            const targetDense = state.viewMode === 'haze' ? 1.0 : 0.0;
+            titanUniforms.uDenseMode.value += (targetDense - titanUniforms.uDenseMode.value) * 0.08;
+            atmoOuterUniforms.uDenseMode.value = titanUniforms.uDenseMode.value;
+            titanUniforms.uTime.value = now * 0.001;
+
+            // Rotate Titan around its tilted axis
+            if (titanMesh) {
+                titanMesh.rotation.y += state.rotationSpeed * dt * 0.45;
+                titanMesh.updateMatrixWorld();
+            }
+
+            // Subtle starfield drift
+            if (starField) {
+                starField.rotation.y += dt * 0.003;
+            }
+
+            updateCameraPosition();
+            updateMarkersProjection();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+            animate();
+        };
+    </script>
+</body>
+</html>
