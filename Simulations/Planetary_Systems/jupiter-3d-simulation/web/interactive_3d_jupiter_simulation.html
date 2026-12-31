@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Viewport configuration for responsive layout across mobile, tablet, and desktop -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <title>Jupiter 3D Planet Simulation</title>
+
+  <!-- Load Tailwind CSS for clean, responsive HUD styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Load Inter and Montserrat (including Thin 100) for typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@100;200;300;400&display=swap" rel="stylesheet">
+
+  <!-- Load Three.js r128 for 3D rendering, shaders, and interactive camera control -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* Base full-viewport dark space styling */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: #f3f4f6;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: none; /* Prevent browser scroll/pan gestures during orbit/zoom */
+    }
+
+    /* Fullscreen responsive 3D canvas */
+    #jupiter-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #jupiter-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Custom range slider styling for a sleek dark space HUD */
+    input[type="range"].space-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      transition: background 0.2s ease;
+    }
+
+    input[type="range"].space-slider:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    input[type="range"].space-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1.5px solid #000000;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"].space-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #f4f4f5;
+    }
+
+    input[type="range"].space-slider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1.5px solid #000000;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    /* Clean monochrome black-and-white panel */
+    .hud-glass {
+      background: rgba(5, 5, 5, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Thin Montserrat styling for headings */
+    .font-montserrat-thin {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 100;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 3D WebGL Canvas -->
+  <canvas id="jupiter-canvas"></canvas>
+
+  <!-- Top Header Bar: Unenclosed Jupiter Heading & HUD Toggle -->
+  <header class="fixed top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-6 z-20 flex items-center justify-between pointer-events-none gap-2">
+    <div class="px-1 py-1">
+      <h1 class="font-montserrat-thin text-2xl sm:text-4xl tracking-[0.18em] uppercase text-white">Jupiter</h1>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button
+        id="toggle-hud-btn"
+        type="button"
+        aria-expanded="true"
+        class="hud-glass hover:bg-white hover:text-black active:scale-95 text-white text-xs font-medium px-3.5 py-2 rounded-none transition flex items-center gap-1.5 cursor-pointer"
+      >
+        <span id="hud-toggle-label">Hide Controls</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Status Message Toast (replaces native alerts) -->
+  <div
+    id="status-toast"
+    role="status"
+    aria-live="polite"
+    class="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300 hud-glass rounded-none px-4 py-1.5 text-xs text-white"
+  ></div>
+
+  <!-- Interactive Controls Dock (Black & White Monochrome) -->
+  <aside
+    id="controls-panel"
+    class="fixed bottom-4 left-4 right-4 sm:bottom-6 sm:left-auto sm:right-6 sm:w-76 z-20 hud-glass text-white rounded-none p-4 space-y-3.5 transition-all duration-300"
+  >
+    <!-- Rotation & Speed Controls -->
+    <div class="space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-montserrat-thin text-sm tracking-[0.12em] uppercase text-white">Rotation</h2>
+        <button
+          id="auto-rotate-btn"
+          type="button"
+          class="px-2.5 py-1 rounded-none text-xs font-medium bg-white text-black border border-white hover:bg-neutral-200 active:scale-95 transition cursor-pointer"
+        >
+          Auto: ON
+        </button>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex justify-between text-xs text-neutral-300">
+          <label for="rotation-speed-slider">Speed</label>
+          <span id="rotation-speed-value" class="font-mono text-white">1.00x</span>
+        </div>
+        <input
+          id="rotation-speed-slider"
+          type="range"
+          min="0"
+          max="4"
+          step="0.05"
+          value="1"
+          class="space-slider"
+        />
+      </div>
+    </div>
+
+    <!-- Lighting / Sun Angle Control -->
+    <div class="space-y-1 pt-2 border-t border-white/15">
+      <div class="flex justify-between items-center text-xs text-neutral-300">
+        <label for="sun-angle-slider" class="font-montserrat-thin text-sm tracking-[0.1em] uppercase text-white">Sun Azimuth</label>
+        <span id="sun-angle-value" class="font-mono text-white">-46°</span>
+      </div>
+      <input
+        id="sun-angle-slider"
+        type="range"
+        min="-165"
+        max="165"
+        step="1"
+        value="-46"
+        class="space-slider"
+      />
+    </div>
+
+    <!-- Sun Elevation Control -->
+    <div class="space-y-1 pt-2 border-t border-white/15">
+      <div class="flex justify-between items-center text-xs text-neutral-300">
+        <label for="sun-elevation-slider" class="font-montserrat-thin text-sm tracking-[0.1em] uppercase text-white">Sun Elevation</label>
+        <span id="sun-elevation-value" class="font-mono text-white">+28°</span>
+      </div>
+      <input
+        id="sun-elevation-slider"
+        type="range"
+        min="-45"
+        max="75"
+        step="1"
+        value="28"
+        class="space-slider"
+      />
+    </div>
+
+    <!-- Atmosphere Toggle & View Presets -->
+    <div class="space-y-2.5 pt-2 border-t border-white/15">
+      <div class="flex items-center justify-between">
+        <h2 class="font-montserrat-thin text-sm tracking-[0.12em] uppercase text-white">Atmosphere</h2>
+        <button
+          id="atmosphere-btn"
+          type="button"
+          class="px-2.5 py-1 rounded-none text-xs font-medium bg-white text-black border border-white hover:bg-neutral-200 active:scale-95 transition cursor-pointer"
+        >
+          ON
+        </button>
+      </div>
+
+      <div class="space-y-1.5">
+        <h2 class="font-montserrat-thin text-sm tracking-[0.12em] uppercase text-white">Views</h2>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button
+            id="preset-reset-btn"
+            type="button"
+            class="py-2 px-2.5 rounded-none text-xs font-medium bg-white text-black hover:bg-neutral-200 active:scale-95 border border-white transition cursor-pointer"
+          >
+            Default
+          </button>
+          <button
+            id="preset-storm-btn"
+            type="button"
+            class="py-2 px-2.5 rounded-none text-xs font-medium bg-black hover:bg-white hover:text-black active:scale-95 border border-white/30 text-white transition cursor-pointer"
+          >
+            Great Red Spot
+          </button>
+          <button
+            id="preset-bands-btn"
+            type="button"
+            class="py-2 px-2.5 rounded-none text-xs font-medium bg-black hover:bg-white hover:text-black active:scale-95 border border-white/30 text-white transition cursor-pointer"
+          >
+            North Pole
+          </button>
+          <button
+            id="preset-pole-btn"
+            type="button"
+            class="py-2 px-2.5 rounded-none text-xs font-medium bg-black hover:bg-white hover:text-black active:scale-95 border border-white/30 text-white transition cursor-pointer"
+          >
+            Full Spin
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // DOM References
+      const canvas = document.getElementById('jupiter-canvas');
+      const controlsPanel = document.getElementById('controls-panel');
+      const toggleHudBtn = document.getElementById('toggle-hud-btn');
+      const hudToggleLabel = document.getElementById('hud-toggle-label');
+      const autoRotateBtn = document.getElementById('auto-rotate-btn');
+      const rotationSpeedSlider = document.getElementById('rotation-speed-slider');
+      const rotationSpeedValue = document.getElementById('rotation-speed-value');
+      const sunAngleSlider = document.getElementById('sun-angle-slider');
+      const sunAngleValue = document.getElementById('sun-angle-value');
+      const sunElevationSlider = document.getElementById('sun-elevation-slider');
+      const sunElevationValue = document.getElementById('sun-elevation-value');
+      const atmosphereBtn = document.getElementById('atmosphere-btn');
+      const presetResetBtn = document.getElementById('preset-reset-btn');
+      const presetStormBtn = document.getElementById('preset-storm-btn');
+      const presetBandsBtn = document.getElementById('preset-bands-btn');
+      const presetPoleBtn = document.getElementById('preset-pole-btn');
+      const statusToast = document.getElementById('status-toast');
+
+      // Simulation & Camera State
+      const state = {
+        autoRotate: true,
+        rotationSpeed: 1.0,
+        sunAzimuthDeg: -46,
+        sunElevationDeg: 28,
+        showAtmosphere: true,
+        hudVisible: true,
+        time: 0,
+        planetSpin: 0.0,
+        spherical: new THREE.Spherical(3.15, Math.PI * 0.5, 0.0),
+        desiredSpherical: new THREE.Spherical(3.15, Math.PI * 0.5, 0.0),
+        lookAt: new THREE.Vector3(0, 0, 0),
+        desiredLookAt: new THREE.Vector3(0, 0, 0)
+      };
+
+      // Non-intrusive toast helper
+      let toastTimer = null;
+      function showToast(message) {
+        statusToast.textContent = message;
+        statusToast.classList.remove('opacity-0');
+        statusToast.classList.add('opacity-100');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          statusToast.classList.remove('opacity-100');
+          statusToast.classList.add('opacity-0');
+        }, 2000);
+      }
+
+      // Compute normalized directional sun vector from azimuth & elevation
+      function computeSunDirection() {
+        const az = THREE.MathUtils.degToRad(state.sunAzimuthDeg);
+        const el = THREE.MathUtils.degToRad(state.sunElevationDeg);
+        const cosEl = Math.cos(el);
+        return new THREE.Vector3(
+          Math.sin(az) * cosEl,
+          Math.sin(el),
+          Math.cos(az) * cosEl
+        ).normalize();
+      }
+
+      // Update camera position from spherical coordinates
+      function updateCameraFromSpherical(immediate) {
+        if (!camera) return;
+        const offset = new THREE.Vector3().setFromSpherical(state.spherical);
+        camera.position.copy(state.lookAt).add(offset);
+        camera.lookAt(state.lookAt);
+        if (immediate) {
+          camera.updateMatrixWorld();
+        }
+      }
+
+      // Initialize Three.js Scene, Camera, and Renderer
+      let scene, camera, renderer, jupiterMesh, atmosphereMesh, planetPivot, starField;
+      let jupiterUniforms, atmosphereUniforms;
+
+      /**
+       * Generates a crisp procedural circular star sprite texture for realistic point stars.
+       */
+      function createStarTexture() {
+        const starCanvas = document.createElement('canvas');
+        starCanvas.width = 64;
+        starCanvas.height = 64;
+        const ctx = starCanvas.getContext('2d');
+        const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+        grad.addColorStop(0.25, 'rgba(255, 252, 245, 0.85)');
+        grad.addColorStop(0.55, 'rgba(210, 225, 255, 0.25)');
+        grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(starCanvas);
+      }
+
+      /**
+       * Builds a realistic deep-space starfield shell with natural stellar color temperatures
+       * and varying magnitudes.
+       */
+      function createStarfield() {
+        const starCount = 2600;
+        const positions = new Float32Array(starCount * 3);
+        const colors = new Float32Array(starCount * 3);
+
+        const starPalette = [
+          new THREE.Color(0xcad8ff),
+          new THREE.Color(0xeef3ff),
+          new THREE.Color(0xffffff),
+          new THREE.Color(0xfff4e0),
+          new THREE.Color(0xffdfb8)
+        ];
+
+        for (let i = 0; i < starCount; i++) {
+          const u = Math.random();
+          const v = Math.random();
+          const theta = 2.0 * Math.PI * u;
+          const phi = Math.acos(2.0 * v - 1.0);
+          const radius = 45.0 + Math.random() * 45.0;
+
+          positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+          positions[i * 3 + 2] = radius * Math.cos(phi);
+
+          const baseColor = starPalette[Math.floor(Math.random() * starPalette.length)];
+          const brightness = 0.28 + Math.pow(Math.random(), 2.4) * 0.72;
+
+          colors[i * 3] = baseColor.r * brightness;
+          colors[i * 3 + 1] = baseColor.g * brightness;
+          colors[i * 3 + 2] = baseColor.b * brightness;
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const material = new THREE.PointsMaterial({
+          size: 0.34,
+          map: createStarTexture(),
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          sizeAttenuation: true
+        });
+
+        starField = new THREE.Points(geometry, material);
+        scene.add(starField);
+      }
+
+      function initThree() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x010205);
+
+        const width = window.innerWidth || 1;
+        const height = window.innerHeight || 1;
+
+        camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 140);
+        updateCameraFromSpherical(true);
+
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvas,
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(width, height, false);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.02;
+
+        // Add deep-space background stars
+        createStarfield();
+
+        // Subtle axial tilt (~3.13 deg) applied to the planet group
+        planetPivot = new THREE.Group();
+        planetPivot.rotation.z = THREE.MathUtils.degToRad(-2.5);
+        scene.add(planetPivot);
+
+        const sunDir = computeSunDirection();
+
+        // Custom GLSL Shader for Jupiter's Cloud Bands, Eddies, Festoons & Great Red Spot
+        jupiterUniforms = {
+          uTime: { value: 0 },
+          uSunDir: { value: sunDir.clone() },
+          uAtmosphereStrength: { value: 1.0 }
+        };
+
+        const jupiterVertexShader = `
+          varying vec3 vNormalWorld;
+          varying vec3 vPositionWorld;
+          varying vec3 vLocalPos;
+
+          void main() {
+            vLocalPos = normalize(position);
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vPositionWorld = worldPos.xyz;
+            vNormalWorld = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * worldPos;
+          }
+        `;
+
+        const jupiterFragmentShader = `
+          precision highp float;
+
+          uniform float uTime;
+          uniform vec3 uSunDir;
+          uniform float uAtmosphereStrength;
+
+          varying vec3 vNormalWorld;
+          varying vec3 vPositionWorld;
+          varying vec3 vLocalPos;
+
+          // Smooth 3D value noise & FBM for turbulent Jovian cloud decks
+          float hash(vec3 p) {
+            p = fract(p * 0.3183099 + 0.1);
+            p *= 17.0;
+            return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+          }
+
+          float noise3D(vec3 x) {
+            vec3 i = floor(x);
+            vec3 f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+
+            return mix(
+              mix(
+                mix(hash(i + vec3(0, 0, 0)), hash(i + vec3(1, 0, 0)), f.x),
+                mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x),
+                f.y
+              ),
+              mix(
+                mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
+                mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x),
+                f.y
+              ),
+              f.z
+            );
+          }
+
+          float fbm(vec3 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 5; i++) {
+              v += a * noise3D(p);
+              p = p * 2.03 + vec3(13.1, 7.7, 5.3);
+              a *= 0.5;
+            }
+            return v;
+          }
+
+          void main() {
+            vec3 p = normalize(vLocalPos);
+            float lat = asin(clamp(p.y, -1.0, 1.0)); // -PI/2 to +PI/2
+            float lon = atan(p.x, p.z); // -PI to +PI, 0 faces camera (+Z)
+
+            // Zonal wind shear advection
+            float jetSpeed = cos(lat * 7.5) * 0.028 + sin(lat * 14.0) * 0.015;
+            float advLon = lon - uTime * jetSpeed;
+
+            // 3D coordinates stretched along longitude to create streaky zonal eddies
+            vec3 streakCoord = vec3(cos(advLon) * 2.6, p.y * 13.5, sin(advLon) * 2.6);
+            float n1 = fbm(streakCoord);
+            float n2 = fbm(streakCoord * 2.3 + vec3(4.2, -1.9, 2.8));
+
+            // Turbulent latitude warp for realistic boundary waves & festoons
+            float latWarp = (n1 - 0.5) * 0.085 + (n2 - 0.5) * 0.032;
+            float wLat = lat + latWarp;
+
+            // Reference Jovian palette matching warm cream zones, ochre/rust belts, and slate-blue festoons
+            vec3 colCreamZone   = vec3(0.95, 0.91, 0.84);
+            vec3 colBrightWhite = vec3(0.98, 0.96, 0.92);
+            vec3 colPaleBlue    = vec3(0.75, 0.81, 0.84);
+            vec3 colOchreBelt   = vec3(0.77, 0.51, 0.31);
+            vec3 colRustBelt    = vec3(0.66, 0.36, 0.20);
+            vec3 colTanPolar    = vec3(0.73, 0.63, 0.48);
+            vec3 colDarkPolar   = vec3(0.55, 0.47, 0.36);
+
+            // Start with polar tan haze and layer distinct latitudinal zones and belts
+            vec3 baseCol = mix(colTanPolar, colDarkPolar, smoothstep(0.68, 1.38, abs(wLat)));
+
+            // North Temperate & Tropical Zones
+            float nTrZ = exp(-pow((wLat - 0.42) / 0.085, 2.0));
+            baseCol = mix(baseCol, colCreamZone, nTrZ * 0.88);
+
+            // North Equatorial Belt (NEB - prominent warm rust-ochre band with turbulent swirls)
+            float neb = exp(-pow((wLat - 0.23) / 0.095, 2.0));
+            vec3 nebCol = mix(colOchreBelt, colRustBelt, smoothstep(0.32, 0.72, n1 + (n2 - 0.5) * 0.4));
+            baseCol = mix(baseCol, nebCol, neb * 0.95);
+
+            // Equatorial Zone (EZ - bright ivory-cream center with faint bluish-slate festoons)
+            float ez = exp(-pow((wLat - 0.01) / 0.125, 2.0));
+            vec3 ezCol = mix(colBrightWhite, colPaleBlue, smoothstep(0.45, 0.78, n2) * 0.48);
+            baseCol = mix(baseCol, ezCol, ez * 0.96);
+
+            // South Equatorial Belt (SEB - rich rust-terracotta belt split by a pale central zone)
+            float sebNorth = exp(-pow((wLat + 0.19) / 0.055, 2.0));
+            float sebZone  = exp(-pow((wLat + 0.26) / 0.036, 2.0));
+            float sebSouth = exp(-pow((wLat + 0.33) / 0.062, 2.0));
+            baseCol = mix(baseCol, colRustBelt, sebNorth * 0.92);
+            baseCol = mix(baseCol, colCreamZone, sebZone * 0.78);
+            baseCol = mix(baseCol, mix(colOchreBelt, colRustBelt, n1), sebSouth * 0.92);
+
+            // South Tropical Zone (STrZ - crisp white-cream band framing the Great Red Spot)
+            float sTrZ = exp(-pow((wLat + 0.46) / 0.068, 2.0));
+            baseCol = mix(baseCol, colBrightWhite, sTrZ * 0.92);
+
+            // South Temperate Belt (STB) & Southern Ovals Zone
+            float stb = exp(-pow((wLat + 0.59) / 0.055, 2.0));
+            baseCol = mix(baseCol, colOchreBelt * 0.92, stb * 0.85);
+
+            float sTempZone = exp(-pow((wLat + 0.70) / 0.055, 2.0));
+            baseCol = mix(baseCol, colCreamZone * 0.95, sTempZone * 0.72);
+
+            // Fine filament cloud detail across all bands
+            float fineSwirl = fbm(vec3(cos(advLon) * 7.5 + n1 * 2.2, p.y * 28.0, sin(advLon) * 7.5 + n2 * 2.2));
+            baseCol *= 0.91 + 0.18 * fineSwirl;
+
+            // Great Red Spot (GRS) positioned at ~22°S (-0.38 rad) and slightly right of center (+0.34 rad)
+            float grsLon = 0.34;
+            float grsLat = -0.38;
+            float dLon = atan(sin(lon - grsLon), cos(lon - grsLon));
+            float dLat = lat - grsLat;
+
+            // Elliptical distance metric
+            vec2 grsUV = vec2(dLon / 0.23, dLat / 0.125);
+            float grsR = length(grsUV);
+
+            if (grsR < 1.65) {
+              // Spiral anticyclonic vortex swirl inside the Great Red Spot
+              float angle = atan(grsUV.y, grsUV.x) + grsR * 4.2 - uTime * 0.18;
+              float spiral = 0.5 + 0.5 * sin(angle * 2.0 + n2 * 3.5);
+
+              // Pale collar hollow around the GRS
+              float collarMask = smoothstep(1.48, 1.05, grsR) * smoothstep(0.68, 0.98, grsR);
+              baseCol = mix(baseCol, colBrightWhite, collarMask * 0.82);
+
+              // Warm salmon-orange vortex body & deeper burnt-orange core
+              float bodyMask = smoothstep(1.02, 0.62, grsR);
+              float coreMask = smoothstep(0.55, 0.08, grsR);
+
+              vec3 grsOuterCol = vec3(0.87, 0.49, 0.24);
+              vec3 grsCoreCol  = vec3(0.79, 0.34, 0.14);
+              vec3 grsCol = mix(grsOuterCol, grsCoreCol, coreMask * 0.7 + spiral * 0.3);
+
+              baseCol = mix(baseCol, grsCol, bodyMask * 0.94);
+            }
+
+            // Trailing turbulent salmon wake to the east (right) of the Great Red Spot
+            float wakeLon = atan(sin(lon - 0.78), cos(lon - 0.78));
+            float wakeEnv = exp(-pow(wakeLon / 0.38, 2.0)) * exp(-pow((lat + 0.34) / 0.075, 2.0));
+            vec3 wakeCol = vec3(0.84, 0.48, 0.30);
+            baseCol = mix(baseCol, wakeCol, wakeEnv * (0.45 + 0.4 * n2));
+
+            // Smaller white anticyclonic ovals in the southern temperate belt (visible in reference)
+            float oval1 = exp(-(pow(atan(sin(lon + 0.42), cos(lon + 0.42)) / 0.055, 2.0) + pow((lat + 0.68) / 0.036, 2.0)));
+            float oval2 = exp(-(pow(atan(sin(lon + 0.08), cos(lon + 0.08)) / 0.050, 2.0) + pow((lat + 0.69) / 0.034, 2.0)));
+            float oval3 = exp(-(pow(atan(sin(lon - 0.55), cos(lon - 0.55)) / 0.048, 2.0) + pow((lat + 0.66) / 0.032, 2.0)));
+            float ovals = clamp(oval1 + oval2 + oval3, 0.0, 1.0);
+            baseCol = mix(baseCol, colBrightWhite, ovals * 0.85);
+
+            // Realistic solar illumination with soft atmospheric terminator & limb darkening
+            vec3 N = normalize(vNormalWorld);
+            vec3 V = normalize(cameraPosition - vPositionWorld);
+            vec3 L = normalize(uSunDir);
+
+            float NdotL = dot(N, L);
+            // Soft wrap twilight across the terminator for a thick gas-giant atmosphere
+            float dayFactor = smoothstep(-0.14, 0.24, NdotL);
+            float lambert = max(NdotL, 0.0);
+            float diffuse = mix(pow(max(NdotL + 0.14, 0.0) / 1.14, 0.85), lambert, 0.45) * dayFactor;
+
+            // Minnaert-style limb darkening typical of deep planetary atmospheres
+            float NdotV = max(dot(N, V), 0.0);
+            float limbDarkening = pow(NdotV, 0.36);
+
+            // Warm sunlight tint
+            vec3 sunTint = vec3(1.03, 0.99, 0.94);
+            vec3 litColor = baseCol * sunTint * (diffuse * 1.18 + 0.012) * mix(0.42, 1.05, limbDarkening);
+
+            // Subtle Rayleigh-style forward/limb atmospheric haze on the sunlit edge
+            float fresnel = pow(1.0 - NdotV, 3.4);
+            float sunlitRim = smoothstep(-0.2, 0.45, NdotL);
+            vec3 rimColor = vec3(0.86, 0.78, 0.68) * fresnel * sunlitRim * 0.34 * uAtmosphereStrength;
+
+            vec3 finalColor = litColor + rimColor;
+            gl_FragColor = vec4(finalColor, 1.0);
+          }
+        `;
+
+        const jupiterMaterial = new THREE.ShaderMaterial({
+          uniforms: jupiterUniforms,
+          vertexShader: jupiterVertexShader,
+          fragmentShader: jupiterFragmentShader
+        });
+
+        // Jupiter sphere geometry with realistic ~6.5% polar flattening (oblateness)
+        const jupiterGeo = new THREE.SphereGeometry(1.0, 128, 96);
+        jupiterMesh = new THREE.Mesh(jupiterGeo, jupiterMaterial);
+        jupiterMesh.scale.set(1.0, 0.935, 1.0);
+        planetPivot.add(jupiterMesh);
+
+        // Outer subtle atmospheric glow halo shell
+        atmosphereUniforms = {
+          uSunDir: { value: sunDir.clone() }
+        };
+
+        const atmoVertexShader = `
+          varying vec3 vNormalWorld;
+          varying vec3 vPositionWorld;
+
+          void main() {
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vPositionWorld = worldPos.xyz;
+            vNormalWorld = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * worldPos;
+          }
+        `;
+
+        const atmoFragmentShader = `
+          precision highp float;
+          uniform vec3 uSunDir;
+          varying vec3 vNormalWorld;
+          varying vec3 vPositionWorld;
+
+          void main() {
+            vec3 N = normalize(vNormalWorld);
+            vec3 V = normalize(cameraPosition - vPositionWorld);
+            vec3 L = normalize(uSunDir);
+
+            // Backface halo intensity peaking right outside the planetary limb
+            float viewDot = dot(N, V);
+            float halo = pow(clamp(1.0 + viewDot, 0.0, 1.0), 4.2) * smoothstep(-0.65, -0.02, viewDot);
+            float sunSide = smoothstep(-0.25, 0.55, dot(-N, L));
+
+            vec3 hazeCol = vec3(0.84, 0.76, 0.66);
+            float alpha = halo * sunSide * 0.36;
+            gl_FragColor = vec4(hazeCol, alpha);
+          }
+        `;
+
+        const atmoMaterial = new THREE.ShaderMaterial({
+          uniforms: atmosphereUniforms,
+          vertexShader: atmoVertexShader,
+          fragmentShader: atmoFragmentShader,
+          side: THREE.BackSide,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+
+        const atmoGeo = new THREE.SphereGeometry(1.035, 96, 64);
+        atmosphereMesh = new THREE.Mesh(atmoGeo, atmoMaterial);
+        atmosphereMesh.scale.set(1.0, 0.935, 1.0);
+        planetPivot.add(atmosphereMesh);
+      }
+
+      /**
+       * Applies a camera view preset smoothly.
+       */
+      function applyCameraPreset(presetName) {
+        if (presetName === 'reset') {
+          state.desiredLookAt.set(0, 0, 0);
+          state.desiredSpherical.set(3.15, Math.PI * 0.5, 0.0);
+          showToast('Default View');
+        } else if (presetName === 'storm') {
+          // Focus on the lower-right storm oval & trailing salmon wake
+          state.desiredLookAt.set(0.16, -0.24, 0.0);
+          state.desiredSpherical.set(2.05, Math.PI * 0.58, 0.36 - state.planetSpin);
+          showToast('Great Red Spot');
+        } else if (presetName === 'bands') {
+          // View over the North Pole & northern turbulent belts
+          state.desiredLookAt.set(0, 0.22, 0);
+          state.desiredSpherical.set(2.65, Math.PI * 0.22, 0.0);
+          showToast('North Pole');
+        } else if (presetName === 'pole') {
+          // Full Spin inspection view with active rotation
+          state.autoRotate = true;
+          autoRotateBtn.textContent = 'Auto: ON';
+          autoRotateBtn.className =
+            'px-2.5 py-1 rounded-none text-xs font-medium bg-white text-black border border-white hover:bg-neutral-200 active:scale-95 transition cursor-pointer';
+          state.desiredLookAt.set(0, 0, 0);
+          state.desiredSpherical.set(3.35, Math.PI * 0.48, 0.25);
+          showToast('Full Spin');
+        }
+      }
+
+      /**
+       * Binds all UI controls and pointer/wheel/touch interactions.
+       */
+      function bindEvents() {
+        // Toggle HUD visibility
+        toggleHudBtn.addEventListener('click', () => {
+          state.hudVisible = !state.hudVisible;
+          toggleHudBtn.setAttribute('aria-expanded', String(state.hudVisible));
+          if (state.hudVisible) {
+            controlsPanel.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+            hudToggleLabel.textContent = 'Hide Controls';
+          } else {
+            controlsPanel.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+            hudToggleLabel.textContent = 'Show Controls';
+          }
+        });
+
+        // Auto-rotate toggle button
+        autoRotateBtn.addEventListener('click', () => {
+          state.autoRotate = !state.autoRotate;
+          autoRotateBtn.textContent = state.autoRotate ? 'Auto: ON' : 'Auto: OFF';
+          if (state.autoRotate) {
+            autoRotateBtn.className =
+              'px-2.5 py-1 rounded-none text-xs font-medium bg-white text-black border border-white hover:bg-neutral-200 active:scale-95 transition cursor-pointer';
+          } else {
+            autoRotateBtn.className =
+              'px-2.5 py-1 rounded-none text-xs font-medium bg-black text-white border border-white/30 hover:bg-white/10 active:scale-95 transition cursor-pointer';
+          }
+        });
+
+        // Rotation speed slider
+        rotationSpeedSlider.addEventListener('input', (e) => {
+          state.rotationSpeed = parseFloat(e.target.value);
+          rotationSpeedValue.textContent = state.rotationSpeed.toFixed(2) + 'x';
+        });
+
+        // Sun azimuth slider
+        sunAngleSlider.addEventListener('input', (e) => {
+          state.sunAzimuthDeg = parseFloat(e.target.value);
+          sunAngleValue.textContent = `${state.sunAzimuthDeg}°`;
+          const newSun = computeSunDirection();
+          jupiterUniforms.uSunDir.value.copy(newSun);
+          atmosphereUniforms.uSunDir.value.copy(newSun);
+        });
+
+        // Sun elevation slider
+        sunElevationSlider.addEventListener('input', (e) => {
+          state.sunElevationDeg = parseFloat(e.target.value);
+          const sign = state.sunElevationDeg > 0 ? '+' : '';
+          sunElevationValue.textContent = `${sign}${state.sunElevationDeg}°`;
+          const newSun = computeSunDirection();
+          jupiterUniforms.uSunDir.value.copy(newSun);
+          atmosphereUniforms.uSunDir.value.copy(newSun);
+        });
+
+        // Atmosphere limb glow toggle
+        atmosphereBtn.addEventListener('click', () => {
+          state.showAtmosphere = !state.showAtmosphere;
+          atmosphereMesh.visible = state.showAtmosphere;
+          jupiterUniforms.uAtmosphereStrength.value = state.showAtmosphere ? 1.0 : 0.0;
+          atmosphereBtn.textContent = state.showAtmosphere ? 'ON' : 'OFF';
+
+          if (state.showAtmosphere) {
+            atmosphereBtn.className =
+              'px-2.5 py-1 rounded-none text-xs font-medium bg-white text-black border border-white hover:bg-neutral-200 active:scale-95 transition cursor-pointer';
+          } else {
+            atmosphereBtn.className =
+              'px-2.5 py-1 rounded-none text-xs font-medium bg-black text-neutral-400 border border-white/25 hover:bg-white/10 active:scale-95 transition cursor-pointer';
+          }
+        });
+
+        // Camera view preset buttons
+        presetResetBtn.addEventListener('click', () => applyCameraPreset('reset'));
+        presetStormBtn.addEventListener('click', () => applyCameraPreset('storm'));
+        presetBandsBtn.addEventListener('click', () => applyCameraPreset('bands'));
+        presetPoleBtn.addEventListener('click', () => applyCameraPreset('pole'));
+
+        // Pointer drag orbit & wheel zoom
+        let isDragging = false;
+        let prevX = 0;
+        let prevY = 0;
+
+        canvas.addEventListener('pointerdown', (e) => {
+          isDragging = true;
+          prevX = e.clientX;
+          prevY = e.clientY;
+          canvas.setPointerCapture(e.pointerId);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+          if (!isDragging) return;
+          const dx = e.clientX - prevX;
+          const dy = e.clientY - prevY;
+          prevX = e.clientX;
+          prevY = e.clientY;
+
+          state.desiredSpherical.theta -= dx * 0.0065;
+          state.desiredSpherical.phi = THREE.MathUtils.clamp(
+            state.desiredSpherical.phi - dy * 0.0065,
+            0.12,
+            Math.PI - 0.12
+          );
+        });
+
+        const endDrag = (e) => {
+          if (!isDragging) return;
+          isDragging = false;
+          if (e.pointerId !== undefined && canvas.hasPointerCapture(e.pointerId)) {
+            canvas.releasePointerCapture(e.pointerId);
+          }
+        };
+
+        canvas.addEventListener('pointerup', endDrag);
+        canvas.addEventListener('pointercancel', endDrag);
+
+        canvas.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            const zoomFactor = 1 + Math.sign(e.deltaY) * 0.08;
+            state.desiredSpherical.radius = THREE.MathUtils.clamp(
+              state.desiredSpherical.radius * zoomFactor,
+              1.45,
+              8.0
+            );
+          },
+          { passive: false }
+        );
+
+        // Pinch-to-zoom support for touchscreens
+        let initialPinchDistance = null;
+        let initialPinchRadius = 3.15;
+
+        canvas.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.touches.length === 2) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              initialPinchDistance = Math.hypot(dx, dy);
+              initialPinchRadius = state.desiredSpherical.radius;
+            }
+          },
+          { passive: true }
+        );
+
+        canvas.addEventListener(
+          'touchmove',
+          (e) => {
+            if (e.touches.length === 2 && initialPinchDistance) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const currentDistance = Math.hypot(dx, dy);
+              if (currentDistance > 0) {
+                const scale = initialPinchDistance / currentDistance;
+                state.desiredSpherical.radius = THREE.MathUtils.clamp(
+                  initialPinchRadius * scale,
+                  1.45,
+                  8.0
+                );
+              }
+            }
+          },
+          { passive: true }
+        );
+
+        canvas.addEventListener(
+          'touchend',
+          () => {
+            initialPinchDistance = null;
+          },
+          { passive: true }
+        );
+
+        // Responsive resize handler
+        window.addEventListener('resize', () => {
+          const width = window.innerWidth || 1;
+          const height = window.innerHeight || 1;
+          camera.aspect = width / height;
+          camera.updateProjectionMatrix();
+          renderer.setSize(width, height, false);
+        });
+      }
+
+      /**
+       * Main render & simulation animation loop.
+       */
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) * 0.001, 0.1);
+        lastTime = now;
+
+        state.time += dt;
+        if (jupiterUniforms) {
+          jupiterUniforms.uTime.value = state.time;
+        }
+
+        if (state.autoRotate && planetPivot) {
+          state.planetSpin += dt * 0.14 * state.rotationSpeed;
+          planetPivot.rotation.y = state.planetSpin;
+        }
+
+        // Smooth camera damping
+        state.spherical.radius += (state.desiredSpherical.radius - state.spherical.radius) * 0.12;
+        state.spherical.phi += (state.desiredSpherical.phi - state.spherical.phi) * 0.12;
+        state.spherical.theta += (state.desiredSpherical.theta - state.spherical.theta) * 0.12;
+        state.lookAt.lerp(state.desiredLookAt, 0.12);
+
+        updateCameraFromSpherical(false);
+        renderer.render(scene, camera);
+      }
+
+      // Start simulation once window loads
+      window.addEventListener('load', () => {
+        try {
+          initThree();
+          bindEvents();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error('Initialization error:', err);
+          showToast('Unable to initialize 3D view');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
