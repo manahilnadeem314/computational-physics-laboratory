@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Asteroid Types Simulation — C-Type, S-Type & M-Type</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@100;200;300;400&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Montserrat', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #050811;
+      color: #ffffff;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #scene-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #scene-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Custom range slider styling */
+    input[type="range"].space-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.25);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+
+    input[type="range"].space-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #000000;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"].space-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #e5e5e5;
+    }
+
+    input[type="range"].space-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #000000;
+      cursor: pointer;
+    }
+
+    /* Simple black and white panel */
+    .glass-panel {
+      background: rgba(0, 0, 0, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+
+    /* Hand-drawn star button styling */
+    .hand-star-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.16s ease;
+    }
+
+    .hand-star-btn:hover {
+      transform: scale(1.06) rotate(-1.5deg);
+    }
+
+    .hand-star-btn:active {
+      transform: scale(0.95);
+    }
+
+    .hand-star-btn svg.star-outline {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .hand-star-btn span.btn-label {
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Custom scrollbar for info card on smaller screens */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-black text-white font-sans antialiased">
+  <!-- Main Full-Viewport Simulation Container -->
+  <div class="relative w-full h-screen overflow-hidden flex flex-col justify-between">
+    <!-- Three.js Canvas -->
+    <canvas id="scene-canvas" aria-label="3D Asteroid Simulation Canvas"></canvas>
+
+    <!-- Top HUD Bar: Title and View Mode Switcher -->
+    <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 lg:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Brand / Title -->
+      <div class="pointer-events-auto flex items-center justify-between lg:justify-start gap-3">
+        <div>
+          <h1 class="font-display text-2xl sm:text-3xl lg:text-4xl font-thin tracking-widest uppercase text-white">
+            Asteroid Types 3D Simulation
+          </h1>
+        </div>
+      </div>
+
+      <!-- View Mode Switcher: Hand-drawn Star Buttons -->
+      <nav aria-label="Asteroid Type Selector" class="pointer-events-auto flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 overflow-x-auto py-1">
+        <button
+          id="mode-c"
+          data-mode="C"
+          type="button"
+          class="view-mode-btn hand-star-btn w-24 h-20 sm:w-28 sm:h-24 text-xs sm:text-sm font-medium text-white"
+        >
+          <svg class="star-outline" viewBox="0 0 120 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path class="star-fill" d="M61 4 C64 22, 71 33, 80 34 C94 35, 108 32, 116 35 C103 46, 94 54, 92 61 C94 75, 101 88, 98 95 C84 86, 70 79, 60 79 C48 80, 34 89, 21 95 C20 82, 26 70, 27 60 C21 51, 10 44, 4 36 C18 33, 32 35, 42 33 C49 25, 55 13, 61 4 Z" fill="#000000" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M59 8 C63 24, 69 34, 79 36 C91 37, 104 34, 112 37 C100 47, 92 54, 90 61 C92 73, 98 85, 95 91 C82 83, 69 77, 59 77 C48 78, 36 86, 24 92 C23 80, 29 69, 30 59 C24 51, 14 44, 8 38 C20 35, 33 37, 42 35 C49 27, 54 16, 59 8 Z" stroke="#ffffff" stroke-width="0.7" stroke-opacity="0.55" stroke-dasharray="4 3"/>
+          </svg>
+          <span class="btn-label">C-Type</span>
+        </button>
+        <button
+          id="mode-s"
+          data-mode="S"
+          type="button"
+          class="view-mode-btn hand-star-btn w-24 h-20 sm:w-28 sm:h-24 text-xs sm:text-sm font-medium text-white"
+        >
+          <svg class="star-outline" viewBox="0 0 120 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path class="star-fill" d="M58 5 C63 21, 70 32, 81 33 C95 34, 107 31, 115 36 C102 45, 93 53, 91 61 C94 74, 99 87, 96 94 C83 85, 70 78, 59 78 C47 79, 35 88, 22 94 C21 81, 27 69, 28 59 C22 50, 11 43, 5 35 C19 32, 33 34, 43 32 C50 24, 54 13, 58 5 Z" fill="#000000" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M60 9 C64 23, 70 33, 80 35 C92 36, 103 33, 111 38 C99 46, 91 54, 89 61 C91 72, 96 84, 93 90 C81 82, 69 76, 59 76 C48 77, 37 85, 25 91 C24 79, 30 68, 31 58 C25 50, 15 43, 9 37 C21 34, 34 36, 43 34 C50 26, 55 16, 60 9 Z" stroke="#ffffff" stroke-width="0.7" stroke-opacity="0.55" stroke-dasharray="5 2"/>
+          </svg>
+          <span class="btn-label">S-Type</span>
+        </button>
+        <button
+          id="mode-m"
+          data-mode="M"
+          type="button"
+          class="view-mode-btn hand-star-btn w-24 h-20 sm:w-28 sm:h-24 text-xs sm:text-sm font-medium text-white"
+        >
+          <svg class="star-outline" viewBox="0 0 120 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path class="star-fill" d="M62 4 C65 22, 72 33, 82 34 C94 35, 108 33, 116 37 C103 46, 94 54, 92 62 C95 75, 100 88, 97 95 C83 86, 70 79, 60 79 C48 80, 34 89, 20 94 C19 81, 26 70, 27 60 C21 51, 9 43, 4 35 C18 32, 32 35, 42 33 C49 25, 56 13, 62 4 Z" fill="#000000" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M60 8 C64 24, 70 34, 80 36 C91 37, 104 35, 112 39 C100 47, 92 54, 90 61 C92 73, 97 85, 94 91 C81 83, 69 77, 59 77 C48 78, 35 86, 23 91 C22 79, 28 69, 29 59 C23 51, 13 43, 8 37 C20 34, 33 37, 42 35 C49 27, 55 16, 60 8 Z" stroke="#ffffff" stroke-width="0.7" stroke-opacity="0.55" stroke-dasharray="3 3"/>
+          </svg>
+          <span class="btn-label">M-Type</span>
+        </button>
+        <button
+          id="mode-all"
+          data-mode="all"
+          type="button"
+          class="view-mode-btn hand-star-btn is-active w-24 h-20 sm:w-28 sm:h-24 text-xs sm:text-sm font-semibold text-black"
+        >
+          <svg class="star-outline" viewBox="0 0 120 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path class="star-fill" d="M60 4 C64 22, 71 33, 81 34 C94 35, 108 32, 116 36 C103 46, 94 54, 92 61 C94 75, 100 88, 97 95 C84 86, 70 79, 60 79 C48 80, 34 89, 21 95 C20 82, 26 70, 27 60 C21 51, 10 44, 4 36 C18 33, 32 35, 42 33 C49 25, 55 13, 60 4 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M59 8 C63 24, 69 34, 79 36 C91 37, 104 34, 112 38 C100 47, 92 54, 90 61 C92 73, 98 85, 95 91 C82 83, 69 77, 59 77 C48 78, 36 86, 24 92 C23 80, 29 69, 30 59 C24 51, 14 44, 8 38 C20 35, 33 37, 42 35 C49 27, 54 16, 59 8 Z" stroke="#000000" stroke-width="0.7" stroke-opacity="0.45" stroke-dasharray="4 3"/>
+          </svg>
+          <span class="btn-label">All 3</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Bottom Controls and Composition Info Panel -->
+    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 lg:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+      <!-- Interactive Simulation Controls -->
+      <div class="pointer-events-auto glass-panel rounded-none p-3.5 sm:p-4 w-full lg:w-auto lg:min-w-[420px] max-w-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <!-- Play / Pause Hand-drawn Star Button -->
+          <button
+            id="toggle-play-btn"
+            type="button"
+            class="hand-star-btn w-32 h-14 text-xs font-semibold text-black"
+          >
+            <svg class="star-outline" viewBox="0 0 160 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path class="star-fill" d="M80 3 C86 14, 95 19, 108 18 C126 17, 144 14, 155 19 C141 27, 132 32, 131 38 C135 47, 143 55, 138 60 C120 53, 98 48, 80 48 C62 49, 41 55, 22 60 C19 53, 27 45, 29 37 C22 31, 11 26, 5 19 C19 16, 37 18, 52 18 C64 17, 73 11, 80 3 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            <span class="btn-label flex items-center gap-1.5">
+              <svg id="play-pause-icon" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+              </svg>
+              <span id="play-pause-label">Pause Spin</span>
+            </span>
+          </button>
+
+          <!-- Toggle Orbit Ring and Axis Guides Hand-drawn Star Button -->
+          <button
+            id="toggle-guides-btn"
+            type="button"
+            aria-pressed="true"
+            class="hand-star-btn w-40 h-14 text-xs font-medium text-white"
+          >
+            <svg class="star-outline" viewBox="0 0 180 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path class="star-fill" d="M90 3 C97 14, 107 19, 121 18 C141 17, 162 14, 174 19 C159 27, 148 32, 147 38 C151 47, 160 55, 155 60 C135 53, 110 48, 90 48 C70 49, 46 55, 25 60 C21 53, 30 45, 33 37 C25 31, 12 26, 6 19 C22 16, 42 18, 59 18 C72 17, 82 11, 90 3 Z" fill="#181818" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            <span class="btn-label">Guides: <strong id="guides-status">ON</strong></span>
+          </button>
+
+          <!-- Reset Camera Hand-drawn Star Button -->
+          <button
+            id="reset-camera-btn"
+            type="button"
+            class="hand-star-btn w-32 h-14 text-xs font-medium text-white"
+            title="Reset Camera View"
+          >
+            <svg class="star-outline" viewBox="0 0 160 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path class="star-fill" d="M80 3 C86 14, 95 19, 108 18 C126 17, 144 14, 155 19 C141 27, 132 32, 131 38 C135 47, 143 55, 138 60 C120 53, 98 48, 80 48 C62 49, 41 55, 22 60 C19 53, 27 45, 29 37 C22 31, 11 26, 5 19 C19 16, 37 18, 52 18 C64 17, 73 11, 80 3 Z" fill="#000000" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            <span class="btn-label">Reset View</span>
+          </button>
+        </div>
+
+        <!-- Rotation Speed Slider -->
+        <div class="flex items-center gap-3">
+          <label for="speed-slider" class="text-xs sm:text-sm font-medium text-white whitespace-nowrap">
+            Rotation Speed
+          </label>
+          <input
+            id="speed-slider"
+            type="range"
+            min="0"
+            max="3"
+            step="0.05"
+            value="1"
+            class="space-slider flex-1"
+          />
+          <span id="speed-value" class="text-xs sm:text-sm font-mono text-white w-12 text-right">
+            1.00x
+          </span>
+        </div>
+      </div>
+
+      <!-- Asteroid Composition and Traits Info Panel -->
+      <aside
+        id="info-panel"
+        aria-live="polite"
+        class="pointer-events-auto glass-panel rounded-none p-4 sm:p-5 w-full lg:w-[410px] max-h-[36vh] lg:max-h-[42vh] overflow-y-auto custom-scroll"
+      >
+        <div id="info-content"></div>
+      </aside>
+    </footer>
+
+    <!-- Non-blocking Toast / Status Message Box (Never using alert()) -->
+    <div
+      id="status-toast"
+      role="status"
+      class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-30 glass-panel px-4 py-2 rounded-none text-xs text-white border border-white/30 opacity-0 transition-opacity duration-300"
+    ></div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 3D ASTEROID TYPES SIMULATION (C-TYPE, S-TYPE, M-TYPE)
+     * Built with Three.js + Procedural Canvas Textures + Interactive Orbit Camera
+     * =========================================================================
+     */
+
+    // Asteroid scientific and visual profiles inspired by reference images
+    const ASTEROID_PROFILES = {
+      C: {
+        id: 'C',
+        code: 'C-TYPE',
+        name: 'Carbon Rock',
+        badgeColor: 'bg-white/10 text-white border-white/30',
+        accentHex: '#94a3b8',
+        orbitRingColor: 0x64748b,
+        axisColor: 0x94a3b8,
+        summary: 'Made mostly of dark carbon and clay. It is very dark like charcoal and barely reflects sunlight.',
+        look: 'Charcoal black, dull matte finish, rough pits.',
+        howCommon: 'Most common (~75% of asteroids)',
+        spinSpeed: { x: 0.0032, y: 0.0068, z: 0.0014 },
+        geometryDetail: 3,
+        displacementAmp: 0.30,
+        ridgeWeight: 0.36,
+        pitCount: 14,
+        craterSeed: 101,
+        polyhedronSites: 14,
+        terraceSteps: 6,
+        facetSnap: 0.38,
+        edgeColor: 0x64748b,
+        materialParams: {
+          roughness: 0.94,
+          metalness: 0.06,
+          bumpScale: 0.055,
+        },
+      },
+      S: {
+        id: 'S',
+        code: 'S-TYPE',
+        name: 'Stony Rock',
+        badgeColor: 'bg-white/10 text-white border-white/30',
+        accentHex: '#fbbf24',
+        orbitRingColor: 0xd97706,
+        axisColor: 0xfbbf24,
+        summary: 'Made of silicate minerals mixed with small bits of iron and nickel. Brighter than carbon asteroids.',
+        look: 'Sandy brown and tan, dusty stony grain.',
+        howCommon: 'Second most common (~17%)',
+        spinSpeed: { x: -0.0024, y: 0.0082, z: 0.0021 },
+        geometryDetail: 3,
+        displacementAmp: 0.28,
+        ridgeWeight: 0.44,
+        pitCount: 10,
+        craterSeed: 202,
+        polyhedronSites: 18,
+        terraceSteps: 7,
+        facetSnap: 0.44,
+        edgeColor: 0xfbbf24,
+        materialParams: {
+          roughness: 0.78,
+          metalness: 0.16,
+          bumpScale: 0.045,
+        },
+      },
+      M: {
+        id: 'M',
+        code: 'M-TYPE',
+        name: 'Metal Rock',
+        badgeColor: 'bg-white/10 text-white border-white/30',
+        accentHex: '#67e8f9',
+        orbitRingColor: 0x38bdf8,
+        axisColor: 0x67e8f9,
+        summary: 'Packed with solid iron and nickel metal, likely left over from the cores of ancient shattered worlds.',
+        look: 'Dark silver and steel gray, shiny metal edges.',
+        howCommon: 'Rare (~8% of asteroids)',
+        spinSpeed: { x: 0.0041, y: -0.0074, z: 0.0019 },
+        geometryDetail: 3,
+        displacementAmp: 0.32,
+        ridgeWeight: 0.52,
+        pitCount: 12,
+        craterSeed: 303,
+        polyhedronSites: 22,
+        terraceSteps: 8,
+        facetSnap: 0.50,
+        edgeColor: 0x67e8f9,
+        materialParams: {
+          roughness: 0.34,
+          metalness: 0.86,
+          bumpScale: 0.038,
+        },
+      },
+    };
+
+    // Deterministic pseudo-random helper for repeatable procedural textures & geometry
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // 2D value noise & fractal Brownian motion (fBm) for procedural canvas textures
+    function createNoise2D(seed) {
+      const rand = mulberry32(seed);
+      const size = 128;
+      const grid = new Float32Array(size * size);
+      for (let i = 0; i < grid.length; i++) {
+        grid[i] = rand();
+      }
+
+      function sample(x, y) {
+        const xi = Math.floor(x);
+        const yi = Math.floor(y);
+        const xf = x - xi;
+        const yf = y - yi;
+
+        const u = xf * xf * (3 - 2 * xf);
+        const v = yf * yf * (3 - 2 * yf);
+
+        const x0 = ((xi % size) + size) % size;
+        const x1 = ((x0 + 1) % size);
+        const y0 = ((yi % size) + size) % size;
+        const y1 = ((y0 + 1) % size);
+
+        const n00 = grid[y0 * size + x0];
+        const n10 = grid[y0 * size + x1];
+        const n01 = grid[y1 * size + x0];
+        const n11 = grid[y1 * size + x1];
+
+        const nx0 = n00 * (1 - u) + n10 * u;
+        const nx1 = n01 * (1 - u) + n11 * u;
+        return nx0 * (1 - v) + nx1 * v;
+      }
+
+      return function fbm(x, y, octaves = 4) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1;
+        let norm = 0;
+        for (let o = 0; o < octaves; o++) {
+          value += amp * sample(x * freq, y * freq);
+          norm += amp;
+          amp *= 0.5;
+          freq *= 2.02;
+        }
+        return value / norm;
+      };
+    }
+
+    /**
+     * Builds a crisp, architectural polyhedral & Voronoi-faceted 3D asteroid mesh
+     * with planar/stepped facets, angular ridges, and optional geometry sharpness scaling,
+     * converted to non-indexed geometry so flat shading renders sharp geometric planes.
+     */
+    function createFacetedAsteroidGeometry(profile, sharpness = 1.0) {
+      const detail = profile.geometryDetail || 3;
+      const baseGeo = new THREE.IcosahedronGeometry(1.55, detail);
+      const posAttr = baseGeo.attributes.position;
+      const vertex = new THREE.Vector3();
+      const fbmBroad = createNoise2D(profile.craterSeed + 42);
+      const fbmDetail = createNoise2D(profile.craterSeed + 137);
+      const rand = mulberry32(profile.craterSeed + 555);
+
+      // Generate polyhedral / Voronoi-like angular planes on the unit sphere
+      const siteCount = profile.polyhedronSites || 16;
+      const sites = [];
+      for (let s = 0; s < siteCount; s++) {
+        const dir = new THREE.Vector3(
+          rand() * 2 - 1,
+          rand() * 2 - 1,
+          rand() * 2 - 1
+        ).normalize();
+        // Planar plane offset & tilt factor for architectural bevels
+        sites.push({
+          dir,
+          planeShift: (rand() - 0.5) * 0.34,
+          bevelBias: 0.75 + rand() * 0.5,
+        });
+      }
+
+      // Crisp angular facet notches (planar bevel cuts rather than soft round craters)
+      const facetCuts = [];
+      const cutCount = Math.max(6, Math.floor((profile.pitCount || 10) * 0.75));
+      for (let c = 0; c < cutCount; c++) {
+        const dir = new THREE.Vector3(
+          rand() * 2 - 1,
+          rand() * 2 - 1,
+          rand() * 2 - 1
+        ).normalize();
+        facetCuts.push({
+          dir,
+          angularRadius: 0.34 + rand() * 0.28,
+          depth: 0.11 + rand() * 0.11,
+        });
+      }
+
+      const snapStrength = Math.min(0.92, Math.max(0.15, (profile.facetSnap || 0.42) * (0.55 + sharpness * 0.45)));
+      const steps = Math.max(3, Math.round((profile.terraceSteps || 7) / Math.max(0.65, sharpness * 0.85)));
+
+      function snapValue(val, stepCount) {
+        const s = val * stepCount;
+        const snapped = Math.round(s) / stepCount;
+        return val + (snapped - val) * snapStrength;
+      }
+
+      function quantizeDirAxis(val, cells) {
+        const q = Math.round(val * cells) / cells;
+        return val + (q - val) * Math.min(0.85, snapStrength * 1.15);
+      }
+
+      for (let i = 0; i < posAttr.count; i++) {
+        vertex.fromBufferAttribute(posAttr, i);
+        const dir = vertex.clone().normalize();
+
+        // Quantize sampling direction into polygonal cells for crisp facets
+        const cellRes = Math.max(3, Math.round(4.5 * sharpness));
+        const qx = quantizeDirAxis(dir.x, cellRes);
+        const qy = quantizeDirAxis(dir.y, cellRes);
+        const qz = quantizeDirAxis(dir.z, cellRes);
+        const qDir = new THREE.Vector3(qx, qy, qz).normalize();
+
+        // Nearest and second-nearest Voronoi-like polyhedral cell centers
+        let d1 = Infinity;
+        let d2 = Infinity;
+        let nearestSite = sites[0];
+
+        for (let s = 0; s < sites.length; s++) {
+          // Angular / chord distance on unit sphere
+          const dist = qDir.distanceTo(sites[s].dir) * sites[s].bevelBias;
+          if (dist < d1) {
+            d2 = d1;
+            d1 = dist;
+            nearestSite = sites[s];
+          } else if (dist < d2) {
+            d2 = dist;
+          }
+        }
+
+        // Voronoi edge proximity: close to 0 along cell boundary ridges, > 0 inside planar faces
+        const edgeDelta = Math.max(0, d2 - d1);
+        const crease = Math.exp(-edgeDelta * (10.5 * sharpness));
+
+        const broadRaw = fbmBroad(qx * 2.2 + 5.0, qy * 2.2 + qz * 2.2 + 5.0, 2);
+        const detailRaw = fbmDetail(qx * 4.2 + 12.0, qy * 4.2 + qz * 4.2 + 12.0, 2);
+
+        const broadPlane = snapValue(broadRaw, steps);
+        const facetPlane = snapValue(detailRaw, steps + 2);
+
+        let scale =
+          1.0 +
+          nearestSite.planeShift * (0.45 + 0.55 * sharpness) +
+          (broadPlane - 0.5) * profile.displacementAmp * (1.25 + 0.45 * sharpness) +
+          (facetPlane - 0.5) * profile.displacementAmp * (0.75 + 0.4 * sharpness) -
+          crease * (profile.ridgeWeight || 0.42) * 0.16 * sharpness;
+
+        // Distinct architectural/crystalline silhouettes per asteroid type
+        if (profile.id === 'C') {
+          // C-type: Chunky octagonal/tabular carbon block with stepped facets
+          const tabY = snapValue(Math.sin(dir.y * Math.PI), 4);
+          const tabX = snapValue(Math.cos(dir.x * Math.PI * 1.5), 4);
+          scale *= 1.0 + 0.065 * tabY + 0.04 * tabX;
+        } else if (profile.id === 'S') {
+          // S-type: Elongated prism/pyramidal silicate crystal with crisp bevels
+          const prismX = snapValue(Math.cos(dir.x * 2.2), 5);
+          const prismZ = snapValue(Math.sin(dir.z * 2.4), 5);
+          scale *= 1.0 + 0.095 * prismX + 0.045 * prismZ;
+        } else if (profile.id === 'M') {
+          // M-type: Sharp multi-plane metallic polyhedron with angular facets
+          const polyZ = snapValue(Math.sin(dir.z * 2.8), 6);
+          const polyY = snapValue(Math.cos(dir.y * 3.0), 6);
+          scale *= 1.0 + 0.085 * polyZ + 0.055 * polyY;
+        }
+
+        // Planar facet cuts (beveled angular recesses rather than round bowls)
+        for (let c = 0; c < facetCuts.length; c++) {
+          const cut = facetCuts[c];
+          const angle = dir.angleTo(cut.dir);
+          if (angle < cut.angularRadius) {
+            const t = 1.0 - angle / cut.angularRadius;
+            // Stepped linear/angular bevel
+            const bevel = snapValue(t, 3);
+            scale -= bevel * cut.depth * (0.65 + 0.35 * sharpness);
+          }
+        }
+
+        vertex.multiplyScalar(Math.max(0.55, scale));
+        posAttr.setXYZ(i, vertex.x, vertex.y, vertex.z);
+      }
+
+      // Convert to non-indexed so flatShading renders sharp individual geometric facets
+      const facetedGeo = baseGeo.toNonIndexed();
+      facetedGeo.computeVertexNormals();
+      baseGeo.dispose();
+      return facetedGeo;
+    }
+
+    /**
+     * Builds subtle wireframe facet edge lines matching the geometric polyhedral faces.
+     */
+    function createFacetEdgeLines(geometry, accentHex) {
+      const edgesGeo = new THREE.EdgesGeometry(geometry, 18);
+      const edgesMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(accentHex),
+        transparent: true,
+        opacity: 0.24,
+      });
+      return new THREE.LineSegments(edgesGeo, edgesMat);
+    }
+
+    /**
+     * Generates distinct procedural color and bump canvas textures for C-type,
+     * S-type, and M-type asteroids.
+     */
+    function generateAsteroidTextures(type) {
+      const width = 256;
+      const height = 128;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = width;
+      colorCanvas.height = height;
+      const colorCtx = colorCanvas.getContext('2d');
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = width;
+      bumpCanvas.height = height;
+      const bumpCtx = bumpCanvas.getContext('2d');
+
+      const colorImg = colorCtx.createImageData(width, height);
+      const bumpImg = bumpCtx.createImageData(width, height);
+
+      const seedMap = { C: 11, S: 29, M: 53 };
+      const fbm = createNoise2D(seedMap[type] || 11);
+      const rand = mulberry32((seedMap[type] || 11) * 97);
+
+      const craters = [];
+      const craterCount = type === 'C' ? 12 : type === 'S' ? 8 : 9;
+      for (let i = 0; i < craterCount; i++) {
+        craters.push({
+          u: rand(),
+          v: 0.15 + rand() * 0.7,
+          r: 0.04 + rand() * 0.07,
+          depth: 0.45 + rand() * 0.45,
+        });
+      }
+
+      for (let y = 0; y < height; y++) {
+        const v = y / height;
+        for (let x = 0; x < width; x++) {
+          const u = x / width;
+          const idx = (y * width + x) * 4;
+
+          const angleU = u * Math.PI * 2;
+          const nx = Math.cos(angleU) * 3.5 + 10;
+          const nz = Math.sin(angleU) * 3.5 + 10;
+          const ny = v * 6.0;
+
+          const n1 = fbm(nx + ny * 0.4, nz + ny * 0.4, 4);
+          const n2 = fbm(nx * 2.8 - ny, nz * 2.8 + ny, 3);
+          const fineGrain = rand();
+
+          let craterEffect = 0;
+          for (let c = 0; c < craters.length; c++) {
+            const cr = craters[c];
+            let du = Math.abs(u - cr.u);
+            if (du > 0.5) du = 1 - du;
+            const dv = v - cr.v;
+            const dist = Math.sqrt(du * du + dv * dv);
+            if (dist < cr.r * 1.35) {
+              const normDist = dist / cr.r;
+              if (normDist < 1.0) {
+                craterEffect -= (1.0 - normDist * normDist) * cr.depth;
+              } else {
+                const rim = 1.0 - Math.abs(normDist - 1.15) / 0.2;
+                if (rim > 0) craterEffect += rim * cr.depth * 0.22;
+              }
+            }
+          }
+
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          let bumpVal = 128;
+
+          if (type === 'C') {
+            const base = 24 + n1 * 24 + n2 * 10 + (fineGrain - 0.5) * 7 + craterEffect * 12;
+            const clamped = Math.max(10, Math.min(82, base));
+            r = clamped;
+            g = clamped + 1;
+            b = clamped + 3;
+            bumpVal = Math.max(0, Math.min(255, 125 + (n1 - 0.5) * 90 + (fineGrain - 0.5) * 45 + craterEffect * 85));
+          } else if (type === 'S') {
+            const shade = 0.68 + n1 * 0.45 + (n2 - 0.5) * 0.22 + (fineGrain - 0.5) * 0.1 + craterEffect * 0.18;
+            r = Math.max(55, Math.min(225, 178 * shade));
+            g = Math.max(42, Math.min(188, 134 * shade));
+            b = Math.max(28, Math.min(140, 88 * shade));
+            bumpVal = Math.max(0, Math.min(255, 128 + (n1 - 0.5) * 85 + (n2 - 0.5) * 65 + (fineGrain - 0.5) * 55 + craterEffect * 70));
+          } else {
+            const streak = fbm(nx * 1.4, nz * 7.5 + v * 12.0, 3);
+            const metalTone = 76 + n1 * 56 + n2 * 34 + (streak - 0.5) * 28 + (fineGrain - 0.5) * 12 + craterEffect * 22;
+            const clamped = Math.max(42, Math.min(205, metalTone));
+            r = clamped * 0.94;
+            g = clamped * 0.99;
+            b = Math.min(220, clamped * 1.06);
+            bumpVal = Math.max(0, Math.min(255, 128 + (n1 - 0.5) * 75 + (streak - 0.5) * 60 + (fineGrain - 0.5) * 35 + craterEffect * 75));
+          }
+
+          colorImg.data[idx] = r;
+          colorImg.data[idx + 1] = g;
+          colorImg.data[idx + 2] = b;
+          colorImg.data[idx + 3] = 255;
+
+          bumpImg.data[idx] = bumpVal;
+          bumpImg.data[idx + 1] = bumpVal;
+          bumpImg.data[idx + 2] = bumpVal;
+          bumpImg.data[idx + 3] = 255;
+        }
+      }
+
+      colorCtx.putImageData(colorImg, 0, 0);
+      bumpCtx.putImageData(bumpImg, 0, 0);
+
+      if (type === 'M') {
+        colorCtx.strokeStyle = 'rgba(210, 235, 250, 0.08)';
+        colorCtx.lineWidth = 1;
+        for (let i = 0; i < 65; i++) {
+          const sx = rand() * width;
+          const sy = rand() * height;
+          const len = 18 + rand() * 55;
+          colorCtx.beginPath();
+          colorCtx.moveTo(sx, sy);
+          colorCtx.lineTo(sx + len, sy + (rand() - 0.5) * 6);
+          colorCtx.stroke();
+        }
+      }
+
+      const map = new THREE.CanvasTexture(colorCanvas);
+      map.wrapS = THREE.RepeatWrapping;
+      map.wrapT = THREE.ClampToEdgeWrapping;
+      map.encoding = THREE.sRGBEncoding;
+
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.wrapS = THREE.RepeatWrapping;
+      bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+
+      return { map, bumpMap };
+    }
+
+    /**
+     * Builds the orbital ring & polar axis line guides around an asteroid.
+     */
+    function createOrbitAndAxisGuides(profile) {
+      const group = new THREE.Group();
+
+      // Equatorial / orbital ring around asteroid
+      const ringRadius = 2.35;
+      const ringGeo = new THREE.RingGeometry(ringRadius - 0.014, ringRadius + 0.014, 96);
+      ringGeo.rotateX(Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: profile.orbitRingColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.42,
+      });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      group.add(ringMesh);
+
+      // Subtle outer telemetry tick ring
+      const outerPoints = [];
+      const segments = 72;
+      for (let i = 0; i <= segments; i++) {
+        const theta = (i / segments) * Math.PI * 2;
+        outerPoints.push(new THREE.Vector3(Math.cos(theta) * 2.52, 0, Math.sin(theta) * 2.52));
+      }
+      const outerLineGeo = new THREE.BufferGeometry().setFromPoints(outerPoints);
+      const outerLineMat = new THREE.LineBasicMaterial({
+        color: profile.orbitRingColor,
+        transparent: true,
+        opacity: 0.18,
+      });
+      const outerLine = new THREE.Line(outerLineGeo, outerLineMat);
+      group.add(outerLine);
+
+      // Spin / Polar axis line passing through the asteroid
+      const axisPoints = [
+        new THREE.Vector3(0, -2.45, 0),
+        new THREE.Vector3(0, 2.45, 0),
+      ];
+      const axisGeo = new THREE.BufferGeometry().setFromPoints(axisPoints);
+      const axisMat = new THREE.LineBasicMaterial({
+        color: profile.axisColor,
+        transparent: true,
+        opacity: 0.48,
+      });
+      const axisLine = new THREE.Line(axisGeo, axisMat);
+      group.add(axisLine);
+
+      // Small pole markers on axis ends
+      const poleGeo = new THREE.SphereGeometry(0.045, 10, 10);
+      const poleMat = new THREE.MeshBasicMaterial({
+        color: profile.axisColor,
+        transparent: true,
+        opacity: 0.7,
+      });
+      const northPole = new THREE.Mesh(poleGeo, poleMat);
+      northPole.position.set(0, 2.45, 0);
+      const southPole = new THREE.Mesh(poleGeo, poleMat);
+      southPole.position.set(0, -2.45, 0);
+      group.add(northPole, southPole);
+
+      // Slight tilt per asteroid for visual dynamism
+      if (profile.id === 'C') {
+        group.rotation.set(0.18, 0, 0.12);
+      } else if (profile.id === 'S') {
+        group.rotation.set(0.26, 0, -0.14);
+      } else {
+        group.rotation.set(-0.16, 0, 0.22);
+      }
+
+      return group;
+    }
+
+    /**
+     * Generates a starfield Points object for deep space background.
+     */
+    function createStarfield(count = 1800) {
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const rand = mulberry32(20261231);
+
+      for (let i = 0; i < count; i++) {
+        const radius = 45 + rand() * 95;
+        const theta = rand() * Math.PI * 2;
+        const phi = Math.acos(2 * rand() - 1);
+
+        positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = radius * Math.cos(phi);
+        positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+        // Subtle cool/warm star tints
+        const tint = rand();
+        let r = 0.85, g = 0.9, b = 1.0;
+        if (tint < 0.2) {
+          r = 1.0; g = 0.88; b = 0.72;
+        } else if (tint > 0.8) {
+          r = 0.72; g = 0.88; b = 1.0;
+        }
+        const brightness = 0.45 + rand() * 0.55;
+        colors[i * 3] = r * brightness;
+        colors[i * 3 + 1] = g * brightness;
+        colors[i * 3 + 2] = b * brightness;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const mat = new THREE.PointsMaterial({
+        size: 0.36,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        sizeAttenuation: true,
+      });
+
+      return new THREE.Points(geo, mat);
+    }
+
+    // =========================================================================
+    // MAIN APPLICATION STATE AND THREE.JS INITIALIZATION
+    // =========================================================================
+
+    const canvas = document.getElementById('scene-canvas');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x050811, 0.0065);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    // Lighting setup: key directional sunlight, fill/rim lights, and ambient space bounce
+    const ambientLight = new THREE.AmbientLight(0x8aa4d0, 0.55);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff6e5, 2.1);
+    sunLight.position.set(12, 10, 14);
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-14, -6, -10);
+    scene.add(rimLight);
+
+    const warmFillLight = new THREE.PointLight(0xfbbf24, 0.9, 45);
+    warmFillLight.position.set(0, -8, 10);
+    scene.add(warmFillLight);
+
+    // Add deep-space starfield
+    const starfield = createStarfield(1900);
+    scene.add(starfield);
+
+    // Build the 3 asteroid assemblies
+    const asteroidEntities = {};
+    const typesOrder = ['C', 'S', 'M'];
+
+    typesOrder.forEach((type) => {
+      const profile = ASTEROID_PROFILES[type];
+      const rootGroup = new THREE.Group();
+
+      const geo = createFacetedAsteroidGeometry(profile, 1.15);
+      const { map, bumpMap } = generateAsteroidTextures(type);
+
+      const mat = new THREE.MeshStandardMaterial({
+        map,
+        bumpMap,
+        bumpScale: profile.materialParams.bumpScale,
+        roughness: profile.materialParams.roughness,
+        metalness: profile.materialParams.metalness,
+        flatShading: true,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData = { asteroidType: type };
+      rootGroup.add(mesh);
+
+      const guides = createOrbitAndAxisGuides(profile);
+      rootGroup.add(guides);
+
+      scene.add(rootGroup);
+
+      asteroidEntities[type] = {
+        type,
+        profile,
+        rootGroup,
+        mesh,
+        guides,
+        targetPos: new THREE.Vector3(),
+        targetScale: 1,
+      };
+    });
+
+    // Simulation state
+    const state = {
+      viewMode: 'all', // 'all' | 'C' | 'S' | 'M'
+      isPlaying: true,
+      speedMultiplier: 1.0,
+      geometrySharpness: 1.15,
+      showGuides: true,
+      cameraTarget: new THREE.Vector3(0, 0, 0),
+      targetLookAt: new THREE.Vector3(0, 0, 0),
+      yaw: 0.18,
+      pitch: 0.24,
+      distance: 13.5,
+      targetDistance: 13.5,
+    };
+
+    // Attach crisp facet edge lines to each asteroid mesh
+    typesOrder.forEach((type) => {
+      const ent = asteroidEntities[type];
+      const edgeLines = createFacetEdgeLines(ent.mesh.geometry, ent.profile.accentHex);
+      ent.mesh.add(edgeLines);
+      ent.edgeLines = edgeLines;
+    });
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('status-toast');
+      if (!toast) return;
+      toast.textContent = message;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function rebuildAllAsteroidGeometries() {
+      typesOrder.forEach((type) => {
+        const ent = asteroidEntities[type];
+        const newGeo = createFacetedAsteroidGeometry(ent.profile, state.geometrySharpness);
+        ent.mesh.geometry.dispose();
+        ent.mesh.geometry = newGeo;
+        if (ent.edgeLines) {
+          ent.edgeLines.geometry.dispose();
+          ent.edgeLines.geometry = new THREE.EdgesGeometry(newGeo, 18);
+        }
+      });
+    }
+
+    /**
+     * Computes target positions, scales, and camera distance for 'all' vs single-type views.
+     */
+    function updateLayoutTargets() {
+      const isCompact = window.innerWidth < 768;
+      if (state.viewMode === 'all') {
+        const spacing = isCompact ? 3.5 : 4.6;
+        typesOrder.forEach((type, idx) => {
+          const ent = asteroidEntities[type];
+          ent.rootGroup.visible = true;
+          ent.targetPos.set((idx - 1) * spacing, isCompact ? 0.35 : 0.15, 0);
+          ent.targetScale = isCompact ? 0.78 : 0.95;
+        });
+        state.targetLookAt.set(0, 0, 0);
+        state.targetDistance = isCompact ? 15.5 : 13.0;
+      } else {
+        typesOrder.forEach((type) => {
+          const ent = asteroidEntities[type];
+          const isSelected = type === state.viewMode;
+          ent.rootGroup.visible = isSelected;
+          ent.targetPos.set(0, isCompact ? 0.45 : 0.15, 0);
+          ent.targetScale = isSelected ? 1.25 : 0.01;
+        });
+        state.targetLookAt.set(0, 0, 0);
+        state.targetDistance = isCompact ? 9.5 : 7.8;
+      }
+    }
+
+    /**
+     * Renders the bottom-right scientific and visual details card for the active view mode.
+     */
+    function renderInfoPanel() {
+      const container = document.getElementById('info-content');
+      if (!container) return;
+
+      if (state.viewMode === 'all') {
+        container.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="font-display text-lg font-light uppercase tracking-widest text-white">
+              Asteroid Types
+            </h2>
+            <span class="text-xs text-neutral-400">Pick one</span>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            ${typesOrder.map((t) => {
+              const p = ASTEROID_PROFILES[t];
+              return `
+                <button
+                  type="button"
+                  data-select-mode="${t}"
+                  class="quick-inspect-btn w-full text-left p-2.5 rounded-none bg-black hover:bg-white/10 border border-white/25 transition flex flex-col gap-1"
+                >
+                  <span class="font-display text-sm font-light tracking-wide text-white uppercase">
+                    ${p.code} — ${p.name}
+                  </span>
+                  <p class="text-neutral-300 leading-relaxed">${p.look}</p>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        container.querySelectorAll('.quick-inspect-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const chosen = btn.getAttribute('data-select-mode');
+            if (chosen) setViewMode(chosen);
+          });
+        });
+      } else {
+        const p = ASTEROID_PROFILES[state.viewMode];
+        container.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-medium tracking-widest uppercase text-neutral-400">
+              ${p.code}
+            </span>
+            <button
+              type="button"
+              id="back-to-all-btn"
+              class="text-xs text-white hover:text-neutral-300 underline underline-offset-2"
+            >
+              Show All 3
+            </button>
+          </div>
+          <h2 class="font-display text-2xl sm:text-3xl font-thin uppercase tracking-wider text-white mb-3">${p.name}</h2>
+          <p class="text-xs sm:text-sm text-neutral-200 leading-relaxed mb-3">${p.summary}</p>
+          <div class="space-y-2 text-xs border-t border-white/20 pt-2.5">
+            <div class="flex justify-between gap-3">
+              <span class="text-neutral-400">Surface</span>
+              <span class="text-white text-right">${p.look}</span>
+            </div>
+            <div class="flex justify-between gap-3">
+              <span class="text-neutral-400">How common</span>
+              <span class="text-white text-right">${p.howCommon}</span>
+            </div>
+          </div>
+        `;
+
+        const backBtn = document.getElementById('back-to-all-btn');
+        if (backBtn) {
+          backBtn.addEventListener('click', () => setViewMode('all'));
+        }
+      }
+    }
+
+    /**
+     * Switches active view mode and updates UI button states and camera layout.
+     */
+    function setViewMode(mode) {
+      state.viewMode = mode;
+
+      document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+        const btnMode = btn.getAttribute('data-mode');
+        const isSelected = btnMode === mode;
+        const starFill = btn.querySelector('.star-fill');
+        btn.classList.toggle('text-black', isSelected);
+        btn.classList.toggle('font-semibold', isSelected);
+        btn.classList.toggle('text-white', !isSelected);
+        btn.classList.toggle('font-medium', !isSelected);
+        if (starFill) {
+          starFill.setAttribute('fill', isSelected ? '#ffffff' : '#000000');
+        }
+        btn.setAttribute('aria-pressed', String(isSelected));
+      });
+
+      updateLayoutTargets();
+      renderInfoPanel();
+
+      if (mode === 'all') {
+        showToast('Showing All 3 Asteroid Types');
+      } else {
+        showToast(`Opened ${ASTEROID_PROFILES[mode].code} (${ASTEROID_PROFILES[mode].name})`);
+      }
+    }
+
+    // =========================================================================
+    // UI EVENT LISTENERS
+    // =========================================================================
+
+    document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-mode');
+        if (mode) setViewMode(mode);
+      });
+    });
+
+    const togglePlayBtn = document.getElementById('toggle-play-btn');
+    const playPauseLabel = document.getElementById('play-pause-label');
+    const playPauseIcon = document.getElementById('play-pause-icon');
+
+    togglePlayBtn.addEventListener('click', () => {
+      state.isPlaying = !state.isPlaying;
+      if (state.isPlaying) {
+        playPauseLabel.textContent = 'Pause Spin';
+        playPauseIcon.innerHTML =
+          '<rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect>';
+        showToast('Asteroid rotation resumed');
+      } else {
+        playPauseLabel.textContent = 'Play Spin';
+        playPauseIcon.innerHTML = '<polygon points="6,4 20,12 6,20"></polygon>';
+        showToast('Asteroid rotation paused');
+      }
+    });
+
+    const toggleGuidesBtn = document.getElementById('toggle-guides-btn');
+    const guidesStatus = document.getElementById('guides-status');
+
+    toggleGuidesBtn.addEventListener('click', () => {
+      state.showGuides = !state.showGuides;
+      guidesStatus.textContent = state.showGuides ? 'ON' : 'OFF';
+      toggleGuidesBtn.setAttribute('aria-pressed', String(state.showGuides));
+
+      const starFill = toggleGuidesBtn.querySelector('.star-fill');
+      if (starFill) {
+        starFill.setAttribute('fill', state.showGuides ? '#181818' : '#000000');
+      }
+      toggleGuidesBtn.classList.toggle('text-white', state.showGuides);
+      toggleGuidesBtn.classList.toggle('text-neutral-400', !state.showGuides);
+
+      typesOrder.forEach((t) => {
+        asteroidEntities[t].guides.visible = state.showGuides;
+      });
+    });
+
+    const resetCameraBtn = document.getElementById('reset-camera-btn');
+    if (resetCameraBtn) {
+      resetCameraBtn.addEventListener('click', () => {
+        state.yaw = 0.18;
+        state.pitch = 0.24;
+        updateLayoutTargets();
+        showToast('Camera view reset');
+      });
+    }
+
+    const speedSlider = document.getElementById('speed-slider');
+    const speedValue = document.getElementById('speed-value');
+
+    speedSlider.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      state.speedMultiplier = Number.isNaN(val) ? 1.0 : val;
+      speedValue.textContent = `${state.speedMultiplier.toFixed(2)}x`;
+    });
+
+    const sharpnessSlider = document.getElementById('sharpness-slider');
+    const sharpnessValue = document.getElementById('sharpness-value');
+
+    if (sharpnessSlider && sharpnessValue) {
+      sharpnessSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        state.geometrySharpness = Number.isNaN(val) ? 1.15 : val;
+        sharpnessValue.textContent = `${state.geometrySharpness.toFixed(2)}x`;
+        rebuildAllAsteroidGeometries();
+      });
+    }
+
+    // =========================================================================
+    // MOUSE AND TOUCH ORBIT, ZOOM, AND RAYCAST SELECTION CONTROLS
+    // =========================================================================
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    let isDragging = false;
+    let pointerDownPos = { x: 0, y: 0 };
+    let prevPointerPos = { x: 0, y: 0 };
+    let pinchStartDist = null;
+    let pinchStartTargetDist = null;
+
+    function handlePointerDown(clientX, clientY) {
+      isDragging = true;
+      pointerDownPos = { x: clientX, y: clientY };
+      prevPointerPos = { x: clientX, y: clientY };
+    }
+
+    function handlePointerMove(clientX, clientY) {
+      if (!isDragging) return;
+      const dx = clientX - prevPointerPos.x;
+      const dy = clientY - prevPointerPos.y;
+      prevPointerPos = { x: clientX, y: clientY };
+
+      const sensitivity = 0.0065;
+      state.yaw -= dx * sensitivity;
+      state.pitch += dy * sensitivity;
+
+      // Clamp vertical pitch to prevent flipping over poles
+      const maxPitch = Math.PI * 0.44;
+      state.pitch = Math.max(-maxPitch, Math.min(maxPitch, state.pitch));
+    }
+
+    function handlePointerUp(clientX, clientY) {
+      if (!isDragging) return;
+      isDragging = false;
+
+      // Treat quick tap/click without drag as raycast selection in comparison view
+      const moveDist = Math.hypot(clientX - pointerDownPos.x, clientY - pointerDownPos.y);
+      if (moveDist < 6 && state.viewMode === 'all') {
+        const rect = canvas.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointerNDC, camera);
+        const meshes = typesOrder.map((t) => asteroidEntities[t].mesh);
+        const hits = raycaster.intersectObjects(meshes, false);
+        if (hits.length > 0 && hits[0].object.userData.asteroidType) {
+          setViewMode(hits[0].object.userData.asteroidType);
+        }
+      }
+    }
+
+    // Mouse events
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      handlePointerDown(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      handlePointerMove(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      handlePointerUp(e.clientX, e.clientY);
+    });
+
+    // Wheel zoom
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const zoomFactor = 1 + e.deltaY * 0.0012;
+        state.targetDistance = Math.max(4.5, Math.min(28, state.targetDistance * zoomFactor));
+      },
+      { passive: false }
+    );
+
+    // Touch events (single-finger orbit & two-finger pinch zoom)
+    canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 1) {
+          pinchStartDist = null;
+          handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+        } else if (e.touches.length === 2) {
+          isDragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchStartTargetDist = state.targetDistance;
+        }
+      },
+      { passive: true }
+    );
+
+    canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length === 1 && isDragging) {
+          e.preventDefault();
+          handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+        } else if (e.touches.length === 2 && pinchStartDist) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const currentDist = Math.hypot(dx, dy);
+          if (currentDist > 10) {
+            const ratio = pinchStartDist / currentDist;
+            state.targetDistance = Math.max(4.5, Math.min(28, pinchStartTargetDist * ratio));
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    canvas.addEventListener(
+      'touchend',
+      (e) => {
+        if (e.changedTouches.length > 0 && isDragging) {
+          handlePointerUp(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        }
+        if (e.touches.length < 2) {
+          pinchStartDist = null;
+        }
+      },
+      { passive: true }
+    );
+
+    // Responsive window resize handler
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      updateLayoutTargets();
+    });
+
+    // =========================================================================
+    // ANIMATION LOOP
+    // =========================================================================
+
+    function updateCameraPosition() {
+      state.distance += (state.targetDistance - state.distance) * 0.12;
+      state.cameraTarget.lerp(state.targetLookAt, 0.1);
+
+      const cosPitch = Math.cos(state.pitch);
+      const x = state.cameraTarget.x + state.distance * cosPitch * Math.sin(state.yaw);
+      const y = state.cameraTarget.y + state.distance * Math.sin(state.pitch);
+      const z = state.cameraTarget.z + state.distance * cosPitch * Math.cos(state.yaw);
+
+      camera.position.set(x, y, z);
+      camera.lookAt(state.cameraTarget);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Smoothly interpolate asteroid positions and scales
+      typesOrder.forEach((t) => {
+        const ent = asteroidEntities[t];
+        if (!ent.rootGroup.visible) return;
+
+        ent.rootGroup.position.lerp(ent.targetPos, 0.1);
+        const nextScale = ent.rootGroup.scale.x + (ent.targetScale - ent.rootGroup.scale.x) * 0.1;
+        ent.rootGroup.scale.setScalar(nextScale);
+
+        if (state.isPlaying) {
+          const sp = ent.profile.spinSpeed;
+          ent.mesh.rotation.x += sp.x * state.speedMultiplier;
+          ent.mesh.rotation.y += sp.y * state.speedMultiplier;
+          ent.mesh.rotation.z += sp.z * state.speedMultiplier;
+        }
+      });
+
+      // Gentle starfield drift
+      starfield.rotation.y += 0.00018;
+
+      updateCameraPosition();
+      renderer.render(scene, camera);
+    }
+
+    // Initialize layout, info panel, and start animation after window load
+    window.onload = function () {
+      updateLayoutTargets();
+      renderInfoPanel();
+      typesOrder.forEach((t) => {
+        const ent = asteroidEntities[t];
+        ent.rootGroup.position.copy(ent.targetPos);
+        ent.rootGroup.scale.setScalar(ent.targetScale);
+      });
+      updateCameraPosition();
+      animate();
+    };
+  </script>
+</body>
+</html>
